@@ -226,7 +226,6 @@ for (const { name, system, setting, dark } of THEME_CASES) {
     });
 
     test('text on every key screen has at least 3:1 contrast', async ({ page }) => {
-      test.fail(dark, 'Bug: in dark theme the success toast (white on #4caf50) and the "No GPS" pill text are below 3:1.');
       const results = await inspectKeyScreens(page);
       /** @type {Map<string, string>} Finding -> first screen it was seen on. */
       const unreadable = new Map();

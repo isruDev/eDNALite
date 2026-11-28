@@ -12,10 +12,15 @@
   --color-text: #1a1a1a;
   --color-text-secondary: #555e6b;
   --color-success: #2e7d32;
+  --color-success-fill: #2e7d32;
   --color-error: #c62828;
   --color-warning: #e65100;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
+  --color-gps-pill-bg: rgba(0, 0, 0, 0.25);
+  --color-gps-locking: #fcd34d;
+  --color-gps-locked: #86efac;
+  --color-gps-error: #fecaca;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -44,10 +49,15 @@
     --color-text: #f0f0f8;
     --color-text-secondary: #b0b0c0;
     --color-success: #4caf50;
+    --color-success-fill: #1f6f2e;
     --color-error: #ef5350;
     --color-warning: #ff9800;
     --color-warning-bg: #2a2010;
     --color-danger-hover-bg: rgba(239, 83, 80, 0.15);
+    --color-gps-pill-bg: rgba(0, 0, 0, 0.3);
+    --color-gps-locking: #fcd34d;
+    --color-gps-locked: #86efac;
+    --color-gps-error: #fecaca;
     --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
     --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
   }
@@ -73,18 +83,6 @@
 
   #delete-project-btn:hover {
     background: rgba(239, 83, 80, 0.15);
-  }
-
-  .gps-locking {
-    color: #fbbf24;
-  }
-
-  .gps-locked {
-    color: #86efac;
-  }
-
-  .gps-error {
-    color: #fca5a5;
   }
 
   .card, .sample-card {
@@ -1207,7 +1205,7 @@ button.empty-state:active,
 }
 
 .toast.success {
-  background: var(--color-success);
+  background: var(--color-success-fill);
   color: #ffffff;
 }
 
@@ -1351,7 +1349,7 @@ button.empty-state:active,
   border-radius: 12px;
   font-size: 0.6875rem;
   transition: opacity 0.5s ease;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--color-gps-pill-bg);
   color: #ffffff;
 }
 
@@ -1385,7 +1383,7 @@ button.empty-state:active,
 }
 
 .gps-locking {
-  color: #fef3c7;
+  color: var(--color-gps-locking);
 }
 
 .gps-locked .gps-dot {
@@ -1393,7 +1391,7 @@ button.empty-state:active,
 }
 
 .gps-locked {
-  color: #dcfce7;
+  color: var(--color-gps-locked);
 }
 
 .gps-error .gps-dot {
@@ -1401,7 +1399,7 @@ button.empty-state:active,
 }
 
 .gps-error {
-  color: #fecaca;
+  color: var(--color-gps-error);
 }
 
 @keyframes gps-pulse {
@@ -1692,10 +1690,15 @@ button.empty-state:active,
   --color-text: #1a1a1a;
   --color-text-secondary: #555e6b;
   --color-success: #2e7d32;
+  --color-success-fill: #2e7d32;
   --color-error: #c62828;
   --color-warning: #e65100;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
+  --color-gps-pill-bg: rgba(0, 0, 0, 0.25);
+  --color-gps-locking: #fcd34d;
+  --color-gps-locked: #86efac;
+  --color-gps-error: #fecaca;
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.12), 0 0 1px rgba(0, 0, 0, 0.06);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.28);
   color-scheme: light;
@@ -1712,10 +1715,15 @@ button.empty-state:active,
   --color-text: #f0f0f8;
   --color-text-secondary: #b0b0c0;
   --color-success: #4caf50;
+  --color-success-fill: #1f6f2e;
   --color-error: #ef5350;
   --color-warning: #ff9800;
   --color-warning-bg: #2a2010;
   --color-danger-hover-bg: rgba(239, 83, 80, 0.15);
+  --color-gps-pill-bg: rgba(0, 0, 0, 0.3);
+  --color-gps-locking: #fcd34d;
+  --color-gps-locked: #86efac;
+  --color-gps-error: #fecaca;
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
@@ -1744,10 +1752,6 @@ button.empty-state:active,
 [data-theme="dark"] #delete-project-btn:hover {
   background: rgba(239, 83, 80, 0.15);
 }
-
-[data-theme="dark"] .gps-locking { color: #fbbf24; }
-[data-theme="dark"] .gps-locked { color: #86efac; }
-[data-theme="dark"] .gps-error { color: #fca5a5; }
 
 [data-theme="dark"] .card,
 [data-theme="dark"] .sample-card {
