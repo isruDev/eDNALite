@@ -49,8 +49,7 @@ test.describe('Camera permission denied', () => {
     await expect(page.locator('#sample-count')).toHaveText('1 sample');
   });
 
-  // Bug: html5-qrcode rejects with a string, so the permission check on error.message never matches and "Camera unavailable" shows.
-  test.fail('the message says the permission was denied and how to fix it', async ({ page }) => {
+  test('the message says the permission was denied and how to fix it', async ({ page }) => {
     await openApp(page);
     await createProject(page, { title: 'Denied Message' });
     await page.click('#scan-btn');

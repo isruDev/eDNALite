@@ -7,7 +7,9 @@ import {
   stubShare, exportAs, parseCsv, readSqliteTable, openFromMore, waitForServiceWorker,
 } from './helpers.js';
 
-test.use({ viewport: PHONE_VIEWPORT });
+// The Changelog asks GitHub for commits and falls back to its saved copy when
+// that request fails, so the one failed request offline is to GitHub.
+test.use({ viewport: PHONE_VIEWPORT, allowedConsoleErrors: /api\.github\.com/ });
 
 /**
  * Lists the files in one app folder as URL paths.
@@ -91,7 +93,7 @@ test('offline: reload, create a project, save and edit a sample, export, open ev
   await expect(relaunched.locator('.project-card')).toContainText('Offline Lake');
   await expect(relaunched.locator('.project-card .card-meta')).toHaveText('18 fields | 1 sample');
 
-  expect(failed).toEqual([]);
+  expect(failed.filter((line) => line.startsWith(baseURL))).toEqual([]);
   const notFromCache = [...served].filter(([, r]) => !r.fromServiceWorker || r.status !== 200);
   expect(notFromCache).toEqual([]);
   expect([...served.keys()]).toEqual(expect.arrayContaining(['/', '/css/style.css', '/lib/sql-wasm.wasm', ...SCRIPTS]));

@@ -167,8 +167,7 @@ test.describe('Custom fields', () => {
     await expect(detailValue(page, 'Notes')).toHaveText('');
   });
 
-  // Bug: the sample card preview prints the storage key (custom_xxxxxxxx) instead of the field label.
-  test.fail('sample card preview shows the field label', async ({ page }) => {
+  test('sample card preview shows the field label', async ({ page }) => {
     await openApp(page);
     await createProject(page, { title: 'Preview Creek', customFields: [{ name: 'Site Name' }] });
     await openEntryForm(page, 'PV-001');
