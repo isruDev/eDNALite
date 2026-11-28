@@ -1,0 +1,98 @@
+// e2e/offline.spec.js
+// The installed app with no network: every file comes from the service worker cache.
+import { readdirSync } from 'node:fs';
+import {
+  test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
+  openApp, createProject, addSample, openSampleDetail, detailValue, fillFields,
+  stubShare, exportAs, parseCsv, readSqliteTable, openFromMore, waitForServiceWorker,
+} from './helpers.js';
+
+test.use({ viewport: PHONE_VIEWPORT });
+
+/**
+ * Lists the files in one app folder as URL paths.
+ *
+ * @param {string} folder - Folder relative to the repo root, for example 'js/views'.
+ * @param {string} extension - File extension to keep, with the dot.
+ * @returns {string[]} URL paths such as '/js/views/home.js'.
+ */
+function filesIn(folder, extension) {
+  return readdirSync(new URL(`../${folder}/`, import.meta.url))
+    .filter((name) => name.endsWith(extension))
+    .map((name) => `/${folder}/${name}`);
+}
+
+/** Every script the app can load: modules, view modules, and vendored libraries. */
+const SCRIPTS = [...filesIn('js', '.js'), ...filesIn('js/views', '.js'), ...filesIn('lib', '.js')];
+
+/** Everything the app needs offline. */
+const APP_FILES = ['/', '/index.html', '/css/style.css', '/manifest.json', '/lib/sql-wasm.wasm', ...SCRIPTS];
+
+test('offline: reload, create a project, save and edit a sample, export, open every screen', async ({ page, context, baseURL }) => {
+  await stubShare(page, 'download');
+  await openApp(page);
+  await waitForServiceWorker(page);
+
+  const cached = await page.evaluate(async () => {
+    const [name] = await caches.keys();
+    const requests = await (await caches.open(name)).keys();
+    return requests.map((r) => new URL(r.url).pathname);
+  });
+  expect(cached).toEqual(expect.arrayContaining(APP_FILES));
+
+  await context.setOffline(true);
+  /** @type {Map<string, { fromServiceWorker: boolean, status: number }>} */
+  const served = new Map();
+  /** @type {string[]} */
+  const failed = [];
+  context.on('response', (response) => {
+    if (!response.url().startsWith(baseURL)) return;
+    served.set(new URL(response.url()).pathname, {
+      fromServiceWorker: response.fromServiceWorker(),
+      status: response.status(),
+    });
+  });
+  context.on('requestfailed', (request) => failed.push(`${request.url()} ${request.failure()?.errorText}`));
+
+  await page.reload();
+  await expect(page.locator('#new-project-btn')).toBeVisible();
+  expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+
+  await createProject(page, { title: 'Offline Lake', preset: 'aquatic', customFields: [{ name: 'Weather' }] });
+  await addSample(page, 'OFF-001', { ...PRESET_REQUIRED.aquatic, ph: '7.1' });
+  await openSampleDetail(page, 'OFF-001');
+  await page.click('#edit-sample-btn');
+  await fillFields(page, { ph: '7.4' }, '#edit-metadata-fields');
+  await page.click('#edit-sample-form button[type="submit"]');
+  await expect(detailValue(page, 'pH')).toHaveText('7.4');
+  await expect(page.locator('#edit-history li')).toHaveCount(1);
+  await page.locator('[data-view="sample-detail"] .btn-back').click();
+
+  const csv = parseCsv((await exportAs(page, 'CSV')).buffer);
+  expect(csv.rows).toHaveLength(1);
+  expect(csv.rows[0]).toMatchObject({ eventID: 'OFF-001', pH: '7.4' });
+  const sqlite = await readSqliteTable((await exportAs(page, 'SQLite')).buffer);
+  expect(sqlite.rows[0]).toMatchObject({ eventID: 'OFF-001', ph: '7.4' });
+
+  await openFromMore(page, 'Settings');
+  await expect(page.locator('#settings-content .settings-title')).toBeVisible();
+  await page.locator('#settings-content button', { hasText: 'View Changelog' }).click();
+  await expect(page.locator('#changelog-content')).not.toBeEmpty();
+  await openFromMore(page, 'Offline Access (iOS)');
+  await expect(page.locator('#offline-ios-content')).not.toBeEmpty();
+  await openFromMore(page, 'Offline Access (Android)');
+  await expect(page.locator('#offline-android-content')).not.toBeEmpty();
+  await openFromMore(page, 'About eDNALite');
+  await expect(page.locator('#about-content')).not.toBeEmpty();
+
+  // Starting the app again while still offline shows the saved data.
+  const relaunched = await context.newPage();
+  await relaunched.goto('/');
+  await expect(relaunched.locator('.project-card')).toContainText('Offline Lake');
+  await expect(relaunched.locator('.project-card .card-meta')).toHaveText('18 fields | 1 sample');
+
+  expect(failed).toEqual([]);
+  const notFromCache = [...served].filter(([, r]) => !r.fromServiceWorker || r.status !== 200);
+  expect(notFromCache).toEqual([]);
+  expect([...served.keys()]).toEqual(expect.arrayContaining(['/', '/css/style.css', '/lib/sql-wasm.wasm', ...SCRIPTS]));
+});
