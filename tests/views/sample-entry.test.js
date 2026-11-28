@@ -525,6 +525,22 @@ describe('renderEntryForm', () => {
     expect(updateSample).toHaveBeenCalledWith('existing-s1', expect.objectContaining({ metadata: { Site: 'North Bank' } }));
   });
 
+  it('an update keeps the stored sampling date and time; Retake Time sets now', async () => {
+    getSample.mockResolvedValue({ id: 'existing-s1', sampleId: 'S-100', scannedAt: '2026-06-01T09:15', metadata: {} });
+    getCurrentPosition.mockResolvedValue(null);
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [], 'S-100', 'existing-s1');
+
+    const dtInput = document.getElementById('sample-datetime');
+    expect(dtInput.value).toBe('2026-06-01T09:15');
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(updateSample).toHaveBeenCalledWith('existing-s1', expect.objectContaining({ scannedAt: '2026-06-01T09:15' }));
+
+    document.getElementById('retake-time-btn').click();
+    expect(dtInput.value).not.toBe('2026-06-01T09:15');
+  });
+
   it('an update without a GPS fix leaves the stored coordinates alone', async () => {
     getSampleBySampleId.mockResolvedValue({
       id: 'dup-s1', sampleId: 'S-DUP', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6, metadata: {},

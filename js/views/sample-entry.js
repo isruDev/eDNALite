@@ -252,8 +252,8 @@ async function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
  *
  * @remarks An update never blanks a stored value by default: the metadata
  * controls start with the stored values, so a value becomes empty only when
- * the user clears it, and the stored coordinates are kept when the form has
- * no GPS fix.
+ * the user clears it, the date and time start at the stored sampling time,
+ * and the stored coordinates are kept when the form has no GPS fix.
  *
  * @param {string} projectId - The ID of the parent project.
  * @param {import('../field-model.js').FieldDef[]} fields - Metadata fields defined by the project.
@@ -291,7 +291,8 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
 
   document.getElementById('display-sample-id').textContent = sampleId;
   const datetimeInput = document.getElementById('sample-datetime');
-  datetimeInput.value = toDatetimeLocalValue(new Date());
+  // An update keeps the original sampling time; Retake Time sets it to now.
+  datetimeInput.value = existing?.scannedAt || toDatetimeLocalValue(new Date());
   document.getElementById('retake-time-btn').onclick = () => {
     datetimeInput.value = toDatetimeLocalValue(new Date());
   };
