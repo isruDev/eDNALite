@@ -1,0 +1,269 @@
+// e2e/export.spec.js
+// Exports (CSV, SQLite), the share sheet, and template files, checked by file content.
+import { PRESETS } from '../js/templates.js';
+import {
+  test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
+  openApp, createProject, openEntryForm, fillFields, saveSample, openSampleDetail,
+  stubShare, sharedFiles, captureDownload, exportAs, parseCsv, readSqliteTable,
+  readStore, toast, openFromMore,
+} from './helpers.js';
+
+const FIX = { latitude: 44.5667, longitude: -76.3167, accuracy: 8 };
+
+test.use({
+  viewport: PHONE_VIEWPORT,
+  timezoneId: 'America/Toronto',
+  locale: 'en-US',
+  permissions: ['geolocation', 'clipboard-read', 'clipboard-write'],
+  geolocation: FIX,
+});
+
+/** Fixed "now": 10:30 local, 14:30 UTC, so filenames and edit-log stamps are known. */
+const NOW = new Date('2026-06-15T10:30:00-04:00');
+
+const FIXED_HEADERS = ['Project Name', 'eventID', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'GPS Accuracy', 'Photo'];
+const AQUATIC_LABELS = PRESETS.aquatic.fields.map((f) => f.label);
+const WEATHER = 'Overcast, "light" rain';
+
+/**
+ * Builds the project every export test reads: an Aquatic project with one
+ * custom field and two samples with a GPS fix; EX-001 has one edit (pH).
+ * Ends on the project dashboard.
+ *
+ * @param {import('@playwright/test').Page} page - Fresh page.
+ * @returns {Promise<void>}
+ */
+async function buildExportProject(page) {
+  await page.clock.setFixedTime(NOW);
+  await openApp(page);
+  await createProject(page, { title: 'Export Lake', preset: 'aquatic', customFields: [{ name: 'Weather' }] });
+
+  const samples = [
+    { id: 'EX-001', at: '2026-06-14T09:00', values: { ...PRESET_REQUIRED.aquatic, ph: '7.1' } },
+    { id: 'EX-002', at: '2026-06-15T08:15', values: { ...PRESET_REQUIRED.aquatic, sample_type: 'Field Negative Control (Blank)' } },
+  ];
+  for (const sample of samples) {
+    await openEntryForm(page, sample.id);
+    await expect(page.locator('#gps-value')).toHaveText('Lat: 44.566700, Lon: -76.316700 (+-8m)');
+    await fillFields(page, sample.values);
+    await page.locator('#metadata-fields').getByLabel('Weather').fill(WEATHER);
+    await page.fill('#sample-datetime', sample.at);
+    await saveSample(page, sample.id);
+  }
+
+  await openSampleDetail(page, 'EX-001');
+  await page.click('#edit-sample-btn');
+  await fillFields(page, { ph: '7.4' }, '#edit-metadata-fields');
+  await page.click('#edit-sample-form button[type="submit"]');
+  await expect(page.locator('#edit-history li')).toHaveCount(1);
+  await page.locator('[data-view="sample-detail"] .btn-back').click();
+  await expect(page.locator('#sample-count')).toHaveText('2 samples');
+}
+
+test.describe('Export files', () => {
+  test('CSV download has Darwin Core headers and every saved value', async ({ page }) => {
+    await stubShare(page, 'download');
+    await buildExportProject(page);
+
+    await page.click('#export-btn');
+    await expect(page.locator('.modal-dialog .export-count')).toHaveText('2 samples in this project');
+    await page.locator('.modal-dialog button', { hasText: 'Cancel' }).click();
+    await expect(page.locator('.modal-overlay')).toHaveCount(0);
+
+    const file = await exportAs(page, 'CSV');
+    expect(file.filename).toBe('Export_Lake_2026-06-15.csv');
+    const { headers, rows } = parseCsv(file.buffer);
+    expect(headers).toEqual([...FIXED_HEADERS, ...AQUATIC_LABELS, 'Weather', 'edit_log']);
+    expect(rows.map((r) => r.eventID)).toEqual(['EX-002', 'EX-001']);
+
+    const first = rows[1];
+    expect(first).toMatchObject({
+      'Project Name': 'Export Lake',
+      eventID: 'EX-001',
+      eventDate: '2026-06-14T09:00',
+      decimalLatitude: '44.5667',
+      decimalLongitude: '-76.3167',
+      'GPS Accuracy': '8',
+      Photo: '',
+      'Sampler(s)': 'LS, AT',
+      'Sample Type': 'Field Sample',
+      'Volume Filtered (mL)': '1000',
+      'Filter Material & Pore Size': '0.22 µm Sterivex (PES)',
+      'Preservation Method': 'Frozen (-20°C)',
+      pH: '7.4',
+      'Turbidity (NTU) / Secchi (m)': '',
+      'QA/QC: Sterile Gloves Worn?': 'true',
+      Weather: WEATHER,
+      edit_log: '2026-06-15T14:30:00.000Z pH: 7.1 -> 7.4',
+    });
+    expect(rows[0]).toMatchObject({ 'Sample Type': 'Field Negative Control (Blank)', pH: '', edit_log: '' });
+  });
+
+  test('SQLite download opens, has typed columns, and matches the CSV', async ({ page }) => {
+    await stubShare(page, 'download');
+    await buildExportProject(page);
+
+    const sqlite = await exportAs(page, 'SQLite');
+    expect(sqlite.filename).toBe('Export_Lake_2026-06-15.db');
+    expect(sqlite.buffer.subarray(0, 15).toString('latin1')).toBe('SQLite format 3');
+    const { columns, rows } = await readSqliteTable(sqlite.buffer);
+    expect(columns.slice(0, 7))
+      .toEqual(['project_name', 'eventID', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'gps_accuracy', 'photo']);
+    expect(columns).toHaveLength(FIXED_HEADERS.length + AQUATIC_LABELS.length + 2);
+    expect(columns).toEqual(expect.arrayContaining([
+      'sampler_s', 'volume_filtered_ml', 'ph', 'conductivity_s_cm', 'qa_qc_sterile_gloves_worn', 'weather',
+    ]));
+    expect(columns.at(-1)).toBe('edit_log');
+    expect(new Set(columns).size).toBe(columns.length);
+
+    expect(rows.map((r) => r.eventID)).toEqual(['EX-002', 'EX-001']);
+    expect(rows[1]).toMatchObject({
+      project_name: 'Export Lake',
+      eventDate: '2026-06-14T09:00',
+      decimalLatitude: 44.5667,
+      decimalLongitude: -76.3167,
+      gps_accuracy: 8,
+      sampler_s: 'LS, AT',
+      ph: '7.4',
+      weather: WEATHER,
+      edit_log: '2026-06-15T14:30:00.000Z pH: 7.1 -> 7.4',
+    });
+
+    const csv = parseCsv((await exportAs(page, 'CSV')).buffer);
+    const sqliteAsText = rows.map((row) => columns.map((c) => (row[c] == null ? '' : String(row[c]))));
+    const csvAsText = csv.rows.map((row) => csv.headers.map((h) => row[h]));
+    expect(sqliteAsText).toEqual(csvAsText);
+  });
+
+  test('values under a field that was removed from the project are still exported', async ({ page }) => {
+    await stubShare(page, 'download');
+    await openApp(page);
+    await createProject(page, { title: 'Removed Field', customFields: [{ name: 'Weather' }, { name: 'Notes' }] });
+    await openEntryForm(page, 'RM-001');
+    await page.locator('#metadata-fields').getByLabel('Weather').fill('Sunny');
+    await saveSample(page, 'RM-001');
+
+    await page.click('#edit-project-btn');
+    const rows = page.locator('#field-list .field-row');
+    await expect(rows.first()).toHaveAttribute('data-key', /^custom_/);
+    await rows.nth(0).locator('.btn-remove-field').click();
+    await expect(rows).toHaveCount(1);
+    await page.click('#save-project-btn');
+    await expect(page.locator('#dashboard-fields .field-tag')).toHaveText(['Notes']);
+
+    const csv = parseCsv((await exportAs(page, 'CSV')).buffer);
+    expect(csv.headers).toHaveLength(FIXED_HEADERS.length + 3);
+    expect(Object.values(csv.rows[0])).toContain('Sunny');
+    const sqlite = await readSqliteTable((await exportAs(page, 'SQLite')).buffer);
+    expect(Object.values(sqlite.rows[0])).toContain('Sunny');
+  });
+});
+
+test.describe('Share sheet', () => {
+  test('CSV, SQLite, and template files go to the share sheet when it accepts files', async ({ page }) => {
+    await stubShare(page, 'share');
+    await buildExportProject(page);
+    let downloads = 0;
+    page.on('download', () => { downloads += 1; });
+
+    await page.click('#export-btn');
+    await page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click();
+    await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    await page.click('#export-btn');
+    await page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click();
+    await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    await page.click('#share-template-btn');
+    await expect.poll(async () => (await sharedFiles(page)).length).toBe(3);
+
+    const [csv, sqlite, template] = await sharedFiles(page);
+    expect([csv.name, csv.type]).toEqual(['Export_Lake_2026-06-15.csv', 'text/csv']);
+    expect(parseCsv(csv.buffer).rows).toHaveLength(2);
+    expect([sqlite.name, sqlite.type]).toEqual(['Export_Lake_2026-06-15.db', 'application/x-sqlite3']);
+    expect((await readSqliteTable(sqlite.buffer)).rows).toHaveLength(2);
+    expect([template.name, template.type]).toEqual(['Export_Lake_template.json', 'application/json']);
+    expect(JSON.parse(template.buffer.toString('utf8')).format).toBe('ednalite-template');
+    expect(downloads).toBe(0);
+    await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
+  });
+
+  test('closing the share sheet without sharing is not an error', async ({ page }) => {
+    await stubShare(page, 'abort');
+    await buildExportProject(page);
+    await page.click('#export-btn');
+    await page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click();
+    await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
+    await expect(page.locator('.sample-card')).toHaveCount(2);
+  });
+
+  test.describe('share sheet failure', () => {
+    test.use({ allowedConsoleErrors: /CSV export error|SQLite export error/ });
+
+    test('a share sheet error shows a message and keeps the samples', async ({ page }) => {
+      await stubShare(page, 'denied');
+      await buildExportProject(page);
+      await page.click('#export-btn');
+      await page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click();
+      await expect(toast(page, 'CSV export failed')).toBeVisible();
+      await page.click('#export-btn');
+      await page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click();
+      await expect(toast(page, 'SQLite export failed')).toBeVisible();
+      await expect(page.locator('.modal-overlay')).toHaveCount(0);
+      await expect(page.locator('.sample-card')).toHaveCount(2);
+    });
+  });
+});
+
+test.describe('Template files and summary', () => {
+  test('share a template, import it as a new project with the same field keys, copy the summary', async ({ page }) => {
+    await stubShare(page, 'download');
+    await openApp(page);
+    await createProject(page, {
+      title: 'Bog Tissue',
+      preset: 'organismal',
+      customFields: [{ name: 'Weather' }, { name: 'Voucher Photographed', type: 'checkbox' }],
+    });
+
+    const file = await captureDownload(page, () => page.click('#share-template-btn'));
+    expect(file.filename).toBe('Bog_Tissue_template.json');
+    const template = JSON.parse(file.buffer.toString('utf8'));
+    expect(template).toMatchObject({ format: 'ednalite-template', version: 1, title: 'Bog Tissue', templateId: 'organismal' });
+    expect(template.fields.map((f) => f.label))
+      .toEqual([...PRESETS.organismal.fields.map((f) => f.label), 'Weather', 'Voucher Photographed']);
+
+    await page.click('#copy-summary-btn');
+    await expect(toast(page, 'Summary copied')).toBeVisible();
+    const summary = await page.evaluate(() => navigator.clipboard.readText());
+    expect(summary).toContain('Sample metadata were recorded in the field with eDNALite.');
+    expect(summary).toContain('Sample ID (DwC materialSampleID; MIxS samp_name)');
+    expect(summary).toContain('Weather, Voucher Photographed.');
+    expect(summary).toContain('Required before a sample could be saved: Collector(s), ');
+    expect(summary).toContain('QA/QC checks confirmed for every sample: QA/QC: Fresh Gloves Worn?, QA/QC: Tools Sterilized?.');
+
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), openFromMore(page, 'Import Template')]);
+    await chooser.setFiles({ name: file.filename, mimeType: 'application/json', buffer: file.buffer });
+    await expect(page.locator('#dashboard-title')).toHaveText('Bog Tissue 2');
+    await expect(toast(page, 'Template imported')).toBeVisible();
+    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(18);
+
+    const projects = await readStore(page, 'projects');
+    const [original, imported] = ['Bog Tissue', 'Bog Tissue 2'].map((title) => projects.find((p) => p.title === title));
+    expect(imported.fields.map((f) => f.key)).toEqual(original.fields.map((f) => f.key));
+    expect(imported.templateId).toBe('organismal');
+
+    // The imported project is usable: its required fields are enforced and a sample saves.
+    await openEntryForm(page, 'IMP-001');
+    await fillFields(page, PRESET_REQUIRED.organismal);
+    await page.locator('#metadata-fields').getByLabel('Voucher Photographed').check();
+    await saveSample(page, 'IMP-001');
+  });
+
+  test('a template file from a newer app version is refused with instructions', async ({ page }) => {
+    await openApp(page);
+    const newer = JSON.stringify({ format: 'ednalite-template', version: 2, title: 'Future', templateId: 'custom', fields: [] });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), openFromMore(page, 'Import Template')]);
+    await chooser.setFiles({ name: 'future_template.json', mimeType: 'application/json', buffer: Buffer.from(newer) });
+    await expect(toast(page, 'newer version of eDNALite')).toBeVisible();
+    await expect(page.locator('.project-card')).toHaveCount(0);
+  });
+});
