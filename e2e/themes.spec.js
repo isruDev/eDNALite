@@ -7,8 +7,8 @@ import {
 
 test.use({ viewport: PHONE_VIEWPORT });
 
-/** Lowest contrast ratio accepted between text and its background (WCAG AA for large text). */
-const MIN_CONTRAST = 3;
+/** Lowest contrast ratio accepted between text and its background (WCAG AA for normal text). */
+const MIN_CONTRAST = 4.5;
 
 /**
  * Measures the page background and lists visible text with too little contrast.
@@ -225,7 +225,7 @@ for (const { name, system, setting, dark } of THEME_CASES) {
       expect(wrongTheme.map((r) => `${r.screen}: page background luminance ${r.pageLuminance.toFixed(2)}`)).toEqual([]);
     });
 
-    test('text on every key screen has at least 3:1 contrast', async ({ page }) => {
+    test('text on every key screen has at least 4.5:1 contrast', async ({ page }) => {
       const results = await inspectKeyScreens(page);
       /** @type {Map<string, string>} Finding -> first screen it was seen on. */
       const unreadable = new Map();

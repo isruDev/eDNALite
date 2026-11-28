@@ -11,7 +11,7 @@
   --color-border: #dde1e7;
   --color-text: #1a1a1a;
   --color-text-secondary: #555e6b;
-  --color-success: #2e7d32;
+  --color-success: #1b5e20;
   --color-success-fill: #2e7d32;
   --color-error: #c62828;
   --color-warning: #e65100;
@@ -21,6 +21,9 @@
   --color-gps-locking: #fcd34d;
   --color-gps-locked: #86efac;
   --color-gps-error: #fecaca;
+  --color-error-fill: #c62828;
+  --color-header-btn-bg: rgba(255, 255, 255, 0.18);
+  --color-header-btn-hover-bg: rgba(255, 255, 255, 0.28);
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -50,7 +53,7 @@
     --color-text-secondary: #b0b0c0;
     --color-success: #4caf50;
     --color-success-fill: #1f6f2e;
-    --color-error: #ef5350;
+    --color-error: #ff6b68;
     --color-warning: #ff9800;
     --color-warning-bg: #2a2010;
     --color-danger-hover-bg: rgba(239, 83, 80, 0.15);
@@ -58,6 +61,9 @@
     --color-gps-locking: #fcd34d;
     --color-gps-locked: #86efac;
     --color-gps-error: #fecaca;
+    --color-error-fill: #b3261e;
+    --color-header-btn-bg: rgba(0, 0, 0, 0.22);
+    --color-header-btn-hover-bg: rgba(0, 0, 0, 0.32);
     --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
     --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
   }
@@ -1208,7 +1214,7 @@ button.empty-state:active,
 }
 
 .toast.error {
-  background: var(--color-error);
+  background: var(--color-error-fill);
   color: #ffffff;
 }
 
@@ -1422,7 +1428,7 @@ button.empty-state:active,
   height: 44px;
   padding: 0 var(--spacing-md);
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--color-header-btn-bg);
   color: #ffffff;
   font-size: 0.875rem;
   font-weight: 600;
@@ -1434,7 +1440,7 @@ button.empty-state:active,
 }
 
 .more-btn:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--color-header-btn-hover-bg);
 }
 
 .more-btn:active {
@@ -1683,7 +1689,7 @@ button.empty-state:active,
   --color-border: #dde1e7;
   --color-text: #1a1a1a;
   --color-text-secondary: #555e6b;
-  --color-success: #2e7d32;
+  --color-success: #1b5e20;
   --color-success-fill: #2e7d32;
   --color-error: #c62828;
   --color-warning: #e65100;
@@ -1693,6 +1699,9 @@ button.empty-state:active,
   --color-gps-locking: #fcd34d;
   --color-gps-locked: #86efac;
   --color-gps-error: #fecaca;
+  --color-error-fill: #c62828;
+  --color-header-btn-bg: rgba(255, 255, 255, 0.18);
+  --color-header-btn-hover-bg: rgba(255, 255, 255, 0.28);
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.12), 0 0 1px rgba(0, 0, 0, 0.06);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.28);
   color-scheme: light;
@@ -1710,7 +1719,7 @@ button.empty-state:active,
   --color-text-secondary: #b0b0c0;
   --color-success: #4caf50;
   --color-success-fill: #1f6f2e;
-  --color-error: #ef5350;
+  --color-error: #ff6b68;
   --color-warning: #ff9800;
   --color-warning-bg: #2a2010;
   --color-danger-hover-bg: rgba(239, 83, 80, 0.15);
@@ -1718,6 +1727,9 @@ button.empty-state:active,
   --color-gps-locking: #fcd34d;
   --color-gps-locked: #86efac;
   --color-gps-error: #fecaca;
+  --color-error-fill: #b3261e;
+  --color-header-btn-bg: rgba(0, 0, 0, 0.22);
+  --color-header-btn-hover-bg: rgba(0, 0, 0, 0.32);
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
