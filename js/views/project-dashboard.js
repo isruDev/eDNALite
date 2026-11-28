@@ -62,6 +62,7 @@ export async function renderProjectDashboard(projectId) {
   };
 
   // Render sample list
+  const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   const sampleList = document.getElementById('sample-list');
   clearElement(sampleList);
   samples.forEach((sample) => {
@@ -82,7 +83,7 @@ export async function renderProjectDashboard(projectId) {
     if (previewFields.length > 0) {
       const preview = document.createElement('p');
       preview.className = 'sample-preview';
-      preview.textContent = previewFields.map(([k, v]) => `${k}: ${v}`).join(' · ');
+      preview.textContent = previewFields.map(([k, v]) => `${labels[k] ?? k}: ${v}`).join(' · ');
       card.appendChild(preview);
     }
 
