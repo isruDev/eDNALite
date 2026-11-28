@@ -33,7 +33,6 @@ vi.mock('../../js/app.js', () => ({
 vi.mock('../../js/scanner.js', () => ({
   startScanner: vi.fn(),
   stopScanner: vi.fn(),
-  isScanning: vi.fn(),
 }));
 
 vi.mock('../../js/gps.js', () => ({

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { startScanner, stopScanner, isScanning } from '../js/scanner.js';
+import { startScanner, stopScanner } from '../js/scanner.js';
 
 // Mock Html5Qrcode before module is imported
 const mockStart = vi.fn();
@@ -135,21 +135,5 @@ describe('stopScanner', () => {
 
   it('does not throw when scanner is null', async () => {
     await expect(stopScanner(null)).resolves.not.toThrow();
-  });
-});
-
-describe('isScanning', () => {
-  it('returns true when scanner state is SCANNING (2)', () => {
-    const fakeScanner = { getState: () => 2 };
-    expect(isScanning(fakeScanner)).toBe(true);
-  });
-
-  it('returns false when scanner state is not SCANNING', () => {
-    const fakeScanner = { getState: () => 1 };
-    expect(isScanning(fakeScanner)).toBe(false);
-  });
-
-  it('returns false when scanner is null', () => {
-    expect(isScanning(null)).toBe(false);
   });
 });

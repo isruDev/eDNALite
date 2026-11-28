@@ -48,8 +48,6 @@ import { navigate } from '../../js/app.js';
 import { PRESETS } from '../../js/templates.js';
 import { showView, showToast } from '../../js/ui.js';
 import {
-  serializeFields,
-  deserializeContent,
   addField,
   removeField,
   moveFieldUp,
@@ -105,72 +103,6 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = '';
-});
-
-// ---------------------------------------------------------------------------
-// serializeFields (pure function)
-// ---------------------------------------------------------------------------
-
-describe('serializeFields', () => {
-  it('serializes title and typed fields into newline-delimited content', () => {
-    const result = serializeFields('River Survey', [
-      { name: 'Collector', type: 'text' },
-      { name: 'Site', type: 'text' },
-    ]);
-    expect(result).toBe('River Survey\nCollector\nSite');
-  });
-
-  it('serializes checkbox fields with [checkbox] prefix', () => {
-    const result = serializeFields('Study', [
-      { name: 'pH', type: 'text' },
-      { name: 'Waders Cleaned', type: 'checkbox' },
-    ]);
-    expect(result).toBe('Study\npH\n[checkbox]Waders Cleaned');
-  });
-
-  it('serializes title with no fields', () => {
-    const result = serializeFields('Just Title', []);
-    expect(result).toBe('Just Title');
-  });
-
-  it('trims whitespace from title and field names', () => {
-    const result = serializeFields('  Survey  ', [
-      { name: '  Field1  ', type: 'text' },
-      { name: '  Field2  ', type: 'text' },
-    ]);
-    expect(result).toBe('Survey\nField1\nField2');
-  });
-
-  it('handles legacy string fields for backward compat', () => {
-    const result = serializeFields('Survey', ['Collector', 'Site']);
-    expect(result).toBe('Survey\nCollector\nSite');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// deserializeContent (pure function)
-// ---------------------------------------------------------------------------
-
-describe('deserializeContent', () => {
-  it('extracts title and typed fields from content string', () => {
-    const result = deserializeContent('River Survey\nCollector\nSite');
-    expect(result.title).toBe('River Survey');
-    expect(result.fields).toEqual([
-      { name: 'Collector', type: 'text' },
-      { name: 'Site', type: 'text' },
-    ]);
-  });
-
-  it('parses checkbox fields', () => {
-    const result = deserializeContent('Study\n[checkbox]Clean Waders');
-    expect(result.fields).toEqual([{ name: 'Clean Waders', type: 'checkbox' }]);
-  });
-
-  it('returns empty title and fields for empty content', () => {
-    const result = deserializeContent('');
-    expect(result.title).toBe('');
-    expect(result.fields).toEqual([]);
-  });
 });
 
 // ---------------------------------------------------------------------------

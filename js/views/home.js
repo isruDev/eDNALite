@@ -60,18 +60,14 @@ export async function renderHome() {
       navigate('#/project/new');
     });
     actionsContainer.appendChild(newBtn);
-    // Note: the "New Sample Project" template button used to live here, but
-    // it moved to the More modal per Allen's UX request to reduce header
-    // clutter.
   }
 
   const projects = await getAllProjects();
   clearElement(listContainer);
 
   if (projects.length === 0) {
-    // Make the empty state itself a clickable New Project CTA so users aren't
-    // forced to scan the header for the button — especially on mobile where
-    // the header buttons are visually cramped.
+    // The empty state is itself a New Project button, so a first-time user
+    // does not have to find the small header button on a phone.
     const emptyState = createElement('button', {
       type: 'button',
       className: 'empty-state empty-state-cta',

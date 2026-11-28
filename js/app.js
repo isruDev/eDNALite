@@ -213,10 +213,9 @@ export async function init() {
   startGpsWatch();
   initGpsPill();
 
-  // Delegate banner clicks across the entire header, not just the h1 text.
-  // On mobile the h1 only covers ~27px of the 56px header, so tapping the
-  // empty vertical space used to do nothing. Now any tap inside the header
-  // that is not on a button navigates home.
+  // The whole header is the "go home" tap target, not just the h1 text (which
+  // covers about half of the header height on a phone). Taps on header
+  // buttons keep their own action.
   const appHeader = document.getElementById('app-header');
   if (appHeader) {
     appHeader.style.cursor = 'pointer';

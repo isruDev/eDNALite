@@ -178,32 +178,6 @@ export async function getProject(id, db) {
 }
 
 /**
- * Updates a v1 project's content string and refreshes its updatedAt timestamp.
- *
- * @param {string} id - The project UUID to update.
- * @param {string} content - New content string.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
- * @returns {Promise<Project>} The updated project record.
- * @throws {Error} If no project exists with the given id.
- * @remarks createdAt is immutable. The project form saves through
- * updateProjectSchema, which keeps field keys stable across renames.
- */
-export async function updateProject(id, content, db) {
-  const conn = db ?? await initDB();
-  const existing = await conn.get('projects', id);
-  if (!existing) {
-    throw new Error(`Project not found: ${id}`);
-  }
-  const updated = {
-    ...existing,
-    content,
-    updatedAt: new Date().toISOString(),
-  };
-  await conn.put('projects', updated);
-  return updated;
-}
-
-/**
  * Deletes a project and all of its associated samples in a single transaction.
  *
  * @param {string} id - The project UUID to delete.

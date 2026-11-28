@@ -7,7 +7,6 @@ import {
   updateProjectSchema,
   getProject,
   getAllProjects,
-  updateProject,
   deleteProject,
   createSample,
   getSamplesByProject,
@@ -160,7 +159,7 @@ describe('initDB + project CRUD (read)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// updateProject + deleteProject
+// deleteProject
 // ---------------------------------------------------------------------------
 
 describe('v2 project schema storage', () => {
@@ -207,25 +206,7 @@ describe('v2 project schema storage', () => {
   });
 });
 
-describe('updateProject + deleteProject', () => {
-  it('updateProject updates content and updatedAt', async () => {
-    const db = await initDB(uniqueDbName());
-    const project = await createProject('Old Title\nField1', db);
-    const originalUpdatedAt = project.updatedAt;
-    await new Promise(r => setTimeout(r, 5));
-    const updated = await updateProject(project.id, 'New Title\nField1\nField2', db);
-    expect(updated.content).toBe('New Title\nField1\nField2');
-    expect(updated.updatedAt).not.toBe(originalUpdatedAt);
-    expect(updated.createdAt).toBe(project.createdAt);
-    db.close();
-  });
-
-  it('updateProject throws for unknown id', async () => {
-    const db = await initDB(uniqueDbName());
-    await expect(updateProject('bad-id', 'content', db)).rejects.toThrow();
-    db.close();
-  });
-
+describe('deleteProject', () => {
   it('deleteProject removes the project', async () => {
     const db = await initDB(uniqueDbName());
     const project = await createProject('ToDelete\nField', db);

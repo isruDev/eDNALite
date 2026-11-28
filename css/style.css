@@ -186,12 +186,6 @@ a {
   padding-left: 60px;
 }
 
-/* Hide the header-level back-btn and action-btn (we use view-level ones now) */
-.app-header .btn-back,
-.app-header .btn-icon {
-  display: none;
-}
-
 /* ---------- View container ---------- */
 .view {
   display: none;
@@ -456,11 +450,6 @@ a {
   color: var(--color-text-secondary);
   line-height: 1.4;
   margin: 0;
-}
-
-.sample-card .sample-meta {
-  font-size: 0.8125rem;
-  color: var(--color-text-secondary);
 }
 
 .card-meta {
@@ -1138,7 +1127,6 @@ button.empty-state:active,
   padding: var(--spacing-md);
 }
 
-/* .modal-dialog is the actual card (NOT .modal-content) */
 .modal-dialog {
   background: var(--color-background);
   border-radius: var(--radius-lg);
@@ -1163,33 +1151,6 @@ button.empty-state:active,
   margin-bottom: var(--spacing-xs);
 }
 
-/* Keep .modal-content working as fallback */
-.modal-content {
-  background: var(--color-background);
-  border-radius: var(--radius-lg);
-  padding: var(--spacing-lg);
-  max-width: 400px;
-  width: 100%;
-  box-shadow: var(--shadow-modal);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.modal-content h2 {
-  font-size: 1.125rem;
-  font-weight: 700;
-  margin-bottom: var(--spacing-xs);
-}
-
-.modal-content p {
-  font-size: 0.9375rem;
-  color: var(--color-text-secondary);
-  margin-bottom: var(--spacing-sm);
-}
-
-.modal-content .btn-primary,
-.modal-content .btn-secondary,
 .modal-dialog .btn-primary,
 .modal-dialog .btn-secondary {
   width: 100%;
@@ -1245,36 +1206,30 @@ button.empty-state:active,
   flex-shrink: 0;
 }
 
-.toast-success,
 .toast.success {
   background: var(--color-success);
   color: #ffffff;
 }
 
-.toast-success::before,
 .toast.success::before {
   content: '\2713';
 }
 
-.toast-error,
 .toast.error {
   background: var(--color-error);
   color: #ffffff;
 }
 
-.toast-error::before,
 .toast.error::before {
   content: '\2715';
 }
 
-.toast-warning,
 .toast.warning {
   background: var(--color-warning-bg);
   color: var(--color-warning);
   border: 1px solid var(--color-warning);
 }
 
-.toast-warning::before,
 .toast.warning::before {
   content: '\26A0';
 }
@@ -1287,59 +1242,6 @@ button.empty-state:active,
 @keyframes toastOut {
   from { opacity: 1; }
   to   { opacity: 0; }
-}
-
-/* ---------- GPS warning ---------- */
-.gps-unavailable {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  color: var(--color-warning);
-  font-size: 0.875rem;
-  font-weight: 500;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background: var(--color-warning-bg);
-  border-radius: var(--radius-sm);
-}
-
-.gps-unavailable::before {
-  content: '';
-  display: inline-block;
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-bottom: 9px solid var(--color-warning);
-  flex-shrink: 0;
-}
-
-/* ---------- Stats / summary row ---------- */
-.stats-row {
-  display: flex;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-md);
-}
-
-.stat-chip {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-
-/* ---------- Coordinate display ---------- */
-.coord-value {
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-}
-
-.no-location {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  font-style: italic;
 }
 
 /* ---------- Accessibility ---------- */
@@ -1769,9 +1671,8 @@ button.empty-state:active,
 }
 
 /* ---------- Theme overrides ---------- */
-/* When data-theme="auto" (default), prefers-color-scheme in existing CSS handles everything.
-   These overrides only activate for explicit light/dark selection.
-   This is compatible with iOS/Android system dark mode -- "auto" defers to the OS. */
+/* data-theme="auto" (the default) follows the OS through prefers-color-scheme.
+   These overrides apply only when the user picks Light or Dark in Settings. */
 [data-theme="light"] {
   --color-primary: #1a5632;
   --color-primary-dark: #0f3d22;
@@ -1812,7 +1713,7 @@ button.empty-state:active,
   color-scheme: dark;
 }
 
-/* Dark theme active states that were previously only in @media prefers-color-scheme */
+/* Dark theme rules that mirror the @media (prefers-color-scheme: dark) rules */
 [data-theme="dark"] .project-card:active,
 [data-theme="dark"] .sample-card:active {
   background: #252538;

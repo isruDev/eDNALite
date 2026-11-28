@@ -103,9 +103,7 @@ describe('clickable header banner', () => {
   beforeEach(() => {
     document.body.innerHTML = `
       <header class="app-header" id="app-header">
-        <button class="btn-back" id="back-btn" style="display:none" aria-label="Back"></button>
         <h1 id="app-title">eDNALite</h1>
-        <button class="btn-icon" id="header-action-btn" style="display:none" aria-label="Action"></button>
         <button class="more-btn" id="more-btn" aria-label="More options">More</button>
       </header>
       <main id="main-content"></main>
@@ -122,9 +120,8 @@ describe('clickable header banner', () => {
   });
 
   it('clicking header dead space (not on any button) navigates home', async () => {
-    // Regression: the h1 only covers ~27px of the 56px header on mobile, so
-    // Allen reported that tapping above/below the text did nothing. The whole
-    // banner should navigate home.
+    // The h1 covers about half of the header height on a phone, so the whole
+    // banner is the tap target.
     await init();
     window.location.hash = '#/somewhere';
     const header = document.getElementById('app-header');

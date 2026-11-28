@@ -1,5 +1,6 @@
-// Html5Qrcode loaded via <script> tag in index.html (UMD, sets window.Html5Qrcode)
-// In test env, vitest alias provides it as an ESM import
+// js/scanner.js
+// Camera barcode scanner, wrapping html5-qrcode.
+// The library is a UMD script: index.html loads it as a global, tests import it.
 let Html5Qrcode;
 let Html5QrcodeSupportedFormats;
 if (typeof window !== 'undefined' && window.Html5Qrcode) {
@@ -11,26 +12,28 @@ if (typeof window !== 'undefined' && window.Html5Qrcode) {
   Html5QrcodeSupportedFormats = mod.Html5QrcodeSupportedFormats;
 }
 
-const SCANNING_STATE = 2;
+/**
+ * The part of an html5-qrcode scanner instance this app uses.
+ *
+ * @typedef {Object} Scanner
+ * @property {(camera: { facingMode: string }, config: { fps: number, qrbox: { width: number, height: number } },
+ *   onDecode: (text: string) => void, onFrameError: (message: string) => void) => Promise<void>} start - Opens the camera.
+ * @property {() => Promise<void>} stop - Closes the camera.
+ * @property {() => void|Promise<void>} clear - Removes the viewfinder from the page.
+ */
 
 /**
- * Initializes and starts QR code scanning.
+ * Starts the camera and scans for a QR code or barcode.
  *
- * @param {string} containerId - ID of the HTML element where the camera feed will be rendered
- * @param {Function} onSuccess - Callback function called with decoded QR text; scanner auto-stops after decode
- * @param {Function} onError - Callback function called with error message if camera permission is denied
- * @returns {Object} The Html5Qrcode scanner instance
- * @throws {Error} Re-throws non-permission errors from scanner start operation
- * @remarks
- * Configures scanner with rear camera, 10 fps, and 250x250 QR box.
- * Stops scanner automatically after successful decode.
- * Camera permission errors are caught and passed to onError callback.
+ * @param {string} containerId - id of the element that shows the camera feed.
+ * @param {(decodedText: string) => void} onSuccess - Called with the decoded text. The scanner stops after one decode.
+ * @param {(message: string) => void} onError - Called with a user-facing message when the camera cannot start.
+ * @returns {Promise<Scanner>} The scanner instance, to pass to stopScanner().
+ * @remarks Uses the rear camera at 10 fps with a 250x250 scan box. Camera
+ * start failures never throw: they go to onError, which says whether
+ * permission was denied or the camera is unavailable.
  * @example
- * const scanner = await startScanner(
- *   'qr-reader',
- *   (text) => console.log('Decoded:', text),
- *   (err) => console.error('Camera error:', err)
- * );
+ * const scanner = await startScanner('qr-reader', (text) => saveId(text), (message) => showToast(message, 'error'));
  */
 export async function startScanner(containerId, onSuccess, onError) {
   const scanner = new Html5Qrcode(containerId, {
@@ -45,20 +48,29 @@ export async function startScanner(containerId, onSuccess, onError) {
     ],
   });
 
+  /**
+   * Reports the decoded text, then stops the camera.
+   *
+   * @param {string} decodedText - Text read from the code.
+   * @returns {Promise<void>}
+   */
   const handleSuccess = async (decodedText) => {
     onSuccess(decodedText);
     await stopScanner(scanner);
   };
 
-  const handleError = (errorMessage) => {
-    // Ignore frame read errors; only process real decode failures
-  };
+  /**
+   * Ignores per-frame "no code found" reports from the library.
+   *
+   * @returns {void}
+   */
+  const ignoreFrameError = () => {};
 
   const cameraConfig = { facingMode: 'environment' };
   const qrConfig = { fps: 10, qrbox: { width: 250, height: 250 } };
 
   try {
-    await scanner.start(cameraConfig, qrConfig, handleSuccess, handleError);
+    await scanner.start(cameraConfig, qrConfig, handleSuccess, ignoreFrameError);
   } catch (error) {
     // html5-qrcode rejects with a plain string, browsers with an Error.
     const errorMsg = String(error?.message ?? error).toLowerCase();
@@ -73,13 +85,12 @@ export async function startScanner(containerId, onSuccess, onError) {
 }
 
 /**
- * Stops and clears a QR scanner instance.
+ * Stops a scanner and removes its viewfinder.
  *
- * @param {Object|null} scanner - The Html5Qrcode scanner instance to stop
- * @returns {Promise<void>} Resolves when scanner is stopped and cleared
- * @remarks
- * Safe to call on already-stopped or null scanners; no errors are thrown.
- * Silently ignores errors from stop operation in case scanner is not actively scanning.
+ * @param {Scanner|null} scanner - The scanner to stop. null does nothing.
+ * @returns {Promise<void>} Resolves when the scanner is stopped and cleared.
+ * @remarks Never throws: a scanner that is not running rejects stop(), and
+ * that is ignored.
  * @example
  * await stopScanner(scanner);
  */
@@ -91,32 +102,12 @@ export async function stopScanner(scanner) {
   try {
     await scanner.stop();
   } catch {
-    // Silently ignore stop errors (scanner may not be running)
+    // Not running: nothing to stop.
   }
 
   try {
     await scanner.clear();
   } catch {
-    // Silently ignore clear errors
+    // Nothing rendered: nothing to clear.
   }
-}
-
-/**
- * Checks if a scanner instance is currently scanning.
- *
- * @param {Object|null} scanner - The Html5Qrcode scanner instance to check
- * @returns {boolean} True if scanner state is SCANNING (state 2), false otherwise
- * @remarks
- * State values: 1 = NOT_STARTED, 2 = SCANNING. Returns false for null scanner.
- * @example
- * if (isScanning(scanner)) {
- *   console.log('QR code scanning is active');
- * }
- */
-export function isScanning(scanner) {
-  if (!scanner) {
-    return false;
-  }
-
-  return scanner.getState() === SCANNING_STATE;
 }
