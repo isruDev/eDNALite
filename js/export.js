@@ -1,9 +1,11 @@
 // js/export.js
-// UMD libs: loaded via <script> in browser (sets globals), via vitest alias in tests
+// CSV and SQLite export of a project's samples.
+// PapaParse and sql.js are UMD scripts: index.html loads them as globals,
+// tests import them.
 import { projectSchema } from './field-model.js';
 import { formatEditLog } from './edit-log.js';
+import { shareOrDownloadFile } from './file-share.js';
 
-// Resolve Papa: window global (browser) or dynamic import (test/Node)
 let Papa;
 if (typeof window !== 'undefined' && window.Papa) {
   Papa = window.Papa;
@@ -34,9 +36,8 @@ function toSnakeCase(name) {
 /**
  * Fixed column definitions shared by CSV and SQLite exports. The four Darwin Core
  * auto-generated fields (eventID, eventDate, decimalLatitude, decimalLongitude)
- * preserve camelCase in both the CSV header row and the SQLite column name so
- * exported data is drop-in compatible with GBIF, NCBI, and other DwC-aware
- * bioinformatics pipelines per Allen's FAIR tutorial.
+ * keep their exact camelCase in both the CSV header row and the SQLite column
+ * name, so Darwin Core tools (GBIF, NCBI pipelines) read them without renaming.
  *
  * @type {ReadonlyArray<{header: string, column: string, type: 'TEXT'|'REAL'}>}
  */
@@ -138,12 +139,10 @@ function sampleToRow(sample, fields, projectTitle) {
  * Column order: Project Name, eventID, eventDate, decimalLatitude, decimalLongitude,
  * GPS Accuracy, Photo, then each project-specific field in the order defined in
  * projectSchema(project).fields (labels as headers), then any other metadata keys stored on
- * samples (values under removed or renamed fields), then edit_log. The four
- * Darwin Core fields are emitted
- * with exact DwC camelCase so exported CSVs are drop-in ready for GBIF/NCBI
- * pipelines per Allen's FAIR tutorial. decimalLatitude, decimalLongitude, and
- * GPS Accuracy are raw numbers (or null); all other values are strings.
- * Uses Papa.unparse() to handle quoting and escaping.
+ * samples (values under removed or renamed fields), then edit_log.
+ * decimalLatitude, decimalLongitude, and GPS Accuracy are raw numbers (or
+ * null); all other values are strings. Papa.unparse() handles quoting and
+ * escaping.
  *
  * @param {import('./db.js').Project} project - The project record.
  * @param {import('./db.js').Sample[]} samples - Array of samples belonging to the project.
@@ -169,8 +168,9 @@ export function generateCSV(project, samples) {
  * preserve exact camelCase as SQLite column names. Non-DwC fixed columns use
  * snake_case (project_name, gps_accuracy, photo). User-defined metadata fields
  * are converted to snake_case via toSnakeCase(); names that collide get _2, _3
- * suffixes. Extra metadata keys and edit_log follow, as in the CSV. decimalLatitude, decimalLongitude,
- * and GPS Accuracy are REAL; all other columns are TEXT. Column names from
+ * suffixes. Extra metadata keys and edit_log follow, as in the CSV.
+ * decimalLatitude, decimalLongitude, and GPS Accuracy are REAL; all other
+ * columns are TEXT. Column names from
  * FIXED_COLUMNS are hardcoded (no injection risk); user-defined metadata column
  * names pass through toSnakeCase() before being embedded in the CREATE TABLE
  * statement. Row values are always inserted via parameterised statements.
@@ -178,9 +178,8 @@ export function generateCSV(project, samples) {
  * @param {import('./db.js').Project} project - The project record.
  * @param {import('./db.js').Sample[]} samples - Array of samples belonging to the project.
  * @param {((file: string) => string)} [locateFile] - Optional override for sql.js WASM
- *   resolution. Defaults to a relative browser path (`../lib/sql-wasm.wasm`).
- *   Pass an absolute path function in test environments where the browser-relative
- *   path is not resolvable.
+ *   resolution. Defaults to the page-relative path `./lib/sql-wasm.wasm`.
+ *   Pass a function that returns an absolute path when running outside the browser.
  * @returns {Promise<Uint8Array>} The SQLite database file as a byte array.
  * @example
  * const bytes = await generateSQLite(project, samples);
@@ -190,8 +189,6 @@ export async function generateSQLite(project, samples, locateFile = () => './lib
   const { title, fields: projectFields } = projectSchema(project);
   const fields = exportFields(projectFields, samples);
 
-  // initSqlJs loaded via <script> tag (UMD, sets window.initSqlJs)
-  // In test env, vitest alias provides it as an ESM import
   const loader = typeof window !== 'undefined' && window.initSqlJs ? window.initSqlJs : (await import('../lib/sql-wasm.js')).default;
   const SQL = await loader({ locateFile });
   const db = new SQL.Database();
@@ -223,49 +220,18 @@ export async function generateSQLite(project, samples, locateFile = () => './lib
 }
 
 /**
- * Shares or downloads a file using the Web Share API with a fallback to a
- * programmatic anchor-click download.
- *
- * If `navigator.canShare({ files: [file] })` returns true the file is offered
- * to the OS share sheet via `navigator.share()`. An AbortError (user dismissed
- * the share sheet) is swallowed silently. All other errors are re-thrown.
- *
- * When the Web Share API is unavailable or cannot handle files, an in-memory
- * object URL is created and an `<a download>` click is triggered, then the URL
- * is immediately revoked.
+ * Shares or downloads generated file content (see shareOrDownloadFile).
  *
  * @param {string|Uint8Array} data - File content: a string for text formats or
  *   a Uint8Array for binary formats.
  * @param {string} filename - The suggested filename including extension.
  * @param {string} mimeType - MIME type string (e.g. 'text/csv').
- * @returns {Promise<void>}
- * @throws {Error} Re-throws any non-AbortError from navigator.share.
+ * @returns {Promise<void>} Resolves when the share sheet closes or the download starts.
+ * @throws {Error} Any share failure other than the user closing the share sheet.
  * @example
  * await shareOrDownload(csvString, 'samples_2026-03-17.csv', 'text/csv');
  * await shareOrDownload(sqliteBytes, 'samples_2026-03-17.db', 'application/x-sqlite3');
  */
 export async function shareOrDownload(data, filename, mimeType) {
-  const blob = new Blob([data], { type: mimeType });
-  const file = new File([blob], filename, { type: mimeType });
-
-  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-      throw err;
-    }
-    return;
-  }
-
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
+  await shareOrDownloadFile(new File([data], filename, { type: mimeType }));
 }
