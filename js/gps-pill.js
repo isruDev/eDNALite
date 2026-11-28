@@ -72,4 +72,9 @@ function updatePill(status) {
       valueEl.textContent = 'No GPS';
       break;
   }
+
+  // Narrow headers truncate the pill text; the title keeps the full message reachable.
+  const fullText = `${prefixEl.textContent}${valueEl.textContent}`;
+  if (status.state === 'waiting' || !fullText) pillEl.removeAttribute('title');
+  else pillEl.title = fullText;
 }

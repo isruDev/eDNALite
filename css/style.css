@@ -168,21 +168,21 @@ a {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
   padding: 0 var(--spacing-md);
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+/* One row: title, then GPS pill, then More. The title keeps its full width;
+   the pill gives up space and truncates its text instead of overlapping. */
 .app-header h1 {
+  flex: 1 0 auto;
   font-size: 1.125rem;
   font-weight: 600;
   text-align: center;
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   color: #ffffff;
-  /* Prevent overlap with absolute-positioned GPS pill + More button on wider screens */
-  padding-right: 140px;
+  /* Room for the fixed New/Back buttons that sit over the header's left edge */
   padding-left: 60px;
 }
 
@@ -1342,12 +1342,14 @@ button.empty-state:active,
   display: flex;
   align-items: center;
   gap: 4px;
-  position: absolute;
-  right: var(--spacing-md);
+  order: 1;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   padding: 3px 10px;
   border-radius: 12px;
   font-size: 0.6875rem;
-  width: fit-content;
   transition: opacity 0.5s ease;
   background: rgba(255, 255, 255, 0.15);
   color: #ffffff;
@@ -1364,6 +1366,17 @@ button.empty-state:active,
   border-radius: 50%;
   display: inline-block;
   flex-shrink: 0;
+}
+
+.gps-text-prefix {
+  flex-shrink: 0;
+}
+
+/* Full text stays in the pill's title attribute and on the entry form */
+.gps-text-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gps-locking .gps-dot {
@@ -1409,8 +1422,8 @@ button.empty-state:active,
 
 /* ---------- More button (header) ---------- */
 .more-btn {
-  position: absolute;
-  right: var(--spacing-md);
+  order: 2;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1434,11 +1447,6 @@ button.empty-state:active,
 
 .more-btn:active {
   opacity: 0.8;
-}
-
-/* Shift GPS pill left of the More button to prevent overlap */
-.app-header .gps-pill {
-  right: calc(var(--spacing-md) + 64px);
 }
 
 /* ---------- More modal ---------- */
