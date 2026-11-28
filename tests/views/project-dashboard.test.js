@@ -189,9 +189,25 @@ describe('renderProjectDashboard', () => {
     await btn.click();
     await new Promise((r) => setTimeout(r, 0));
 
+    // deleteProject removes the project's samples in the same transaction.
     expect(deleteProject).toHaveBeenCalledWith('proj-1');
-    MOCK_SAMPLES.forEach((s) => expect(deleteSample).toHaveBeenCalledWith(s.id));
+    expect(deleteSample).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('#/');
+  });
+
+  it('delete button: stays on the dashboard and says so when the delete fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    deleteProject.mockRejectedValue(new Error('blocked'));
+
+    await renderProjectDashboard('proj-1');
+    const btn = document.getElementById('delete-project-btn');
+    btn.click();
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Project not deleted'), 'error');
+    expect(navigate).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('clicking sample card navigates to sample detail', async () => {

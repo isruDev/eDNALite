@@ -2,7 +2,7 @@
 import { getSample, getProject, updateSample, deleteSample } from '../db.js';
 import { projectSchema, missingRequired } from '../field-model.js';
 import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage } from './metadata-inputs.js';
-import { showView, showToast, confirmDialog, vibrate, clearElement, formatDate } from '../ui.js';
+import { showView, showToast, vibrate, clearElement, formatDate } from '../ui.js';
 import { navigate } from '../app.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
 import { formatEditLogEntry } from '../edit-log.js';
@@ -158,7 +158,13 @@ export async function renderSampleDetail(sampleId) {
       deleteSampleBtn.classList.remove('confirming');
       deleteSampleBtn.textContent = 'Delete Sample';
 
-      await deleteSample(sampleId);
+      try {
+        await deleteSample(sampleId);
+      } catch (err) {
+        showToast('Sample not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
+        console.error('Sample delete error:', err);
+        return;
+      }
       showToast('Sample deleted');
       navigate(`#/project/${sample.projectId}`);
       return;

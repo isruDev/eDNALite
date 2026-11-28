@@ -1,11 +1,6 @@
 // js/views/project-dashboard.js
-import {
-  getProject,
-  getSamplesByProject,
-  deleteProject,
-  deleteSample,
-} from '../db.js';
-import { clearElement, showView, showToast, confirmDialog, formatDate } from '../ui.js';
+import { getProject, getSamplesByProject, deleteProject } from '../db.js';
+import { clearElement, showView, showToast, formatDate } from '../ui.js';
 import { projectSchema } from '../field-model.js';
 import { navigate } from '../app.js';
 import { showExportDialog } from './export-dialog.js';
@@ -106,8 +101,13 @@ export async function renderProjectDashboard(projectId) {
       deleteBtn.classList.remove('confirming');
       deleteBtn.textContent = 'Delete Project';
 
-      await Promise.all(samples.map((s) => deleteSample(s.id)));
-      await deleteProject(projectId);
+      try {
+        await deleteProject(projectId);
+      } catch (err) {
+        showToast('Project not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
+        console.error('Project delete error:', err);
+        return;
+      }
 
       showToast('Project deleted');
       navigate('#/');

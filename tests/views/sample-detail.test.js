@@ -172,6 +172,20 @@ describe('renderSampleDetail', () => {
     expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
   });
 
+  it('delete button: stays on the sample and says so when the delete fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    deleteSample.mockRejectedValue(new Error('blocked'));
+    await renderSampleDetail('sample-1');
+    const btn = document.getElementById('delete-sample-btn');
+    btn.click();
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Sample not deleted'), 'error');
+    expect(navigate).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
   it('shows photo filename when sample has photoFilename', async () => {
     getSample.mockResolvedValue({ ...MOCK_SAMPLE, photoFilename: 'River_Study_S-001.jpg' });
     await renderSampleDetail('sample-1');
