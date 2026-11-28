@@ -1,15 +1,16 @@
 import { defineConfig } from '@playwright/test';
+const PORT = Number(process.env.E2E_PORT) || 8080;
 
 export default defineConfig({
   testDir: './e2e',
   timeout: 30000,
   use: {
-    baseURL: 'http://localhost:8080',
+    baseURL: `http://localhost:${PORT}`,
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'python -m http.server 8080',
-    port: 8080,
+    command: `python -m http.server ${PORT}`,
+    port: PORT,
     reuseExistingServer: true,
   },
   projects: [
