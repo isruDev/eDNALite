@@ -248,16 +248,23 @@ test.describe('Scan, photo, and save', () => {
       .toHaveText(['2026-06-15T14:30:00.000Z Photo: (empty) -> Late_Photo_LP-001.jpg']);
   });
 
-  // Bug: a share-sheet error after the sample is written is not caught, so the form stays open with no message.
-  test.fail('sample save finishes when the share sheet refuses the photo', async ({ page }) => {
-    await stubShare(page, 'denied');
-    await openApp(page);
-    await createProject(page, { title: 'Refused Photo' });
-    await beginSample(page, 'RP-001');
-    await takePhoto(page, () => page.click('#take-photo-btn'));
-    await page.click('#sample-form button[type="submit"]');
-    await expect(toast(page, 'Sample saved')).toBeVisible();
-    await expect(page.locator('.sample-card', { hasText: 'RP-001' })).toBeVisible();
+  test.describe('share sheet refuses the photo', () => {
+    // The app logs the share error it reports to the user.
+    test.use({ allowedConsoleErrors: /Photo save error/ });
+
+    test('sample save finishes when the share sheet refuses the photo', async ({ page }) => {
+      await stubShare(page, 'denied');
+      await openApp(page);
+      await createProject(page, { title: 'Refused Photo' });
+      await beginSample(page, 'RP-001');
+      await takePhoto(page, () => page.click('#take-photo-btn'));
+      await page.click('#sample-form button[type="submit"]');
+      await expect(toast(page, 'Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.'))
+        .toBeVisible();
+      await expect(page.locator('#sample-form')).toBeHidden();
+      await expect(page.locator('.sample-card', { hasText: 'RP-001' })).toBeVisible();
+      expect(await readStore(page, 'samples')).toHaveLength(1);
+    });
   });
 
   // Bug: leaving the photo prompt with Back does not remove it, so it is still on screen at the next scan.
