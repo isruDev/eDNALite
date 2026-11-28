@@ -140,20 +140,32 @@ test.describe('Geolocation granted', () => {
     await expect(page.locator('#gps-pill')).toHaveText('GPS 2500m - check Precise Location');
   });
 
-  // Bug: the long coarse-fix message is drawn across the app title, so neither can be read.
-  test.fail('the coarse-fix message does not overlap the app title', async ({ page, context }) => {
+  test('the coarse-fix message does not overlap the app title', async ({ page, context }) => {
     await context.setGeolocation({ ...SITE, accuracy: 2500 });
     await openApp(page);
     await expect(page.locator('#gps-pill')).toHaveText('GPS 2500m - check Precise Location');
-    const { titleRight, pillLeft } = await page.evaluate(() => {
-      const range = document.createRange();
-      range.selectNodeContents(document.getElementById('app-title'));
-      return {
-        titleRight: range.getBoundingClientRect().right,
-        pillLeft: document.getElementById('gps-pill').getBoundingClientRect().left,
-      };
-    });
-    expect(pillLeft).toBeGreaterThanOrEqual(titleRight);
+    await expect(page.locator('#gps-pill')).toHaveAttribute('title', 'GPS 2500m - check Precise Location');
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: PHONE_VIEWPORT.height });
+      const box = await page.evaluate(() => {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById('app-title'));
+        const title = range.getBoundingClientRect();
+        const pill = document.getElementById('gps-pill').getBoundingClientRect();
+        const more = document.getElementById('more-btn').getBoundingClientRect();
+        const header = document.getElementById('app-header').getBoundingClientRect();
+        return {
+          titleLeft: title.left, titleRight: title.right, pillLeft: pill.left, pillRight: pill.right,
+          moreLeft: more.left, homeActionsRight: document.getElementById('home-actions').getBoundingClientRect().right,
+          pillTop: pill.top, pillBottom: pill.bottom, headerTop: header.top, headerBottom: header.bottom,
+        };
+      });
+      expect(box.pillLeft, `pill starts after the title at ${width} px`).toBeGreaterThanOrEqual(box.titleRight);
+      expect(box.pillRight, `pill ends before More at ${width} px`).toBeLessThanOrEqual(box.moreLeft);
+      expect(box.titleLeft, `title starts after the left header buttons at ${width} px`).toBeGreaterThanOrEqual(box.homeActionsRight);
+      expect(box.pillTop, `pill stays in the header row at ${width} px`).toBeGreaterThanOrEqual(box.headerTop);
+      expect(box.pillBottom, `pill stays in the header row at ${width} px`).toBeLessThanOrEqual(box.headerBottom);
+    }
   });
 
   test('Retake GPS restarts the watch and the form takes the new fix', async ({ page, context }) => {

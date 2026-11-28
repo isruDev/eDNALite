@@ -96,6 +96,20 @@ describe('initGpsPill', () => {
     expect(pill.textContent.toLowerCase()).toContain('precise location');
   });
 
+  it('puts the full status text in the title attribute, so truncated text stays reachable', () => {
+    let changeCallback;
+    onGpsChange.mockImplementation((cb) => { changeCallback = cb; return () => {}; });
+    initGpsPill();
+    const pill = document.getElementById('gps-pill');
+
+    changeCallback({ latitude: 47.6, longitude: -122.3, accuracy: 2500, state: 'locking' });
+    expect(pill.title).toBe('GPS 2500m - check Precise Location');
+    changeCallback({ latitude: 47.6, longitude: -122.3, accuracy: 12, state: 'locked' });
+    expect(pill.title).toBe('GPS 12m');
+    changeCallback({ latitude: null, longitude: null, accuracy: null, state: 'error' });
+    expect(pill.title).toBe('No GPS');
+  });
+
   it('does not show the precise location hint for a normal locking fix', () => {
     let changeCallback;
     onGpsChange.mockImplementation((cb) => { changeCallback = cb; return () => {}; });

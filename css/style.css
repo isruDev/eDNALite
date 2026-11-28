@@ -12,10 +12,15 @@
   --color-text: #1a1a1a;
   --color-text-secondary: #555e6b;
   --color-success: #2e7d32;
+  --color-success-fill: #2e7d32;
   --color-error: #c62828;
   --color-warning: #e65100;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
+  --color-gps-pill-bg: rgba(0, 0, 0, 0.25);
+  --color-gps-locking: #fcd34d;
+  --color-gps-locked: #86efac;
+  --color-gps-error: #fecaca;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -44,10 +49,15 @@
     --color-text: #f0f0f8;
     --color-text-secondary: #b0b0c0;
     --color-success: #4caf50;
+    --color-success-fill: #1f6f2e;
     --color-error: #ef5350;
     --color-warning: #ff9800;
     --color-warning-bg: #2a2010;
     --color-danger-hover-bg: rgba(239, 83, 80, 0.15);
+    --color-gps-pill-bg: rgba(0, 0, 0, 0.3);
+    --color-gps-locking: #fcd34d;
+    --color-gps-locked: #86efac;
+    --color-gps-error: #fecaca;
     --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
     --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
   }
@@ -73,18 +83,6 @@
 
   #delete-project-btn:hover {
     background: rgba(239, 83, 80, 0.15);
-  }
-
-  .gps-locking {
-    color: #fbbf24;
-  }
-
-  .gps-locked {
-    color: #86efac;
-  }
-
-  .gps-error {
-    color: #fca5a5;
   }
 
   .card, .sample-card {
@@ -168,21 +166,21 @@ a {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
   padding: 0 var(--spacing-md);
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+/* One row: title, then GPS pill, then More. The title keeps its full width;
+   the pill gives up space and truncates its text instead of overlapping. */
 .app-header h1 {
+  flex: 1 0 auto;
   font-size: 1.125rem;
   font-weight: 600;
   text-align: center;
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   color: #ffffff;
-  /* Prevent overlap with absolute-positioned GPS pill + More button on wider screens */
-  padding-right: 140px;
+  /* Room for the fixed New/Back buttons that sit over the header's left edge */
   padding-left: 60px;
 }
 
@@ -1201,7 +1199,7 @@ button.empty-state:active,
 }
 
 .toast.success {
-  background: var(--color-success);
+  background: var(--color-success-fill);
   color: #ffffff;
 }
 
@@ -1336,14 +1334,16 @@ button.empty-state:active,
   display: flex;
   align-items: center;
   gap: 4px;
-  position: absolute;
-  right: var(--spacing-md);
+  order: 1;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   padding: 3px 10px;
   border-radius: 12px;
   font-size: 0.6875rem;
-  width: fit-content;
   transition: opacity 0.5s ease;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--color-gps-pill-bg);
   color: #ffffff;
 }
 
@@ -1360,13 +1360,24 @@ button.empty-state:active,
   flex-shrink: 0;
 }
 
+.gps-text-prefix {
+  flex-shrink: 0;
+}
+
+/* Full text stays in the pill's title attribute and on the entry form */
+.gps-text-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .gps-locking .gps-dot {
   background: #fbbf24;
   animation: gps-pulse 1.5s infinite;
 }
 
 .gps-locking {
-  color: #fef3c7;
+  color: var(--color-gps-locking);
 }
 
 .gps-locked .gps-dot {
@@ -1374,7 +1385,7 @@ button.empty-state:active,
 }
 
 .gps-locked {
-  color: #dcfce7;
+  color: var(--color-gps-locked);
 }
 
 .gps-error .gps-dot {
@@ -1382,7 +1393,7 @@ button.empty-state:active,
 }
 
 .gps-error {
-  color: #fecaca;
+  color: var(--color-gps-error);
 }
 
 @keyframes gps-pulse {
@@ -1403,8 +1414,8 @@ button.empty-state:active,
 
 /* ---------- More button (header) ---------- */
 .more-btn {
-  position: absolute;
-  right: var(--spacing-md);
+  order: 2;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1428,11 +1439,6 @@ button.empty-state:active,
 
 .more-btn:active {
   opacity: 0.8;
-}
-
-/* Shift GPS pill left of the More button to prevent overlap */
-.app-header .gps-pill {
-  right: calc(var(--spacing-md) + 64px);
 }
 
 /* ---------- More modal ---------- */
@@ -1678,10 +1684,15 @@ button.empty-state:active,
   --color-text: #1a1a1a;
   --color-text-secondary: #555e6b;
   --color-success: #2e7d32;
+  --color-success-fill: #2e7d32;
   --color-error: #c62828;
   --color-warning: #e65100;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
+  --color-gps-pill-bg: rgba(0, 0, 0, 0.25);
+  --color-gps-locking: #fcd34d;
+  --color-gps-locked: #86efac;
+  --color-gps-error: #fecaca;
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.12), 0 0 1px rgba(0, 0, 0, 0.06);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.28);
   color-scheme: light;
@@ -1698,10 +1709,15 @@ button.empty-state:active,
   --color-text: #f0f0f8;
   --color-text-secondary: #b0b0c0;
   --color-success: #4caf50;
+  --color-success-fill: #1f6f2e;
   --color-error: #ef5350;
   --color-warning: #ff9800;
   --color-warning-bg: #2a2010;
   --color-danger-hover-bg: rgba(239, 83, 80, 0.15);
+  --color-gps-pill-bg: rgba(0, 0, 0, 0.3);
+  --color-gps-locking: #fcd34d;
+  --color-gps-locked: #86efac;
+  --color-gps-error: #fecaca;
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
@@ -1730,10 +1746,6 @@ button.empty-state:active,
 [data-theme="dark"] #delete-project-btn:hover {
   background: rgba(239, 83, 80, 0.15);
 }
-
-[data-theme="dark"] .gps-locking { color: #fbbf24; }
-[data-theme="dark"] .gps-locked { color: #86efac; }
-[data-theme="dark"] .gps-error { color: #fca5a5; }
 
 [data-theme="dark"] .card,
 [data-theme="dark"] .sample-card {
