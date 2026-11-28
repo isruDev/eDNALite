@@ -44,7 +44,7 @@ async function buildExportProject(page) {
   ];
   for (const sample of samples) {
     await openEntryForm(page, sample.id);
-    await expect(page.locator('#gps-value')).toHaveText('Lat: 44.566700, Lon: -76.316700 (+-8m)');
+    await expect(page.locator('#gps-value')).toHaveText('Lat: 44.566700, Lon: -76.316700 (±8m)');
     await fillFields(page, sample.values);
     await page.locator('#metadata-fields').getByLabel('Weather').fill(WEATHER);
     await page.fill('#sample-datetime', sample.at);

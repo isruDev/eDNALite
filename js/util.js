@@ -24,8 +24,8 @@ export function sanitizeFilename(name) {
  * @param {number} accuracy - Horizontal accuracy in meters.
  * @returns {string} Coordinates to 6 decimal places and the accuracy rounded to a whole meter.
  * @example
- * formatCoordinates(44.5653, -76.3247, 5.6); // 'Lat: 44.565300, Lon: -76.324700 (+-6m)'
+ * formatCoordinates(44.5653, -76.3247, 5.6); // 'Lat: 44.565300, Lon: -76.324700 (±6m)'
  */
 export function formatCoordinates(latitude, longitude, accuracy) {
-  return `Lat: ${latitude.toFixed(6)}, Lon: ${longitude.toFixed(6)} (+-${Math.round(accuracy)}m)`;
+  return `Lat: ${latitude.toFixed(6)}, Lon: ${longitude.toFixed(6)} (±${Math.round(accuracy)}m)`;
 }

@@ -82,15 +82,15 @@ test.describe('Geolocation granted', () => {
 
     await createProject(page, { title: 'Locked Lake' });
     await openEntryForm(page, 'GPS-010');
-    await expect(page.locator('#gps-value')).toHaveText(`${SITE_TEXT} (+-10m)`);
+    await expect(page.locator('#gps-value')).toHaveText(`${SITE_TEXT} (±10m)`);
     await expect(page.locator('#gps-value')).not.toHaveClass(/gps-warning/);
     await saveSample(page, 'GPS-010');
 
     expect((await readStore(page, 'samples'))[0]).toMatchObject({ ...SITE, gpsAccuracy: 10 });
     await openSampleDetail(page, 'GPS-010');
-    await expect(detailValue(page, 'GPS Location')).toHaveText(`${SITE_TEXT} (+-10m)`);
+    await expect(detailValue(page, 'GPS Location')).toHaveText(`${SITE_TEXT} (±10m)`);
     await page.click('#edit-sample-btn');
-    await expect(page.locator('#edit-gps-value')).toHaveText(`${SITE_TEXT} (+-10m)`);
+    await expect(page.locator('#edit-gps-value')).toHaveText(`${SITE_TEXT} (±10m)`);
   });
 
   test('a 40 m fix shows the low-accuracy warning and can still be saved', async ({ page, context }) => {
@@ -101,7 +101,7 @@ test.describe('Geolocation granted', () => {
 
     await createProject(page, { title: 'Coarse Lake' });
     await openEntryForm(page, 'GPS-040');
-    await expect(page.locator('#gps-value')).toHaveText(`${SITE_TEXT} (+-40m)${LOW_ACCURACY_NOTE}`);
+    await expect(page.locator('#gps-value')).toHaveText(`${SITE_TEXT} (±40m)${LOW_ACCURACY_NOTE}`);
     await expect(page.locator('#gps-value')).toHaveClass(/gps-warning/);
     await saveSample(page, 'GPS-040');
     expect((await readStore(page, 'samples'))[0]).toMatchObject({ ...SITE, gpsAccuracy: 40 });
@@ -115,18 +115,18 @@ test.describe('Geolocation granted', () => {
     await createProject(page, { title: 'Threshold Lake' });
     await openEntryForm(page, 'GPS-015');
     const gpsValue = page.locator('#gps-value');
-    await expect(gpsValue).toHaveText(`${SITE_TEXT} (+-15m)`);
+    await expect(gpsValue).toHaveText(`${SITE_TEXT} (±15m)`);
     await expect(gpsValue).not.toHaveClass(/gps-warning/);
 
     // The open form follows the live fix.
     await context.setGeolocation({ ...SITE, accuracy: 15.2 });
     await expect(pill).toHaveClass(/gps-locking/);
-    await expect(gpsValue).toHaveText(`${SITE_TEXT} (+-15m)${LOW_ACCURACY_NOTE}`);
+    await expect(gpsValue).toHaveText(`${SITE_TEXT} (±15m)${LOW_ACCURACY_NOTE}`);
     await expect(gpsValue).toHaveClass(/gps-warning/);
 
     await context.setGeolocation({ ...SITE, accuracy: 14.8 });
     await expect(pill).toHaveClass(/gps-locked/);
-    await expect(gpsValue).toHaveText(`${SITE_TEXT} (+-15m)`);
+    await expect(gpsValue).toHaveText(`${SITE_TEXT} (±15m)`);
     await expect(gpsValue).not.toHaveClass(/gps-warning/);
 
     await saveSample(page, 'GPS-015');
@@ -179,7 +179,7 @@ test.describe('Geolocation granted', () => {
 
     await context.setGeolocation({ latitude: 44.6, longitude: -76.4, accuracy: 6 });
     await page.click('#retake-gps-btn');
-    await expect(gpsValue).toHaveText('Lat: 44.600000, Lon: -76.400000 (+-6m)');
+    await expect(gpsValue).toHaveText('Lat: 44.600000, Lon: -76.400000 (±6m)');
     await expect(gpsValue).not.toHaveClass(/gps-warning/);
     expect(await page.evaluate(() => [window.__gps.watch, window.__gps.clear])).toEqual([2, 1]);
 

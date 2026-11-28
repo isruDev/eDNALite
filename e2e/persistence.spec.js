@@ -90,7 +90,7 @@ test.describe('Data written by v1', () => {
 
     await openSampleDetail(page, 'CRK-001');
     await expect(detailValue(page, 'Date / Time')).toHaveText('Aug 14, 2025, 9:15 AM');
-    await expect(detailValue(page, 'GPS Location')).toHaveText('Lat: 44.566700, Lon: -76.316700 (+-6m)');
+    await expect(detailValue(page, 'GPS Location')).toHaveText('Lat: 44.566700, Lon: -76.316700 (±6m)');
     await expect(detailValue(page, 'Samplers')).toHaveText('AT');
     await expect(detailValue(page, 'pH')).toHaveText('7.2');
     await expect(detailValue(page, 'Site Description')).toHaveText('Riffle below the bridge');

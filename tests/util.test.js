@@ -29,6 +29,6 @@ describe('sanitizeFilename', () => {
 
 describe('formatCoordinates', () => {
   it('shows 6 decimal places and the accuracy as a whole number of meters', () => {
-    expect(formatCoordinates(44.5653, -76.3247, 5.6)).toBe('Lat: 44.565300, Lon: -76.324700 (+-6m)');
+    expect(formatCoordinates(44.5653, -76.3247, 5.6)).toBe('Lat: 44.565300, Lon: -76.324700 (±6m)');
   });
 });
