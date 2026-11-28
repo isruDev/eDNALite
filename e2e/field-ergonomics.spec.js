@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers.js';
 
 /** Minimum vertical gap (px) between an Edit button and its Delete button. */
 const MIN_EDIT_DELETE_GAP = 150;

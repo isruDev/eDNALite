@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers.js';
 
 /** Minimum space (px) between text and the edge of a bordered or filled box. */
 const MIN_INSET = 8;
@@ -110,7 +110,7 @@ test('text keeps at least 8px from the edge of bordered or filled boxes', async 
   await page.click('.more-modal-close');
 
   await page.click('#scan-btn');
-  await page.waitForTimeout(1500); // let the scanner show its camera or fallback message
+  await expect(page.locator('#qr-reader')).toContainText('Camera unavailable'); // scanner has settled
   found.push(...await crampedText(page));
   await page.click('#manual-entry-btn');
   await page.fill('#manual-sample-id', 'INS-001');

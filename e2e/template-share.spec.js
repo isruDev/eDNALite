@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers.js';
 
 test.describe('Template sharing (#9)', () => {
   test('share a template file, import it as a new project, copy the summary', async ({ page, context }) => {

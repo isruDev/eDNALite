@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers.js';
 
 test.describe('Metadata templates (#6 #7)', () => {
   test('Aquatic eDNA project: toggle fields, required fields block save, then save', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers.js';
 
 test.describe('eDNALite PWA', () => {
   test('loads home screen with New Project button', async ({ page }) => {
