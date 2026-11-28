@@ -323,6 +323,38 @@ test.describe('Scan, photo, and save', () => {
     await expect(page.locator('#edit-history li'))
       .toHaveText(['2026-06-15T14:30:00.000Z Site Name: North Bank -> South Bank']);
   });
+
+  test('an accepted update keeps every stored value the user does not change', async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    await openApp(page);
+    await createProject(page, {
+      title: 'Keep Creek',
+      customFields: [{ name: 'Site Name' }, { name: 'Notes' }, { name: 'Blank Used', type: 'checkbox' }],
+    });
+    await openEntryForm(page, 'KEEP-001');
+    const fields = page.locator('#metadata-fields');
+    await fields.getByLabel('Site Name').fill('North Bank');
+    await fields.getByLabel('Notes').fill('Low water');
+    await fields.getByLabel('Blank Used').check();
+    await saveSample(page, 'KEEP-001');
+
+    await beginSample(page, 'KEEP-001');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.click('#skip-photo-btn');
+    await expect(page.locator('#sample-form')).toBeVisible();
+    await expect(fields.getByLabel('Site Name')).toHaveValue('North Bank');
+    await expect(fields.getByLabel('Blank Used')).toBeChecked();
+    await fields.getByLabel('Notes').fill('');
+    await saveSample(page, 'KEEP-001');
+
+    const [stored] = await readStore(page, 'samples');
+    expect(Object.values(stored.metadata).sort()).toEqual(['', 'North Bank', 'true']);
+    await openSampleDetail(page, 'KEEP-001');
+    await expect(detailValue(page, 'Site Name')).toHaveText('North Bank');
+    await expect(detailValue(page, 'Blank Used')).toHaveText('Yes');
+    await expect(page.locator('#edit-history li'))
+      .toHaveText(['2026-06-15T14:30:00.000Z Notes: Low water -> (empty)']);
+  });
 });
 
 test.describe('Edit and delete', () => {

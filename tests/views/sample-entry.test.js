@@ -5,6 +5,7 @@ vi.mock('../../js/db.js', () => ({
   getProject: vi.fn(),
   parseProject: vi.fn(),
   getSampleBySampleId: vi.fn(),
+  getSample: vi.fn(),
   createSample: vi.fn(),
   updateSample: vi.fn(),
 }));
@@ -48,7 +49,7 @@ vi.mock('../../js/photo.js', () => ({
   savePhotoToDevice: vi.fn(),
 }));
 
-import { getProject, parseProject, getSampleBySampleId, createSample, updateSample } from '../../js/db.js';
+import { getProject, parseProject, getSampleBySampleId, getSample, createSample, updateSample } from '../../js/db.js';
 import { showView, showToast, confirmDialog, vibrate } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
 import { startScanner, stopScanner } from '../../js/scanner.js';
@@ -112,6 +113,7 @@ beforeEach(() => {
   getProject.mockResolvedValue(MOCK_PROJECT);
   parseProject.mockReturnValue(MOCK_PARSED);
   getSampleBySampleId.mockResolvedValue(null);
+  getSample.mockResolvedValue(undefined);
   createSample.mockResolvedValue({ id: 'new-s1' });
   startScanner.mockResolvedValue({ getState: () => 2 });
   stopScanner.mockResolvedValue(undefined);
@@ -458,6 +460,78 @@ describe('renderEntryForm', () => {
     await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-DUP');
 
     expect(confirmDialog).toHaveBeenCalled();
+  });
+
+  it('an accepted update shows the stored values, so untouched fields are saved unchanged', async () => {
+    getSampleBySampleId.mockResolvedValue({
+      id: 'dup-s1', sampleId: 'S-DUP', metadata: { Site: 'North Bank', Collector: 'Jane', Blank: 'true' },
+    });
+    confirmDialog.mockResolvedValue(true);
+    getCurrentPosition.mockResolvedValue(null);
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [
+      { key: 'Site', label: 'Site', type: 'text', status: 'optional' },
+      { key: 'Collector', label: 'Collector', type: 'text', status: 'optional' },
+      { key: 'Blank', label: 'Blank', type: 'checkbox', status: 'optional' },
+    ], 'S-DUP');
+
+    expect(document.querySelector('[data-field="Site"]').value).toBe('North Bank');
+    expect(document.querySelector('[data-field="Blank"]').checked).toBe(true);
+    document.querySelector('[data-field="Collector"]').value = '';
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(updateSample).toHaveBeenCalledWith('dup-s1', expect.objectContaining({
+      metadata: { Site: 'North Bank', Collector: '', Blank: 'true' },
+    }));
+  });
+
+  it('an update given an existing id shows the values stored for that sample', async () => {
+    getSample.mockResolvedValue({ id: 'existing-s1', sampleId: 'S-100', metadata: { Site: 'North Bank' } });
+    getCurrentPosition.mockResolvedValue(null);
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100', 'existing-s1');
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(getSample).toHaveBeenCalledWith('existing-s1');
+    expect(updateSample).toHaveBeenCalledWith('existing-s1', expect.objectContaining({ metadata: { Site: 'North Bank' } }));
+  });
+
+  it('an update without a GPS fix leaves the stored coordinates alone', async () => {
+    getSampleBySampleId.mockResolvedValue({
+      id: 'dup-s1', sampleId: 'S-DUP', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6, metadata: {},
+    });
+    confirmDialog.mockResolvedValue(true);
+    getCurrentPosition.mockResolvedValue(null);
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [], 'S-DUP');
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    const updates = updateSample.mock.calls[0][1];
+    expect(updates).not.toHaveProperty('latitude');
+    expect(updates).not.toHaveProperty('longitude');
+    expect(updates).not.toHaveProperty('gpsAccuracy');
+  });
+
+  it('an update with a GPS fix saves the new coordinates', async () => {
+    getSampleBySampleId.mockResolvedValue({
+      id: 'dup-s1', sampleId: 'S-DUP', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6, metadata: {},
+    });
+    confirmDialog.mockResolvedValue(true);
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [], 'S-DUP');
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(updateSample).toHaveBeenCalledWith('dup-s1', expect.objectContaining({
+      latitude: 47.6, longitude: -122.3, gpsAccuracy: 8,
+    }));
   });
 
   it('cancel button navigates to project dashboard', async () => {

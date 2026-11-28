@@ -1,5 +1,5 @@
 // js/views/sample-entry.js
-import { getProject, getSampleBySampleId, createSample, updateSample } from '../db.js';
+import { getProject, getSample, getSampleBySampleId, createSample, updateSample } from '../db.js';
 import { projectSchema, missingRequired } from '../field-model.js';
 import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage } from './metadata-inputs.js';
 import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
@@ -232,6 +232,11 @@ async function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
  * Handles duplicate sample ID detection, GPS capture, field rendering,
  * photo section, and save/cancel actions.
  *
+ * @remarks An update never blanks a stored value by default: the metadata
+ * controls start with the stored values, so a value becomes empty only when
+ * the user clears it, and the stored coordinates are kept when the form has
+ * no GPS fix.
+ *
  * @param {string} projectId - The ID of the parent project.
  * @param {import('../field-model.js').FieldDef[]} fields - Metadata fields defined by the project.
  * @param {string} sampleId - The scanned or manually entered sample identifier.
@@ -243,7 +248,11 @@ async function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
  * await renderEntryForm(project.id, schema.fields, 'S-001', undefined, photoFile, schema.title);
  */
 export async function renderEntryForm(projectId, fields, sampleId, existingId, photoFile = null, projectTitle = '') {
-  if (!existingId) {
+  /** @type {import('../db.js').Sample|null|undefined} The stored sample this form updates, if any. */
+  let existing = null;
+  if (existingId) {
+    existing = await getSample(existingId);
+  } else {
     const dup = await getSampleBySampleId(projectId, sampleId);
     if (dup) {
       const proceed = await confirmDialog(
@@ -251,6 +260,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       );
       if (proceed) {
         existingId = dup.id;
+        existing = dup;
       } else {
         navigate(`#/project/${projectId}`);
         return;
@@ -282,7 +292,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   document.getElementById('retake-gps-btn').onclick = () => restartGpsWatch();
 
   const metaContainer = document.getElementById('metadata-fields');
-  renderMetadataInputs(metaContainer, fields);
+  renderMetadataInputs(metaContainer, fields, existing?.metadata ?? {});
 
   // The photo section is a sibling of #metadata-fields, so rendering the
   // fields does not replace it. Remove the one from the previous sample.
@@ -387,6 +397,12 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       // This form never loads the existing photo, so "no photo" here means
       // "no new photo": keep whatever filename the sample already has.
       if (!currentPhoto) delete payload.photoFilename;
+      // No fix on this form means "no new coordinates": keep the stored ones.
+      if (!position) {
+        delete payload.latitude;
+        delete payload.longitude;
+        delete payload.gpsAccuracy;
+      }
     }
 
     try {
