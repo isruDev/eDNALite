@@ -248,20 +248,26 @@ test.describe('Scan, photo, and save', () => {
       .toHaveText(['2026-06-15T14:30:00.000Z Photo: (empty) -> Late_Photo_LP-001.jpg']);
   });
 
-  // Bug: a share-sheet error after the sample is written is not caught, so the form stays open with no message.
-  test.fail('sample save finishes when the share sheet refuses the photo', async ({ page }) => {
-    await stubShare(page, 'denied');
-    await openApp(page);
-    await createProject(page, { title: 'Refused Photo' });
-    await beginSample(page, 'RP-001');
-    await takePhoto(page, () => page.click('#take-photo-btn'));
-    await page.click('#sample-form button[type="submit"]');
-    await expect(toast(page, 'Sample saved')).toBeVisible();
-    await expect(page.locator('.sample-card', { hasText: 'RP-001' })).toBeVisible();
+  test.describe('share sheet refuses the photo', () => {
+    // The app logs the share error it reports to the user.
+    test.use({ allowedConsoleErrors: /Photo save error/ });
+
+    test('sample save finishes when the share sheet refuses the photo', async ({ page }) => {
+      await stubShare(page, 'denied');
+      await openApp(page);
+      await createProject(page, { title: 'Refused Photo' });
+      await beginSample(page, 'RP-001');
+      await takePhoto(page, () => page.click('#take-photo-btn'));
+      await page.click('#sample-form button[type="submit"]');
+      await expect(toast(page, 'Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.'))
+        .toBeVisible();
+      await expect(page.locator('#sample-form')).toBeHidden();
+      await expect(page.locator('.sample-card', { hasText: 'RP-001' })).toBeVisible();
+      expect(await readStore(page, 'samples')).toHaveLength(1);
+    });
   });
 
-  // Bug: leaving the photo prompt with Back does not remove it, so it is still on screen at the next scan.
-  test.fail('photo prompt is gone after Back and a new scan', async ({ page }) => {
+  test('photo prompt is gone after Back and a new scan', async ({ page }) => {
     await openApp(page);
     await createProject(page, { title: 'Stale Prompt' });
     await beginSample(page, 'SP-001');
@@ -322,6 +328,38 @@ test.describe('Scan, photo, and save', () => {
     await expect(detailValue(page, 'Site Name')).toHaveText('South Bank');
     await expect(page.locator('#edit-history li'))
       .toHaveText(['2026-06-15T14:30:00.000Z Site Name: North Bank -> South Bank']);
+  });
+
+  test('an accepted update keeps every stored value the user does not change', async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    await openApp(page);
+    await createProject(page, {
+      title: 'Keep Creek',
+      customFields: [{ name: 'Site Name' }, { name: 'Notes' }, { name: 'Blank Used', type: 'checkbox' }],
+    });
+    await openEntryForm(page, 'KEEP-001');
+    const fields = page.locator('#metadata-fields');
+    await fields.getByLabel('Site Name').fill('North Bank');
+    await fields.getByLabel('Notes').fill('Low water');
+    await fields.getByLabel('Blank Used').check();
+    await saveSample(page, 'KEEP-001');
+
+    await beginSample(page, 'KEEP-001');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.click('#skip-photo-btn');
+    await expect(page.locator('#sample-form')).toBeVisible();
+    await expect(fields.getByLabel('Site Name')).toHaveValue('North Bank');
+    await expect(fields.getByLabel('Blank Used')).toBeChecked();
+    await fields.getByLabel('Notes').fill('');
+    await saveSample(page, 'KEEP-001');
+
+    const [stored] = await readStore(page, 'samples');
+    expect(Object.values(stored.metadata).sort()).toEqual(['', 'North Bank', 'true']);
+    await openSampleDetail(page, 'KEEP-001');
+    await expect(detailValue(page, 'Site Name')).toHaveText('North Bank');
+    await expect(detailValue(page, 'Blank Used')).toHaveText('Yes');
+    await expect(page.locator('#edit-history li'))
+      .toHaveText(['2026-06-15T14:30:00.000Z Notes: Low water -> (empty)']);
   });
 });
 
