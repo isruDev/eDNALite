@@ -1,3 +1,25 @@
+# eDNALite metadata templates
+
+The two built-in templates, field by field. This file is the source of truth for `js/templates.js`: the test `tests/template-presets.test.js` fails when a label, status, data type, or pick-list value in the code differs from a table below.
+
+How to read the tables:
+
+- **Data Type** — `Text` is a text input. `Numeric` is a text input with a decimal keypad; the value is stored as typed. `Controlled Vocabulary` is a pick list of the values in the last column. `Boolean (Checkbox)` is a checkbox stored as `true` or `false`. `Text / Numeric` is a text input.
+- **Status** — `Required` fields must be filled in and `Required (QA/QC)` boxes must be checked before a sample can be saved. `Optional` fields can be left empty. `Required (Locked)` rows are recorded by the app for every sample and cannot be turned off. The photo row is offered for every sample and can be skipped. All other rows can be turned off per project.
+- **Darwin Core / MIxS term** — stored with each field, written to the shared template file, and listed by **Copy Summary**. Export columns for template fields use the UI label, not the term.
+- A term check against the published standards is in [term-verification.md](term-verification.md).
+
+How the app records the locked rows:
+
+| Row | In the app | Export column (CSV / SQLite) |
+| :--- | :--- | :--- |
+| Sample ID | Scanned QR code or barcode, or typed | `eventID` |
+| Collection Date & Time | Device clock, local time, `YYYY-MM-DDTHH:MM` (no seconds, no time zone offset) | `eventDate` |
+| Latitude, Longitude | Device GPS, decimal degrees; empty when a sample is saved without a fix | `decimalLatitude`, `decimalLongitude` |
+| GPS Accuracy (m) | Horizontal accuracy reported by the device | `GPS Accuracy` / `gps_accuracy` |
+| Geodetic Datum | Not stored and not exported. Device GPS coordinates are WGS84. | none |
+| Site Photo | Optional. Filename only; the image is saved to the device. | `Photo` / `photo` |
+
 ### Table A: FAIReDNA / MIxS / DwC Aquatic eDNA Template
 
 | eDNALite UI Label | Data Type | Status | Darwin Core (DwC) Term | MIxS v6.0 / FAIReDNA Term | Description / Controlled Vocabulary / Units |
