@@ -5,7 +5,7 @@ import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage }
 import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
 import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
-import { getCurrentPosition, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
+import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
 
 /**
@@ -258,7 +258,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
 
   let position = await getCurrentPosition();
   const gpsEl = document.getElementById('gps-value');
-  renderGpsValue(gpsEl, position);
+  renderGpsValue(gpsEl, position, getGpsStatus().state === 'waiting' ? 'acquiring' : 'unavailable');
 
   stopFormGpsUpdates();
   unsubscribeFormGps = onGpsChange((status) => {
@@ -362,8 +362,6 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       showToast(missingMessage(missing), 'error');
       return;
     }
-    stopFormGpsUpdates();
-
     const payload = {
       sampleId,
       scannedAt,
@@ -378,17 +376,34 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       // This form never loads the existing photo, so "no photo" here means
       // "no new photo": keep whatever filename the sample already has.
       if (!currentPhoto) delete payload.photoFilename;
-      await updateSample(existingId, payload);
-    } else {
-      await createSample(projectId, payload);
     }
 
+    try {
+      if (existingId) await updateSample(existingId, payload);
+      else await createSample(projectId, payload);
+    } catch (err) {
+      showToast('Sample not saved. Check the free storage on this device, then tap Save Sample again.', 'error');
+      console.error('Sample save error:', err);
+      return;
+    }
+    stopFormGpsUpdates();
+
+    let photoSaved = true;
     if (currentPhoto) {
-      await savePhotoToDevice(currentPhoto);
+      try {
+        await savePhotoToDevice(currentPhoto);
+      } catch (err) {
+        photoSaved = false;
+        console.error('Photo save error:', err);
+      }
     }
 
     vibrate(50);
-    showToast('Sample saved');
+    if (photoSaved) {
+      showToast('Sample saved');
+    } else {
+      showToast('Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.', 'warning');
+    }
     navigate(`#/project/${projectId}`);
   };
 }

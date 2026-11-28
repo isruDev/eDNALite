@@ -38,6 +38,7 @@ vi.mock('../../js/scanner.js', () => ({
 
 vi.mock('../../js/gps.js', () => ({
   getCurrentPosition: vi.fn(),
+  getGpsStatus: vi.fn(),
   onGpsChange: vi.fn(),
   restartGpsWatch: vi.fn(),
   GPS_LOCK_THRESHOLD_M: 15,
@@ -52,7 +53,7 @@ import { getProject, parseProject, getSampleBySampleId, createSample, updateSamp
 import { showView, showToast, confirmDialog, vibrate } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
 import { startScanner, stopScanner } from '../../js/scanner.js';
-import { getCurrentPosition, onGpsChange, restartGpsWatch } from '../../js/gps.js';
+import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch } from '../../js/gps.js';
 
 /** @type {((status: object) => void)|null} Last GPS listener registered by the form. */
 let gpsListener = null;
@@ -116,6 +117,7 @@ beforeEach(() => {
   startScanner.mockResolvedValue({ getState: () => 2 });
   stopScanner.mockResolvedValue(undefined);
   getCurrentPosition.mockResolvedValue({ latitude: 47.6, longitude: -122.3, accuracy: 8 });
+  getGpsStatus.mockReturnValue({ latitude: null, longitude: null, accuracy: null, state: 'error' });
   capturePhoto.mockResolvedValue(null);
   savePhotoToDevice.mockResolvedValue(undefined);
   gpsListener = null;
@@ -306,6 +308,43 @@ describe('renderEntryForm', () => {
     await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
     const gpsText = document.getElementById('gps-value').textContent.toLowerCase();
     expect(gpsText).toContain('unavailable');
+  });
+
+  it('says GPS is still being acquired while the first fix is pending', async () => {
+    getCurrentPosition.mockResolvedValue(null);
+    getGpsStatus.mockReturnValue({ latitude: null, longitude: null, accuracy: null, state: 'waiting' });
+    await renderEntryForm('proj-1', [], 'S-100');
+    expect(document.getElementById('gps-value').textContent).toBe('Acquiring GPS...');
+  });
+
+  it('stays on the form and says what to do when the sample cannot be stored', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    createSample.mockRejectedValue(new Error('QuotaExceededError'));
+    await renderEntryForm('proj-1', [], 'S-100');
+    gpsUnsubscribe.mockClear();
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Sample not saved'), 'error');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(gpsUnsubscribe).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('keeps the saved sample and warns when the photo cannot be saved to the device', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    savePhotoToDevice.mockRejectedValue(new Error('share failed'));
+    const photo = new File(['data'], 'River_Study_S-100.jpg', { type: 'image/jpeg' });
+    await renderEntryForm('proj-1', [], 'S-100', undefined, photo, 'River Study');
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(createSample).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('photo was not saved'), 'warning');
+    expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
+    consoleError.mockRestore();
   });
 
   it('saves a new sample on form submit', async () => {
