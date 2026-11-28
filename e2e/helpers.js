@@ -44,14 +44,34 @@ export const PRESET_REQUIRED = Object.freeze({
 });
 
 /**
+ * Every request the Changelog makes to the GitHub API. Tests answer it with
+ * CHANGELOG_COMMITS so they never depend on the network or GitHub's rate limit.
+ */
+export const GITHUB_API = 'https://api.github.com/**';
+
+/** A two-commit GitHub API response in the shape the Changelog reads. */
+const CHANGELOG_COMMITS = [
+  { sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', commit: { message: 'feat: second commit\n\nBody', author: { date: '2026-11-02T12:00:00Z' } } },
+  { sha: '0f1e2d3c4b5a69788796a5b4c3d2e1f012345678', commit: { message: 'fix: first commit', author: { date: '2026-11-01T12:00:00Z' } } },
+];
+
+/**
  * Playwright `test` with a guard that fails any test in which a page logs a
- * console error or throws an uncaught error.
+ * console error or throws an uncaught error. The GitHub API is always answered
+ * from a fixed response (see GITHUB_API).
  *
  * Option `allowedConsoleErrors` (one RegExp, or null) matches errors a test expects, for
  * example the error the app logs when it reports a failed export.
  */
 export const test = base.extend({
   allowedConsoleErrors: [null, { option: true }],
+  githubStub: [
+    async ({ context }, use) => {
+      await context.route(GITHUB_API, (route) => route.fulfill({ json: CHANGELOG_COMMITS }));
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   consoleGuard: [
     async ({ context, allowedConsoleErrors }, use) => {
       /** @type {string[]} */

@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
   openApp, createProject, addSample, openSampleDetail, detailValue, fillFields,
-  stubShare, exportAs, parseCsv, readSqliteTable, openFromMore, waitForServiceWorker,
+  stubShare, exportAs, parseCsv, readSqliteTable, openFromMore, waitForServiceWorker, GITHUB_API,
 } from './helpers.js';
 
 // The Changelog asks GitHub for commits and falls back to its saved copy when
@@ -42,6 +42,8 @@ test('offline: reload, create a project, save and edit a sample, export, open ev
   });
   expect(cached).toEqual(expect.arrayContaining(APP_FILES));
 
+  // Offline, the GitHub request must really fail so the Changelog's saved-copy fallback runs.
+  await context.unroute(GITHUB_API);
   await context.setOffline(true);
   /** @type {Map<string, { fromServiceWorker: boolean, status: number }>} */
   const served = new Map();
