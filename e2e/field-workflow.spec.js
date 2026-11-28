@@ -267,8 +267,7 @@ test.describe('Scan, photo, and save', () => {
     });
   });
 
-  // Bug: leaving the photo prompt with Back does not remove it, so it is still on screen at the next scan.
-  test.fail('photo prompt is gone after Back and a new scan', async ({ page }) => {
+  test('photo prompt is gone after Back and a new scan', async ({ page }) => {
     await openApp(page);
     await createProject(page, { title: 'Stale Prompt' });
     await beginSample(page, 'SP-001');

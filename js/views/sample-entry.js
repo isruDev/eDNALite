@@ -58,6 +58,20 @@ function renderGpsValue(gpsEl, position, emptyReason = 'unavailable') {
 }
 
 /**
+ * Removes the photo prompt from the page, if one is showing.
+ *
+ * @returns {void}
+ * @remarks The prompt is appended to the view container, which stays in the
+ * page between visits, so it must be removed when the user leaves the view
+ * and again when the view is rendered (the browser's back gesture runs no
+ * handler of this view).
+ */
+function removePhotoPrompt() {
+  const prompt = document.getElementById('photo-prompt');
+  if (prompt) prompt.remove();
+}
+
+/**
  * Formats a Date object into a datetime-local input value string (YYYY-MM-DDTHH:MM).
  *
  * @param {Date} date - The date to format.
@@ -73,6 +87,8 @@ function toDatetimeLocalValue(date) {
  *
  * Presents the camera viewfinder and a manual entry fallback. On successful
  * scan or manual entry, shows a photo prompt then transitions to the metadata form.
+ * A photo prompt left by an earlier visit is removed, and Back removes the
+ * prompt before leaving.
  *
  * @param {string} projectId - The ID of the project receiving the sample.
  * @returns {Promise<void>}
@@ -96,6 +112,7 @@ export async function renderSampleEntry(projectId) {
   if (sampleForm) sampleForm.style.display = 'none';
   const qrReader = document.getElementById('qr-reader');
   if (qrReader) qrReader.innerHTML = '';
+  removePhotoPrompt();
 
   let scannerInstance = null;
   // Set once the user picks manual entry or leaves, so a camera that finishes
@@ -133,6 +150,7 @@ export async function renderSampleEntry(projectId) {
   document.querySelector('[data-view="sample-entry"] .btn-back').onclick = async () => {
     scannerUnwanted = true;
     stopFormGpsUpdates();
+    removePhotoPrompt();
     await releaseScanner();
     navigate(`#/project/${projectId}`);
   };

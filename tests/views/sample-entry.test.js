@@ -207,6 +207,31 @@ describe('photo prompt after scan', () => {
     expect(prompt.textContent).toContain('photo');
   });
 
+  it('removes the photo prompt when Back is pressed', async () => {
+    await renderSampleEntry('proj-1');
+    await startScanner.mock.calls[0][1]('S-100');
+    expect(document.getElementById('photo-prompt')).not.toBeNull();
+
+    document.querySelector('[data-view="sample-entry"] .btn-back').click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.getElementById('photo-prompt')).toBeNull();
+    expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
+  });
+
+  it('does not show a photo prompt left by an earlier visit', async () => {
+    await renderSampleEntry('proj-1');
+    await startScanner.mock.calls[0][1]('S-100');
+    expect(document.getElementById('photo-prompt')).not.toBeNull();
+
+    // Leaving by any route other than the Back button (for example the
+    // browser's back gesture) runs no handler of this view.
+    await renderSampleEntry('proj-1');
+
+    expect(document.getElementById('photo-prompt')).toBeNull();
+    expect(document.getElementById('scanner-container').style.display).toBe('');
+  });
+
   it('labels the skip button "Not Now"', async () => {
     await renderSampleEntry('proj-1');
     const onSuccess = startScanner.mock.calls[0][1];
