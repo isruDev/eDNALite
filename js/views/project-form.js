@@ -140,7 +140,10 @@ function renderPresetFields() {
  *
  * @returns {import('../field-model.js').FieldDef[]} Fields to save.
  * @remarks Custom rows keep their saved key (so stored values stay attached
- * through renames); new rows get a fresh key from createCustomField.
+ * through renames); new rows get a fresh key from createCustomField. The form
+ * offers only text and checkbox, so a saved number or pick-list field (from an
+ * imported template) shows as text and keeps its saved type unless the user
+ * switches it to a checkbox.
  */
 function buildSchemaFields() {
   const preset = (PRESETS[_templateId]?.fields ?? []).filter((f) => _presetKeys.has(f.key));
@@ -148,8 +151,10 @@ function buildSchemaFields() {
     .map((row) => ({ ...row, name: row.name.trim() }))
     .filter((row) => row.name)
     .map((row) => {
-      const base = (row.key && _existingFields.get(row.key)) || createCustomField(row.name, row.type);
-      return { ...base, key: row.key ?? base.key, label: row.name, type: row.type };
+      const saved = row.key ? _existingFields.get(row.key) : undefined;
+      const base = saved ?? createCustomField(row.name, row.type);
+      const type = saved && saved.type !== 'checkbox' && row.type === 'text' ? saved.type : row.type;
+      return { ...base, key: row.key ?? base.key, label: row.name, type };
     });
   return [...preset.map((f) => ({ ...f })), ...custom];
 }

@@ -425,6 +425,22 @@ describe('renderProjectForm (field renames keep data)', () => {
     expect(schema.fields.map((f) => [f.key, f.label])).toEqual([['Site', 'Location'], ['pH', 'pH']]);
   });
 
+  it('keeps the type and choices of number and pick-list fields from an imported template', async () => {
+    const fields = [
+      { key: 'depth', label: 'Depth', type: 'number', status: 'required', unit: 'm' },
+      { key: 'habitat', label: 'Habitat', type: 'choice', status: 'optional', options: ['Pool', 'Riffle'] },
+      { key: 'blank', label: 'Blank Used?', type: 'checkbox', status: 'qaqc' },
+    ];
+    getProject.mockResolvedValue({ id: 'existing-id', title: 'Imported', templateId: null, fields });
+    updateProjectSchema.mockResolvedValue({ id: 'existing-id' });
+    await renderProjectForm('existing-id');
+
+    document.getElementById('project-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(updateProjectSchema).toHaveBeenCalledTimes(1));
+    expect(updateProjectSchema.mock.calls[0][1].fields).toEqual(fields);
+  });
+
   it('keeps each key with its field after the field is moved', async () => {
     getProject.mockResolvedValue({ id: 'existing-id', content: 'Survey\nSite\npH' });
     updateProjectSchema.mockResolvedValue({ id: 'existing-id' });
