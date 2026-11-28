@@ -1,5 +1,7 @@
 # Term verification: docs/eDNALite_Templates.md
 
+A check, dated 2026-11-02, of every Darwin Core and MIxS term in [eDNALite_Templates.md](eDNALite_Templates.md) against the published standards. The suggested corrections at the end are not applied: the templates file and the app still use the terms as checked here.
+
 Method: DwC checked against tdwg/dwc term_versions.csv (every term, current status "recommended") and the dwc.tdwg.org quick reference. MIxS checked by slot name in mixs.yaml (v6.2.0, v6.3.1, v7.0.1) and by checklist-class membership in v6.3.1. FAIRe checked against schema.yaml of FAIR-eDNA/FAIRe_checklist. Dates are as reported by the sources on 2026-11-02.
 
 Source keys used below:
@@ -69,7 +71,7 @@ Rows identical to Table A (Sample ID materialSampleID, Collection Date, Latitude
 ### Versions verified
 
 - Darwin Core: latest ratified release tag 2023-07-10 (https://github.com/tdwg/dwc/releases). Term list used is master of tdwg/dwc vocabulary/term_versions.csv; repo last commit 2026-10-20 and many terms carry 2026 issued dates (e.g. preparations 2026-05-26, samplingProtocol 2026-10-13). So cite "Darwin Core term list, tdwg/dwc master, accessed 2026-11-02" or the 2023-07-10 release; term NAMES are unchanged either way (all 32 present).
-- MIxS: doc header says v6.0. Latest is v7.0.1 (2026-08-01); v7.0.0 2026-07-29; v6.3.1 2026-07-14; v6.3.0 2026-02-06; v6.2.0 2023-10-18; mixs6.0.0 2022-03-24 (https://github.com/GenomicsStandardsConsortium/mixs/releases). I checked v6.3.1 and v7.0.1 (identical results for all slots), and v6.2.0 for collector/filter/specific_host. v6.0.0 schema file not retrievable at the same path: unconfirmed for exactly v6.0.0. Recommend citing "MIxS v6.3.1" or "v7.0.1" instead of v6.0.
+- MIxS: doc header says v6.0. Latest is v7.0.1 (2026-08-01); v7.0.0 2026-07-29; v6.3.1 2026-07-14; v6.3.0 2026-02-06; v6.2.0 2023-10-18; mixs6.0.0 2022-03-24 (https://github.com/GenomicsStandardsConsortium/mixs/releases). Checked: v6.3.1 and v7.0.1 (identical results for all slots), and v6.2.0 for collector/filter/specific_host. v6.0.0 schema file not retrievable at the same path: unconfirmed for exactly v6.0.0. Recommend citing "MIxS v6.3.1" or "v7.0.1" instead of v6.0.
 - FAIRe: Takahashi et al. 2025, Environmental DNA 7(3):e70100, doi 10.1002/edn3.70100, published 2025-06-06 (https://pubs.usgs.gov/publication/70265826). Checklist repo CHANGELOG top entry v1.0.3 (2025-07-31, workflow-only change, terms verbatim from v1.0.2); latest GitHub release tag is "FAIRe checklist v1.0.2". Repo main last commit 2026-10-06. Doc says "FAIReDNA": the project name is "FAIRe" (FAIR-eDNA GitHub org); fix the label.
 
 ### Suggested corrections
