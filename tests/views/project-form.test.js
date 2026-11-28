@@ -48,8 +48,6 @@ import { navigate } from '../../js/app.js';
 import { PRESETS } from '../../js/templates.js';
 import { showView, showToast } from '../../js/ui.js';
 import {
-  serializeFields,
-  deserializeContent,
   addField,
   removeField,
   moveFieldUp,
@@ -105,72 +103,6 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = '';
-});
-
-// ---------------------------------------------------------------------------
-// serializeFields (pure function)
-// ---------------------------------------------------------------------------
-
-describe('serializeFields', () => {
-  it('serializes title and typed fields into newline-delimited content', () => {
-    const result = serializeFields('River Survey', [
-      { name: 'Collector', type: 'text' },
-      { name: 'Site', type: 'text' },
-    ]);
-    expect(result).toBe('River Survey\nCollector\nSite');
-  });
-
-  it('serializes checkbox fields with [checkbox] prefix', () => {
-    const result = serializeFields('Study', [
-      { name: 'pH', type: 'text' },
-      { name: 'Waders Cleaned', type: 'checkbox' },
-    ]);
-    expect(result).toBe('Study\npH\n[checkbox]Waders Cleaned');
-  });
-
-  it('serializes title with no fields', () => {
-    const result = serializeFields('Just Title', []);
-    expect(result).toBe('Just Title');
-  });
-
-  it('trims whitespace from title and field names', () => {
-    const result = serializeFields('  Survey  ', [
-      { name: '  Field1  ', type: 'text' },
-      { name: '  Field2  ', type: 'text' },
-    ]);
-    expect(result).toBe('Survey\nField1\nField2');
-  });
-
-  it('handles legacy string fields for backward compat', () => {
-    const result = serializeFields('Survey', ['Collector', 'Site']);
-    expect(result).toBe('Survey\nCollector\nSite');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// deserializeContent (pure function)
-// ---------------------------------------------------------------------------
-
-describe('deserializeContent', () => {
-  it('extracts title and typed fields from content string', () => {
-    const result = deserializeContent('River Survey\nCollector\nSite');
-    expect(result.title).toBe('River Survey');
-    expect(result.fields).toEqual([
-      { name: 'Collector', type: 'text' },
-      { name: 'Site', type: 'text' },
-    ]);
-  });
-
-  it('parses checkbox fields', () => {
-    const result = deserializeContent('Study\n[checkbox]Clean Waders');
-    expect(result.fields).toEqual([{ name: 'Clean Waders', type: 'checkbox' }]);
-  });
-
-  it('returns empty title and fields for empty content', () => {
-    const result = deserializeContent('');
-    expect(result.title).toBe('');
-    expect(result.fields).toEqual([]);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -289,6 +221,12 @@ describe('renderProjectForm (create mode)', () => {
     addBtn.click();
     const rows = document.querySelectorAll('.field-row');
     expect(rows.length).toBe(1);
+  });
+
+  it('names each custom field input for screen readers', async () => {
+    await renderProjectForm();
+    document.getElementById('add-field-btn').click();
+    expect(document.querySelector('#field-list .field-row input').getAttribute('aria-label')).toBe('Field name');
   });
 
   it('clicking remove button on a field row removes that row', async () => {
@@ -423,6 +361,22 @@ describe('renderProjectForm (field renames keep data)', () => {
     await vi.waitFor(() => expect(updateProjectSchema).toHaveBeenCalledTimes(1));
     const [, schema] = updateProjectSchema.mock.calls[0];
     expect(schema.fields.map((f) => [f.key, f.label])).toEqual([['Site', 'Location'], ['pH', 'pH']]);
+  });
+
+  it('keeps the type and choices of number and pick-list fields from an imported template', async () => {
+    const fields = [
+      { key: 'depth', label: 'Depth', type: 'number', status: 'required', unit: 'm' },
+      { key: 'habitat', label: 'Habitat', type: 'choice', status: 'optional', options: ['Pool', 'Riffle'] },
+      { key: 'blank', label: 'Blank Used?', type: 'checkbox', status: 'qaqc' },
+    ];
+    getProject.mockResolvedValue({ id: 'existing-id', title: 'Imported', templateId: null, fields });
+    updateProjectSchema.mockResolvedValue({ id: 'existing-id' });
+    await renderProjectForm('existing-id');
+
+    document.getElementById('project-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(updateProjectSchema).toHaveBeenCalledTimes(1));
+    expect(updateProjectSchema.mock.calls[0][1].fields).toEqual(fields);
   });
 
   it('keeps each key with its field after the field is moved', async () => {

@@ -37,38 +37,6 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// $
-// ---------------------------------------------------------------------------
-
-describe('$', () => {
-  it('returns the first matching element', () => {
-    const el = $('#app');
-    expect(el).not.toBeNull();
-    expect(el.id).toBe('app');
-  });
-
-  it('returns null when selector does not match', () => {
-    expect($('#does-not-exist')).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// $$
-// ---------------------------------------------------------------------------
-
-describe('$$', () => {
-  it('returns an array of all matching elements', () => {
-    const views = $$('.view');
-    expect(Array.isArray(views)).toBe(true);
-    expect(views.length).toBe(3);
-  });
-
-  it('returns empty array when selector does not match', () => {
-    expect($$('.nope')).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // createElement
 // ---------------------------------------------------------------------------
 
@@ -142,7 +110,7 @@ describe('showView', () => {
 
   it('only one view is active at a time', () => {
     showView('project-dashboard');
-    const activeViews = $$('.view.active');
+    const activeViews = document.querySelectorAll('.view.active');
     expect(activeViews.length).toBe(1);
     expect(activeViews[0].getAttribute('data-view')).toBe('project-dashboard');
   });

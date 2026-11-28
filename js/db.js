@@ -35,6 +35,8 @@ const DB_VERSION = 1;
  *
  * @param {string} [name=DB_NAME] - Database name. Override in tests to ensure isolation.
  * @returns {Promise<import('idb').IDBPDatabase>} The opened database instance.
+ * @example
+ * const db = await initDB();
  */
 export async function initDB(name = DB_NAME) {
   return openDB(name, DB_VERSION, {
@@ -58,6 +60,9 @@ export async function initDB(name = DB_NAME) {
  *
  * @param {string} content - Raw content string from the projects store.
  * @returns {ParsedProject} Parsed title and fields array, both trimmed of whitespace.
+ * @example
+ * parseProject('River\nSite\n[checkbox]Blank?');
+ * // { title: 'River', fields: [{ name: 'Site', type: 'text' }, { name: 'Blank?', type: 'checkbox' }] }
  */
 export function parseProject(content) {
   const lines = content
@@ -85,6 +90,8 @@ export function parseProject(content) {
  * @param {string} content - Newline-delimited project content (title + fields).
  * @param {import('idb').IDBPDatabase} [db] - Open database instance. If omitted, opens a new connection.
  * @returns {Promise<Project>} The newly created project record.
+ * @example
+ * const project = await createProject('River Survey\nSite\npH');
  */
 export async function createProject(content, db) {
   const conn = db ?? await initDB();
@@ -134,6 +141,8 @@ export async function createProjectFromSchema(schema, db) {
  * @remarks Converts v1 projects in place: the legacy content string is
  * dropped. Field keys are kept by the caller, so samples stay attached and a
  * label change never moves or loses stored values.
+ * @example
+ * await updateProjectSchema(project.id, { ...projectSchema(project), title: 'New Title' });
  */
 export async function updateProjectSchema(id, schema, db) {
   const conn = db ?? await initDB();
@@ -158,6 +167,8 @@ export async function updateProjectSchema(id, schema, db) {
  *
  * @param {import('idb').IDBPDatabase} [db] - Open database instance.
  * @returns {Promise<Project[]>} All project records, newest first.
+ * @example
+ * const projects = await getAllProjects(); // newest first
  */
 export async function getAllProjects(db) {
   const conn = db ?? await initDB();
@@ -171,36 +182,12 @@ export async function getAllProjects(db) {
  * @param {string} id - The project UUID.
  * @param {import('idb').IDBPDatabase} [db] - Open database instance.
  * @returns {Promise<Project|undefined>} The project, or undefined if not found.
+ * @example
+ * const project = await getProject('abc-123'); // undefined when missing
  */
 export async function getProject(id, db) {
   const conn = db ?? await initDB();
   return conn.get('projects', id);
-}
-
-/**
- * Updates a v1 project's content string and refreshes its updatedAt timestamp.
- *
- * @param {string} id - The project UUID to update.
- * @param {string} content - New content string.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
- * @returns {Promise<Project>} The updated project record.
- * @throws {Error} If no project exists with the given id.
- * @remarks createdAt is immutable. The project form saves through
- * updateProjectSchema, which keeps field keys stable across renames.
- */
-export async function updateProject(id, content, db) {
-  const conn = db ?? await initDB();
-  const existing = await conn.get('projects', id);
-  if (!existing) {
-    throw new Error(`Project not found: ${id}`);
-  }
-  const updated = {
-    ...existing,
-    content,
-    updatedAt: new Date().toISOString(),
-  };
-  await conn.put('projects', updated);
-  return updated;
 }
 
 /**
@@ -213,6 +200,8 @@ export async function updateProject(id, content, db) {
  * @remarks The existence check occurs outside the transaction, so there is a
  * theoretical TOCTOU window between the get and the delete. This is acceptable
  * for a single-user offline PWA where concurrent writes cannot occur.
+ * @example
+ * await deleteProject(project.id);
  */
 export async function deleteProject(id, db) {
   const conn = db ?? await initDB();
@@ -241,6 +230,9 @@ export async function deleteProject(id, db) {
  * @param {{ sampleId: string, scannedAt: string, latitude: number|null, longitude: number|null, gpsAccuracy: number|null, metadata: Record<string, string>, photoFilename?: string|null }} sampleData - Sample data payload. photoFilename defaults to null when omitted.
  * @param {import('idb').IDBPDatabase} [db] - Open database instance.
  * @returns {Promise<Sample>} The newly created sample record.
+ * @example
+ * await createSample(project.id, { sampleId: 'S-001', scannedAt: '2026-03-17T10:00',
+ *   latitude: null, longitude: null, gpsAccuracy: null, metadata: {} });
  */
 export async function createSample(projectId, sampleData, db) {
   const conn = db ?? await initDB();
@@ -269,6 +261,8 @@ export async function createSample(projectId, sampleData, db) {
  * @param {string} projectId - UUID of the parent project.
  * @param {import('idb').IDBPDatabase} [db] - Open database instance.
  * @returns {Promise<Sample[]>} All samples for the project, newest first.
+ * @example
+ * const samples = await getSamplesByProject(project.id); // newest first
  */
 export async function getSamplesByProject(projectId, db) {
   const conn = db ?? await initDB();
@@ -282,6 +276,8 @@ export async function getSamplesByProject(projectId, db) {
  * @param {string} id - The sample UUID.
  * @param {import('idb').IDBPDatabase} [db] - Open database instance.
  * @returns {Promise<Sample|undefined>} The sample, or undefined if not found.
+ * @example
+ * const sample = await getSample('def-456'); // undefined when missing
  */
 export async function getSample(id, db) {
   const conn = db ?? await initDB();
@@ -300,6 +296,8 @@ export async function getSample(id, db) {
  * edits never destroy the original entry. Metadata is merged key by key, so
  * values stored under keys absent from the update (for example a renamed
  * field) are kept.
+ * @example
+ * await updateSample(sample.id, { metadata: { ph: '7.4' } }); // appends to sample.editLog
  */
 export async function updateSample(id, updates, db) {
   const conn = db ?? await initDB();
@@ -328,6 +326,8 @@ export async function updateSample(id, updates, db) {
  * @param {import('idb').IDBPDatabase} [db] - Open database instance.
  * @returns {Promise<void>}
  * @throws {Error} If no sample exists with the given id.
+ * @example
+ * await deleteSample(sample.id);
  */
 export async function deleteSample(id, db) {
   const conn = db ?? await initDB();
@@ -347,6 +347,8 @@ export async function deleteSample(id, db) {
  * @param {string} sampleId - The sampleId string to search for.
  * @param {import('idb').IDBPDatabase} [db] - Open database instance.
  * @returns {Promise<Sample|undefined>} The matching sample, or undefined if not found.
+ * @example
+ * const duplicate = await getSampleBySampleId(project.id, 'S-001');
  */
 export async function getSampleBySampleId(projectId, sampleId, db) {
   const conn = db ?? await initDB();

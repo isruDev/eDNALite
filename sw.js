@@ -12,6 +12,7 @@ const PRECACHE_ASSETS = [
   './js/export.js',
   './js/gps-pill.js',
   './js/photo.js',
+  './js/file-share.js',
   './js/util.js',
   './js/templates.js',
   './js/field-model.js',
@@ -87,14 +88,16 @@ self.addEventListener('activate', (event) => {
  * requests, and the live response is returned. If both the cache and network
  * are unavailable the browser's default error handling takes over.
  *
- * Only GET requests are intercepted; non-GET requests are passed through
- * to the network without caching.
+ * Only same-origin GET requests are intercepted. Non-GET requests and
+ * requests to other sites (the changelog's GitHub API call) go straight to
+ * the network and are never cached, so they always return current data.
  *
  * @param {FetchEvent} event - The fetch lifecycle event.
  * @returns {void}
  */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
 
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
@@ -108,9 +111,8 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       } catch {
-        // Network unavailable and asset not in cache.
-        // All critical assets are precached, so this path should not be hit
-        // during normal offline operation.
+        // Network unavailable and asset not in cache. Every file the app
+        // loads is precached, so offline use does not reach this path.
         return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
       }
     })

@@ -1,12 +1,18 @@
+// js/photo.js
+// Site photos: capture with the device camera and save to the device.
 import { sanitizeFilename } from './util.js';
+import { shareOrDownloadFile } from './file-share.js';
 
 /**
- * Triggers the device camera to capture a photo and returns a File
- * named with the sanitized project name and sample ID.
+ * Opens the device camera (or photo picker) and returns the picture, named
+ * after the project and sample.
  *
- * @param {string} projectName - The project title (will be sanitized).
+ * @param {string} projectName - The project title. Sanitized for the filename.
  * @param {string} sampleId - The sample identifier.
- * @returns {Promise<File|null>} The captured photo File, or null if cancelled.
+ * @returns {Promise<File|null>} The photo as `<project>_<sampleId>.jpg`, or null when no file was chosen.
+ * @remarks Browsers that do not report a cancelled picker leave the promise pending.
+ * @example
+ * const photo = await capturePhoto('River Study', 'S-001'); // File named 'River_Study_S-001.jpg'
  */
 export function capturePhoto(projectName, sampleId) {
   return new Promise((resolve) => {
@@ -32,30 +38,14 @@ export function capturePhoto(projectName, sampleId) {
 }
 
 /**
- * Saves a photo file to the device using Web Share API or download fallback.
+ * Saves a photo to the device: share sheet when available, otherwise a download.
  *
  * @param {File} file - The photo file to save.
- * @returns {Promise<void>}
+ * @returns {Promise<void>} Resolves when the share sheet closes or the download starts.
+ * @throws {Error} Any share failure other than the user closing the share sheet.
+ * @example
+ * await savePhotoToDevice(photo);
  */
 export async function savePhotoToDevice(file) {
-  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-      throw err;
-    }
-    return;
-  }
-
-  const url = URL.createObjectURL(file);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = file.name;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
+  await shareOrDownloadFile(file);
 }

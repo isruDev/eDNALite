@@ -14,7 +14,6 @@ function todayString() {
   return new Date().toISOString().slice(0, 10);
 }
 
-
 /**
  * Displays a modal dialog that allows the user to export a project's samples
  * as either a CSV or SQLite file.

@@ -8,6 +8,8 @@ import { navigate } from '../app.js';
  * @param {string} key - The setting key.
  * @param {string} defaultValue - Default if not set.
  * @returns {string} The stored value or default.
+ * @example
+ * getSetting('edna-theme', 'auto'); // 'auto' | 'light' | 'dark'
  */
 export function getSetting(key, defaultValue) {
   try {
@@ -23,6 +25,8 @@ export function getSetting(key, defaultValue) {
  * @param {string} key - The setting key.
  * @param {string} value - The value to store.
  * @returns {void}
+ * @example
+ * setSetting('edna-theme', 'dark');
  */
 export function setSetting(key, value) {
   try {
@@ -37,6 +41,8 @@ export function setSetting(key, value) {
  * Sets a data-theme attribute on <html> which CSS uses to override prefers-color-scheme.
  *
  * @returns {void}
+ * @example
+ * applyTheme();
  */
 export function applyTheme() {
   const theme = getSetting('edna-theme', 'auto');
@@ -48,6 +54,8 @@ export function applyTheme() {
  * Sets a --ui-scale CSS custom property on <html>.
  *
  * @returns {void}
+ * @example
+ * applyScale();
  */
 export function applyScale() {
   const scale = getSetting('edna-scale', '1');
@@ -59,6 +67,8 @@ export function applyScale() {
  * and a link to the changelog.
  *
  * @returns {Promise<void>}
+ * @example
+ * await renderSettings();
  */
 export async function renderSettings() {
   showView('settings');
@@ -97,14 +107,18 @@ export async function renderSettings() {
 
   for (const opt of themeOptions) {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = `settings-toggle-btn${opt.value === currentTheme ? ' active' : ''}`;
     btn.textContent = opt.label;
     btn.dataset.value = opt.value;
+    btn.setAttribute('aria-pressed', String(opt.value === currentTheme));
     btn.addEventListener('click', () => {
       setSetting('edna-theme', opt.value);
       applyTheme();
-      themeGroup.querySelectorAll('.settings-toggle-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      themeGroup.querySelectorAll('.settings-toggle-btn').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
     });
     themeGroup.appendChild(btn);
   }
@@ -200,9 +214,8 @@ export async function renderSettings() {
 
   container.appendChild(wrapper);
 
-  // Wire back button
   const backBtn = document.querySelector('[data-view="settings"] .btn-back');
   if (backBtn) {
-    backBtn.addEventListener('click', () => navigate('#/'));
+    backBtn.onclick = () => navigate('#/');
   }
 }

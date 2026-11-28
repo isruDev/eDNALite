@@ -35,12 +35,12 @@ async function uniqueTitle(base) {
 
 /**
  * Creates a new project from a template, resolving name collisions by
- * appending a number suffix. Race-safe via the caller's button-disabled
- * guard — no internal latching needed because the only entry point is a
- * modal menu item that is closed after the async work completes.
+ * appending a number suffix.
  *
  * @param {import('../templates.js').ProjectTemplate} template - The template to instantiate.
- * @returns {Promise<{id: string}>} The newly created project record.
+ * @returns {Promise<import('../db.js').Project>} The newly created project record.
+ * @remarks Not guarded against double calls: the menu button that calls it is
+ * disabled while the call runs.
  */
 async function createProjectFromTemplate(template) {
   const name = await uniqueTitle(template.name);
@@ -104,6 +104,8 @@ const MENU_ITEMS = [
  * Safe to call when no modal is open -- does nothing in that case.
  *
  * @returns {void}
+ * @example
+ * closeMoreModal();
  */
 export function closeMoreModal() {
   const existing = document.querySelector('.more-modal-backdrop');

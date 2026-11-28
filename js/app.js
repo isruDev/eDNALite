@@ -111,6 +111,8 @@ export function parseRoute(hash) {
  *
  * @param {string} hash - The target hash (e.g., '#/project/abc-123').
  * @returns {void}
+ * @example
+ * navigate('#/project/abc-123');
  */
 export function navigate(hash) {
   window.location.hash = hash;
@@ -122,6 +124,8 @@ export function navigate(hash) {
  * via dynamic import. Missing view modules are handled gracefully.
  *
  * @returns {Promise<void>}
+ * @example
+ * window.addEventListener('hashchange', onRouteChange);
  */
 export async function onRouteChange() {
   const { route, params } = parseRoute(window.location.hash);
@@ -197,6 +201,8 @@ export async function onRouteChange() {
  * Called once on application startup.
  *
  * @returns {Promise<void>}
+ * @example
+ * await init();
  */
 export async function init() {
   if ('serviceWorker' in navigator) {
@@ -213,10 +219,9 @@ export async function init() {
   startGpsWatch();
   initGpsPill();
 
-  // Delegate banner clicks across the entire header, not just the h1 text.
-  // On mobile the h1 only covers ~27px of the 56px header, so tapping the
-  // empty vertical space used to do nothing. Now any tap inside the header
-  // that is not on a button navigates home.
+  // The whole header is the "go home" tap target, not just the h1 text (which
+  // covers about half of the header height on a phone). Taps on header
+  // buttons keep their own action.
   const appHeader = document.getElementById('app-header');
   if (appHeader) {
     appHeader.style.cursor = 'pointer';

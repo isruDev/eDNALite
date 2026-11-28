@@ -110,6 +110,18 @@ describe('renderProjectDashboard', () => {
     expect(document.getElementById('dashboard-fields').textContent).toContain('Volume Filtered (mL)');
   });
 
+  it('sample card preview names fields by label, not by storage key', async () => {
+    getProject.mockResolvedValue({
+      id: 'proj-1', title: 'Lake Template', templateId: 'custom',
+      fields: [{ key: 'custom_1a2b3c4d', label: 'Weather', type: 'text', status: 'optional' }],
+    });
+    getSamplesByProject.mockResolvedValue([
+      { id: 's1', sampleId: 'S-001', scannedAt: '2026-01-01T10:00', metadata: { custom_1a2b3c4d: 'Sunny', removed_field: 'kept' } },
+    ]);
+    await renderProjectDashboard('proj-1');
+    expect(document.querySelector('.sample-preview').textContent).toBe('Weather: Sunny · removed_field: kept');
+  });
+
   it('shows sample count', async () => {
     await renderProjectDashboard('proj-1');
     expect(document.getElementById('sample-count').textContent).toContain('2');
@@ -177,9 +189,25 @@ describe('renderProjectDashboard', () => {
     await btn.click();
     await new Promise((r) => setTimeout(r, 0));
 
+    // deleteProject removes the project's samples in the same transaction.
     expect(deleteProject).toHaveBeenCalledWith('proj-1');
-    MOCK_SAMPLES.forEach((s) => expect(deleteSample).toHaveBeenCalledWith(s.id));
+    expect(deleteSample).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('#/');
+  });
+
+  it('delete button: stays on the dashboard and says so when the delete fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    deleteProject.mockRejectedValue(new Error('blocked'));
+
+    await renderProjectDashboard('proj-1');
+    const btn = document.getElementById('delete-project-btn');
+    btn.click();
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Project not deleted'), 'error');
+    expect(navigate).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('clicking sample card navigates to sample detail', async () => {

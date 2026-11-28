@@ -1,30 +1,15 @@
-/**
- * Selects the first element matching a CSS selector.
- *
- * @param {string} selector - A valid CSS selector string.
- * @returns {Element|null} The first matching element, or null if none found.
- */
-export function $(selector) {
-  return document.querySelector(selector);
-}
-
-/**
- * Selects all elements matching a CSS selector and returns them as an Array.
- *
- * @param {string} selector - A valid CSS selector string.
- * @returns {Element[]} Array of matching elements (empty if none found).
- */
-export function $$(selector) {
-  return Array.from(document.querySelectorAll(selector));
-}
+// js/ui.js
+// Small DOM helpers shared by the views: elements, views, toasts, dialogs.
 
 /**
  * Creates a DOM element with the given tag, attributes, and children.
  *
  * @param {string} tag - HTML tag name (e.g., 'div', 'button').
- * @param {Record<string, string>} attrs - Attribute key-value pairs. Use 'className' for class.
+ * @param {Record<string, string>} [attrs={}] - Attribute key-value pairs. Use 'className' for class.
  * @param {string|Array<Element|null|undefined>} [children=''] - String sets textContent; array appends child elements (null/undefined entries are skipped).
  * @returns {HTMLElement} The constructed element.
+ * @example
+ * createElement('button', { className: 'btn-primary', type: 'button' }, 'Save');
  */
 export function createElement(tag, attrs = {}, children = '') {
   const el = document.createElement(tag);
@@ -54,6 +39,8 @@ export function createElement(tag, attrs = {}, children = '') {
  *
  * @param {Element} el - The element to clear.
  * @returns {void}
+ * @example
+ * clearElement(document.getElementById('sample-list'));
  */
 export function clearElement(el) {
   while (el.firstChild) {
@@ -67,13 +54,14 @@ export function clearElement(el) {
  *
  * @param {string} viewName - The value of the target element's data-view attribute.
  * @returns {void}
+ * @example
+ * showView('project-dashboard');
  */
 export function showView(viewName) {
-  const views = $$('.view');
-  for (const view of views) {
+  for (const view of document.querySelectorAll('.view')) {
     view.classList.remove('active');
   }
-  const target = $(`[data-view="${viewName}"]`);
+  const target = document.querySelector(`[data-view="${viewName}"]`);
   if (target) {
     target.classList.add('active');
   }
@@ -85,6 +73,9 @@ export function showView(viewName) {
  * @param {string} message - The message text to display.
  * @param {'success'|'error'|'warning'} [type='success'] - Visual style of the toast.
  * @returns {void}
+ * @example
+ * showToast('Sample saved');
+ * showToast('Project not found', 'error');
  */
 export function showToast(message, type = 'success') {
   const container = document.getElementById('toast-container');
@@ -106,6 +97,8 @@ export function showToast(message, type = 'success') {
  * @param {string} isoString - An ISO 8601 date string.
  * @returns {string} Formatted date string (e.g., "Mar 17, 2026, 2:30 PM"), or
  *   "Invalid date" if the input cannot be parsed.
+ * @example
+ * formatDate('2026-03-17T14:30'); // 'Mar 17, 2026, 2:30 PM'
  */
 export function formatDate(isoString) {
   const date = new Date(isoString);
@@ -126,6 +119,8 @@ export function formatDate(isoString) {
  *
  * @param {number} [ms=50] - Duration of vibration in milliseconds.
  * @returns {void}
+ * @example
+ * vibrate(50);
  */
 export function vibrate(ms = 50) {
   if (navigator.vibrate) {
@@ -136,11 +131,11 @@ export function vibrate(ms = 50) {
 /**
  * Prompts the user for confirmation using the browser's native confirm dialog.
  *
- * Returns a Promise for interface consistency; can be upgraded to a custom modal
- * without changing call sites.
- *
  * @param {string} message - The confirmation message to display.
  * @returns {Promise<boolean>} Resolves to true if the user confirms, false otherwise.
+ * @remarks Returns a Promise so callers do not depend on the dialog being synchronous.
+ * @example
+ * if (await confirmDialog('Update the existing record?')) save();
  */
 export function confirmDialog(message) {
   return Promise.resolve(window.confirm(message));

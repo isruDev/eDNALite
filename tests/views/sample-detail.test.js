@@ -172,6 +172,20 @@ describe('renderSampleDetail', () => {
     expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
   });
 
+  it('delete button: stays on the sample and says so when the delete fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    deleteSample.mockRejectedValue(new Error('blocked'));
+    await renderSampleDetail('sample-1');
+    const btn = document.getElementById('delete-sample-btn');
+    btn.click();
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Sample not deleted'), 'error');
+    expect(navigate).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
   it('shows photo filename when sample has photoFilename', async () => {
     getSample.mockResolvedValue({ ...MOCK_SAMPLE, photoFilename: 'River_Study_S-001.jpg' });
     await renderSampleDetail('sample-1');
@@ -190,6 +204,33 @@ describe('renderSampleDetail', () => {
     await renderSampleDetail('sample-1');
     const addBtn = document.getElementById('add-photo-detail-btn');
     expect(addBtn).not.toBeNull();
+  });
+
+  it('Add Photo saves the photo to the device and records its filename', async () => {
+    const photo = new File(['data'], 'River_Study_S-001.jpg', { type: 'image/jpeg' });
+    capturePhoto.mockResolvedValue(photo);
+    await renderSampleDetail('sample-1');
+
+    document.getElementById('add-photo-detail-btn').click();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Photo added'));
+
+    expect(capturePhoto).toHaveBeenCalledWith('River Study', 'S-001');
+    expect(savePhotoToDevice).toHaveBeenCalledWith(photo);
+    expect(updateSample).toHaveBeenCalledWith('sample-1', { photoFilename: 'River_Study_S-001.jpg' });
+  });
+
+  it('Retake Photo reports a photo that cannot be saved and leaves the record alone', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getSample.mockResolvedValue({ ...MOCK_SAMPLE, photoFilename: 'old.jpg' });
+    capturePhoto.mockResolvedValue(new File(['data'], 'River_Study_S-001.jpg', { type: 'image/jpeg' }));
+    savePhotoToDevice.mockRejectedValue(new Error('share failed'));
+    await renderSampleDetail('sample-1');
+
+    document.getElementById('retake-photo-detail-btn').click();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Photo not saved'), 'error'));
+
+    expect(updateSample).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('shows v2 field labels with values looked up by field key', async () => {
@@ -346,6 +387,19 @@ describe('renderSampleEdit', () => {
     );
     expect(showToast).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('#/sample/sample-1');
+  });
+
+  it('stays on the edit form and says what to do when the changes cannot be stored', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    updateSample.mockRejectedValue(new Error('QuotaExceededError'));
+    await renderSampleEdit('sample-1');
+
+    document.getElementById('edit-sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Changes not saved'), 'error');
+    expect(navigate).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('cancel button navigates back to detail view', async () => {

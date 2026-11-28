@@ -1,11 +1,6 @@
 // js/views/project-dashboard.js
-import {
-  getProject,
-  getSamplesByProject,
-  deleteProject,
-  deleteSample,
-} from '../db.js';
-import { clearElement, showView, showToast, confirmDialog, formatDate } from '../ui.js';
+import { getProject, getSamplesByProject, deleteProject } from '../db.js';
+import { clearElement, showView, showToast, formatDate } from '../ui.js';
 import { projectSchema } from '../field-model.js';
 import { navigate } from '../app.js';
 import { showExportDialog } from './export-dialog.js';
@@ -62,6 +57,7 @@ export async function renderProjectDashboard(projectId) {
   };
 
   // Render sample list
+  const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   const sampleList = document.getElementById('sample-list');
   clearElement(sampleList);
   samples.forEach((sample) => {
@@ -82,7 +78,7 @@ export async function renderProjectDashboard(projectId) {
     if (previewFields.length > 0) {
       const preview = document.createElement('p');
       preview.className = 'sample-preview';
-      preview.textContent = previewFields.map(([k, v]) => `${k}: ${v}`).join(' · ');
+      preview.textContent = previewFields.map(([k, v]) => `${labels[k] ?? k}: ${v}`).join(' · ');
       card.appendChild(preview);
     }
 
@@ -105,8 +101,13 @@ export async function renderProjectDashboard(projectId) {
       deleteBtn.classList.remove('confirming');
       deleteBtn.textContent = 'Delete Project';
 
-      await Promise.all(samples.map((s) => deleteSample(s.id)));
-      await deleteProject(projectId);
+      try {
+        await deleteProject(projectId);
+      } catch (err) {
+        showToast('Project not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
+        console.error('Project delete error:', err);
+        return;
+      }
 
       showToast('Project deleted');
       navigate('#/');

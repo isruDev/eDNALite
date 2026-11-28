@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeFilename } from '../js/util.js';
+import { sanitizeFilename, formatCoordinates } from '../js/util.js';
 
 describe('sanitizeFilename', () => {
   it('replaces spaces with underscores', () => {
@@ -24,5 +24,11 @@ describe('sanitizeFilename', () => {
 
   it('returns empty string for empty input', () => {
     expect(sanitizeFilename('')).toBe('');
+  });
+});
+
+describe('formatCoordinates', () => {
+  it('shows 6 decimal places and the accuracy as a whole number of meters', () => {
+    expect(formatCoordinates(44.5653, -76.3247, 5.6)).toBe('Lat: 44.565300, Lon: -76.324700 (+-6m)');
   });
 });

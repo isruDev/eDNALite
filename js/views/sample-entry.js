@@ -5,8 +5,9 @@ import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage }
 import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
 import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
-import { getCurrentPosition, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
+import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
+import { formatCoordinates } from '../util.js';
 
 /**
  * Unsubscribe handle for the entry form's live GPS listener, or null when the
@@ -46,7 +47,7 @@ function renderGpsValue(gpsEl, position, emptyReason = 'unavailable') {
     gpsEl.classList.add('gps-warning');
     return;
   }
-  const coords = `Lat: ${position.latitude.toFixed(6)}, Lon: ${position.longitude.toFixed(6)} (+-${Math.round(position.accuracy)}m)`;
+  const coords = formatCoordinates(position.latitude, position.longitude, position.accuracy);
   if (position.accuracy > GPS_LOCK_THRESHOLD_M) {
     gpsEl.textContent = `${coords} -- low accuracy, wait or retake`;
     gpsEl.classList.add('gps-warning');
@@ -75,6 +76,8 @@ function toDatetimeLocalValue(date) {
  *
  * @param {string} projectId - The ID of the project receiving the sample.
  * @returns {Promise<void>}
+ * @example
+ * await renderSampleEntry('abc-123');
  */
 export async function renderSampleEntry(projectId) {
   const project = await getProject(projectId);
@@ -112,6 +115,12 @@ export async function renderSampleEntry(projectId) {
     }
   };
 
+  /**
+   * Takes a scanned or typed sample ID: stops the camera and shows the photo prompt.
+   *
+   * @param {string} sampleId - The sample identifier.
+   * @returns {Promise<void>}
+   */
   const handleSampleId = async (sampleId) => {
     scannerUnwanted = true;
     await releaseScanner();
@@ -138,6 +147,7 @@ export async function renderSampleEntry(projectId) {
     input.type = 'text';
     input.id = 'manual-sample-id';
     input.placeholder = 'Enter Sample ID';
+    input.setAttribute('aria-label', 'Sample ID');
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'button';
@@ -229,6 +239,8 @@ async function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
  * @param {File|null} [photoFile=null] - Captured photo file, or null if no photo.
  * @param {string} [projectTitle=''] - The project title for photo filename generation.
  * @returns {Promise<void>}
+ * @example
+ * await renderEntryForm(project.id, schema.fields, 'S-001', undefined, photoFile, schema.title);
  */
 export async function renderEntryForm(projectId, fields, sampleId, existingId, photoFile = null, projectTitle = '') {
   if (!existingId) {
@@ -258,7 +270,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
 
   let position = await getCurrentPosition();
   const gpsEl = document.getElementById('gps-value');
-  renderGpsValue(gpsEl, position);
+  renderGpsValue(gpsEl, position, getGpsStatus().state === 'waiting' ? 'acquiring' : 'unavailable');
 
   stopFormGpsUpdates();
   unsubscribeFormGps = onGpsChange((status) => {
@@ -272,11 +284,10 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   const metaContainer = document.getElementById('metadata-fields');
   renderMetadataInputs(metaContainer, fields);
 
-  // Photo section — sibling of #metadata-fields, so re-rendering the fields
-  // does NOT remove it. Explicitly drop any leftover from a prior render or
-  // every re-entry stacks another photo section in the DOM.
-  const staleSection = document.getElementById('photo-section');
-  if (staleSection) staleSection.remove();
+  // The photo section is a sibling of #metadata-fields, so rendering the
+  // fields does not replace it. Remove the one from the previous sample.
+  const previousSection = document.getElementById('photo-section');
+  if (previousSection) previousSection.remove();
 
   let currentPhoto = photoFile;
   const photoSection = document.createElement('div');
@@ -362,8 +373,6 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       showToast(missingMessage(missing), 'error');
       return;
     }
-    stopFormGpsUpdates();
-
     const payload = {
       sampleId,
       scannedAt,
@@ -378,17 +387,34 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       // This form never loads the existing photo, so "no photo" here means
       // "no new photo": keep whatever filename the sample already has.
       if (!currentPhoto) delete payload.photoFilename;
-      await updateSample(existingId, payload);
-    } else {
-      await createSample(projectId, payload);
     }
 
+    try {
+      if (existingId) await updateSample(existingId, payload);
+      else await createSample(projectId, payload);
+    } catch (err) {
+      showToast('Sample not saved. Check the free storage on this device, then tap Save Sample again.', 'error');
+      console.error('Sample save error:', err);
+      return;
+    }
+    stopFormGpsUpdates();
+
+    let photoSaved = true;
     if (currentPhoto) {
-      await savePhotoToDevice(currentPhoto);
+      try {
+        await savePhotoToDevice(currentPhoto);
+      } catch (err) {
+        photoSaved = false;
+        console.error('Photo save error:', err);
+      }
     }
 
     vibrate(50);
-    showToast('Sample saved');
+    if (photoSaved) {
+      showToast('Sample saved');
+    } else {
+      showToast('Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.', 'warning');
+    }
     navigate(`#/project/${projectId}`);
   };
 }

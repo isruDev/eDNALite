@@ -1,15 +1,21 @@
-import { createProjectFromSchema, getProject, updateProjectSchema, parseProject, getAllProjects } from '../db.js';
+import { createProjectFromSchema, getProject, updateProjectSchema, getAllProjects } from '../db.js';
 import { projectSchema, createCustomField, BUILTIN_FIELDS } from '../field-model.js';
 import { PRESETS } from '../templates.js';
 import { showView, showToast, clearElement, createElement } from '../ui.js';
 import { navigate } from '../app.js';
 
 /**
- * Module-level mutable state: the custom (non-preset) field rows being edited.
- * `key` is set for fields loaded from a saved project; renaming changes only
- * the name, so stored sample values stay attached to the key.
+ * One custom (non-preset) field row in the form. `key` is set for fields
+ * loaded from a saved project; renaming changes only the name, so stored
+ * sample values stay attached to the key.
  *
- * @type {Array<{ name: string, type: 'text' | 'checkbox', key?: string }>}
+ * @typedef {{ name: string, type: 'text'|'checkbox', key?: string }} CustomFieldRow
+ */
+
+/**
+ * Module-level mutable state: the custom field rows being edited.
+ *
+ * @type {CustomFieldRow[]}
  */
 let _fields = [];
 
@@ -140,7 +146,10 @@ function renderPresetFields() {
  *
  * @returns {import('../field-model.js').FieldDef[]} Fields to save.
  * @remarks Custom rows keep their saved key (so stored values stay attached
- * through renames); new rows get a fresh key from createCustomField.
+ * through renames); new rows get a fresh key from createCustomField. The form
+ * offers only text and checkbox, so a saved number or pick-list field (from an
+ * imported template) shows as text and keeps its saved type unless the user
+ * switches it to a checkbox.
  */
 function buildSchemaFields() {
   const preset = (PRESETS[_templateId]?.fields ?? []).filter((f) => _presetKeys.has(f.key));
@@ -148,8 +157,10 @@ function buildSchemaFields() {
     .map((row) => ({ ...row, name: row.name.trim() }))
     .filter((row) => row.name)
     .map((row) => {
-      const base = (row.key && _existingFields.get(row.key)) || createCustomField(row.name, row.type);
-      return { ...base, key: row.key ?? base.key, label: row.name, type: row.type };
+      const saved = row.key ? _existingFields.get(row.key) : undefined;
+      const base = saved ?? createCustomField(row.name, row.type);
+      const type = saved && saved.type !== 'checkbox' && row.type === 'text' ? saved.type : row.type;
+      return { ...base, key: row.key ?? base.key, label: row.name, type };
     });
   return [...preset.map((f) => ({ ...f })), ...custom];
 }
@@ -162,68 +173,39 @@ function buildSchemaFields() {
 let _editingId = null;
 
 /**
- * Serializes a title and fields array into a newline-delimited content string.
+ * Returns a new array with a blank text field row appended.
  *
- * @param {string} title - Project title. Whitespace is trimmed.
- * @param {string[]} fields - Array of metadata field names. Each is trimmed; empty strings are excluded.
- * @returns {string} Content string suitable for storage in the projects record.
- *
+ * @param {CustomFieldRow[]} fields - Current rows.
+ * @returns {CustomFieldRow[]} New array ending with an empty text row.
  * @example
- * serializeFields('River Survey', ['Collector', 'Site']) // 'River Survey\nCollector\nSite'
- */
-export function serializeFields(title, fields) {
-  const trimmedTitle = title.trim();
-  const serialized = fields
-    .map(f => {
-      const name = (typeof f === 'string' ? f : f.name).trim();
-      if (!name) return '';
-      const type = typeof f === 'string' ? 'text' : (f.type || 'text');
-      return type === 'checkbox' ? `[checkbox]${name}` : name;
-    })
-    .filter(line => line.length > 0);
-  return [trimmedTitle, ...serialized].join('\n');
-}
-
-/**
- * Deserializes a content string into a title and fields array.
- *
- * Delegates to parseProject for consistency with the db layer.
- *
- * @param {string} content - Newline-delimited content string.
- * @returns {{ title: string, fields: string[] }} Parsed title and fields.
- */
-export function deserializeContent(content) {
-  return parseProject(content);
-}
-
-/**
- * Returns a new array with an empty string appended (represents a blank new field).
- *
- * @param {string[]} fields - Current fields array.
- * @returns {string[]} New array with empty string appended.
+ * addField([]); // [{ name: '', type: 'text' }]
  */
 export function addField(fields) {
   return [...fields, { name: '', type: 'text' }];
 }
 
 /**
- * Returns a new array with the element at the given index removed.
+ * Returns a new array with the row at the given index removed.
  *
- * @param {string[]} fields - Current fields array.
- * @param {number} index - Zero-based index of the field to remove.
- * @returns {string[]} New array without the removed field.
+ * @param {CustomFieldRow[]} fields - Current rows.
+ * @param {number} index - Zero-based index of the row to remove.
+ * @returns {CustomFieldRow[]} New array without the removed row.
+ * @example
+ * removeField([{ name: 'A', type: 'text' }, { name: 'B', type: 'text' }], 0); // [{ name: 'B', type: 'text' }]
  */
 export function removeField(fields, index) {
   return fields.filter((_, i) => i !== index);
 }
 
 /**
- * Returns a new array with the element at index swapped with the element above it.
- * If index is 0, returns a copy of the array unchanged.
+ * Returns a new array with the row at index swapped with the row above it.
+ * If index is 0, returns an unchanged copy.
  *
- * @param {string[]} fields - Current fields array.
- * @param {number} index - Zero-based index of the field to move up.
- * @returns {string[]} New array with the swap applied.
+ * @param {CustomFieldRow[]} fields - Current rows.
+ * @param {number} index - Zero-based index of the row to move up.
+ * @returns {CustomFieldRow[]} New array with the swap applied.
+ * @example
+ * moveFieldUp([a, b], 1); // [b, a]
  */
 export function moveFieldUp(fields, index) {
   if (index === 0) return [...fields];
@@ -233,12 +215,14 @@ export function moveFieldUp(fields, index) {
 }
 
 /**
- * Returns a new array with the element at index swapped with the element below it.
- * If index is the last position, returns a copy of the array unchanged.
+ * Returns a new array with the row at index swapped with the row below it.
+ * If index is the last position, returns an unchanged copy.
  *
- * @param {string[]} fields - Current fields array.
- * @param {number} index - Zero-based index of the field to move down.
- * @returns {string[]} New array with the swap applied.
+ * @param {CustomFieldRow[]} fields - Current rows.
+ * @param {number} index - Zero-based index of the row to move down.
+ * @returns {CustomFieldRow[]} New array with the swap applied.
+ * @example
+ * moveFieldDown([a, b], 0); // [b, a]
  */
 export function moveFieldDown(fields, index) {
   if (index >= fields.length - 1) return [...fields];
@@ -278,9 +262,7 @@ function renderFieldList() {
   if (!container) return;
   clearElement(container);
 
-  _fields.forEach((field, index) => {
-    const fieldObj = typeof field === 'string' ? { name: field, type: 'text' } : field;
-
+  _fields.forEach((fieldObj, index) => {
     const typeBtn = createElement('button', {
       type: 'button',
       className: `btn-icon btn-field-type ${fieldObj.type === 'checkbox' ? 'field-type-checkbox' : 'field-type-text'}`,
@@ -299,6 +281,7 @@ function renderFieldList() {
     const input = createElement('input', {
       type: 'text',
       placeholder: 'Field name (e.g., Collector)',
+      'aria-label': 'Field name',
       value: fieldObj.name,
     }, '');
     input.value = fieldObj.name;
@@ -415,6 +398,9 @@ async function handleSubmit(event) {
  *
  * @param {string} [projectId] - UUID of the project to edit. Omit for create mode.
  * @returns {Promise<void>}
+ * @example
+ * await renderProjectForm();          // new project
+ * await renderProjectForm('abc-123'); // edit
  */
 export async function renderProjectForm(projectId) {
   showView('project-form');

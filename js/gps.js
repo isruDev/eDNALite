@@ -1,3 +1,6 @@
+// js/gps.js
+// One continuous high-accuracy GPS watch for the whole app, with listeners.
+
 /** @typedef {'waiting'|'locking'|'locked'|'error'} GpsState */
 /** @typedef {{ latitude: number|null, longitude: number|null, accuracy: number|null, state: GpsState }} GpsStatus */
 
@@ -38,6 +41,16 @@ function stateFromAccuracy(accuracy) {
 }
 
 /**
+ * Sets the status to "no fix" in the given state.
+ *
+ * @param {'waiting'|'error'} state - Why there is no fix.
+ * @returns {void}
+ */
+function clearFix(state) {
+  currentStatus = { latitude: null, longitude: null, accuracy: null, state };
+}
+
+/**
  * Notifies all registered listeners with the current GPS status.
  *
  * @returns {void}
@@ -48,16 +61,33 @@ function notifyListeners() {
 }
 
 /**
- * Starts the GPS watch. Called once at app startup.
- * If already running, this is a no-op.
+ * Stops the browser's position watch, if one is running.
  *
  * @returns {void}
+ */
+function clearWatch() {
+  if (watchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(watchId);
+  }
+  watchId = null;
+}
+
+/**
+ * Starts the GPS watch. Called once at app startup; does nothing when a
+ * watch is already running.
+ *
+ * @returns {void}
+ * @remarks Uses high accuracy, no cached positions, and no timeout. When
+ * geolocation is missing, denied, or fails, the state becomes 'error'; a later
+ * fix from the same watch moves it back to 'locking' or 'locked'.
+ * @example
+ * startGpsWatch();
  */
 export function startGpsWatch() {
   if (watchId !== null) return;
 
   if (!navigator.geolocation) {
-    currentStatus = { latitude: null, longitude: null, accuracy: null, state: 'error' };
+    clearFix('error');
     notifyListeners();
     return;
   }
@@ -72,8 +102,8 @@ export function startGpsWatch() {
       };
       notifyListeners();
     },
-    (_error) => {
-      currentStatus = { latitude: null, longitude: null, accuracy: null, state: 'error' };
+    () => {
+      clearFix('error');
       notifyListeners();
     },
     { enableHighAccuracy: true, maximumAge: 0 }
@@ -87,28 +117,28 @@ export function startGpsWatch() {
  * @returns {void}
  * @remarks Used by the "Retake GPS" button. Unlike stopGpsWatch, this does not
  * clear listeners, so the GPS pill and entry form keep updating.
+ * @example
+ * retakeBtn.onclick = () => restartGpsWatch();
  */
 export function restartGpsWatch() {
-  if (watchId !== null && navigator.geolocation) {
-    navigator.geolocation.clearWatch(watchId);
-  }
-  watchId = null;
-  currentStatus = { latitude: null, longitude: null, accuracy: null, state: 'waiting' };
+  clearWatch();
+  clearFix('waiting');
   notifyListeners();
   startGpsWatch();
 }
 
 /**
- * Stops the GPS watch and resets state.
+ * Stops the GPS watch, forgets the fix, and removes all listeners.
  *
  * @returns {void}
+ * @remarks The app keeps its watch for its whole lifetime; tests call this to
+ * reset the module between cases.
+ * @example
+ * afterEach(() => stopGpsWatch());
  */
 export function stopGpsWatch() {
-  if (watchId !== null && navigator.geolocation) {
-    navigator.geolocation.clearWatch(watchId);
-  }
-  watchId = null;
-  currentStatus = { latitude: null, longitude: null, accuracy: null, state: 'waiting' };
+  clearWatch();
+  clearFix('waiting');
   listeners.clear();
 }
 
@@ -116,16 +146,19 @@ export function stopGpsWatch() {
  * Returns the current GPS status snapshot.
  *
  * @returns {GpsStatus} Current GPS state including coordinates and accuracy.
+ * @example
+ * if (getGpsStatus().state === 'waiting') showSpinner();
  */
 export function getGpsStatus() {
   return { ...currentStatus };
 }
 
 /**
- * Returns the current cached position, or null if no fix yet.
- * Backward-compatible replacement for the old async getCurrentPosition().
+ * Returns the latest fix, or null when there is none.
  *
- * @returns {{ latitude: number, longitude: number, accuracy: number }|null}
+ * @returns {{ latitude: number, longitude: number, accuracy: number }|null} The latest fix.
+ * @example
+ * const fix = getCurrentPosition(); // { latitude: 44.5653, longitude: -76.3247, accuracy: 6 } or null
  */
 export function getCurrentPosition() {
   if (currentStatus.latitude === null) return null;
@@ -141,6 +174,9 @@ export function getCurrentPosition() {
  *
  * @param {(status: GpsStatus) => void} callback - Listener function.
  * @returns {() => void} Unsubscribe function.
+ * @example
+ * const unsubscribe = onGpsChange((status) => console.info(status.state));
+ * unsubscribe();
  */
 export function onGpsChange(callback) {
   listeners.add(callback);
