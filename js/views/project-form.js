@@ -281,6 +281,7 @@ function renderFieldList() {
     const input = createElement('input', {
       type: 'text',
       placeholder: 'Field name (e.g., Collector)',
+      'aria-label': 'Field name',
       value: fieldObj.name,
     }, '');
     input.value = fieldObj.name;

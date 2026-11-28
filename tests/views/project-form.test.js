@@ -223,6 +223,12 @@ describe('renderProjectForm (create mode)', () => {
     expect(rows.length).toBe(1);
   });
 
+  it('names each custom field input for screen readers', async () => {
+    await renderProjectForm();
+    document.getElementById('add-field-btn').click();
+    expect(document.querySelector('#field-list .field-row input').getAttribute('aria-label')).toBe('Field name');
+  });
+
   it('clicking remove button on a field row removes that row', async () => {
     await renderProjectForm();
     document.getElementById('add-field-btn').click();

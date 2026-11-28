@@ -180,6 +180,12 @@ describe('renderSampleEntry', () => {
     expect(stopScanner).toHaveBeenCalledWith(instance);
   });
 
+  it('names the manual sample ID input for screen readers', async () => {
+    await renderSampleEntry('proj-1');
+    document.getElementById('manual-entry-btn').click();
+    expect(document.getElementById('manual-sample-id').getAttribute('aria-label')).toBe('Sample ID');
+  });
+
   it('shows the entry form when manual entry button is clicked', async () => {
     await renderSampleEntry('proj-1');
     document.getElementById('manual-entry-btn').click();

@@ -147,6 +147,7 @@ export async function renderSampleEntry(projectId) {
     input.type = 'text';
     input.id = 'manual-sample-id';
     input.placeholder = 'Enter Sample ID';
+    input.setAttribute('aria-label', 'Sample ID');
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'button';
