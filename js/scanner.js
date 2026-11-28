@@ -60,8 +60,9 @@ export async function startScanner(containerId, onSuccess, onError) {
   try {
     await scanner.start(cameraConfig, qrConfig, handleSuccess, handleError);
   } catch (error) {
-    const errorMsg = error.message ? error.message.toLowerCase() : '';
-    if (errorMsg.includes('permission') || errorMsg.includes('denied')) {
+    // html5-qrcode rejects with a plain string, browsers with an Error.
+    const errorMsg = String(error?.message ?? error).toLowerCase();
+    if (errorMsg.includes('permission') || errorMsg.includes('denied') || errorMsg.includes('notallowed')) {
       onError('Camera permission denied. Please enable camera access in your browser settings.');
     } else {
       onError('Camera unavailable. Use manual entry instead.');

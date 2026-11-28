@@ -82,6 +82,26 @@ describe('startScanner', () => {
       expect.stringContaining('camera')
     );
   });
+
+  it('reports permission denied when the library rejects with a plain string', async () => {
+    const onError = vi.fn();
+    mockStart.mockRejectedValueOnce('Error getting userMedia, error = NotAllowedError: Permission denied');
+
+    await startScanner('qr-reader', vi.fn(), onError);
+
+    expect(onError).toHaveBeenCalledWith(
+      'Camera permission denied. Please enable camera access in your browser settings.'
+    );
+  });
+
+  it('reports the camera as unavailable for any other start failure', async () => {
+    const onError = vi.fn();
+    mockStart.mockRejectedValueOnce('Error getting userMedia, error = NotFoundError: Requested device not found');
+
+    await startScanner('qr-reader', vi.fn(), onError);
+
+    expect(onError).toHaveBeenCalledWith('Camera unavailable. Use manual entry instead.');
+  });
 });
 
 describe('stopScanner', () => {
