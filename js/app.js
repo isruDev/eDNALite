@@ -111,6 +111,8 @@ export function parseRoute(hash) {
  *
  * @param {string} hash - The target hash (e.g., '#/project/abc-123').
  * @returns {void}
+ * @example
+ * navigate('#/project/abc-123');
  */
 export function navigate(hash) {
   window.location.hash = hash;
@@ -122,6 +124,8 @@ export function navigate(hash) {
  * via dynamic import. Missing view modules are handled gracefully.
  *
  * @returns {Promise<void>}
+ * @example
+ * window.addEventListener('hashchange', onRouteChange);
  */
 export async function onRouteChange() {
   const { route, params } = parseRoute(window.location.hash);
@@ -197,6 +201,8 @@ export async function onRouteChange() {
  * Called once on application startup.
  *
  * @returns {Promise<void>}
+ * @example
+ * await init();
  */
 export async function init() {
   if ('serviceWorker' in navigator) {

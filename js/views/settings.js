@@ -8,6 +8,8 @@ import { navigate } from '../app.js';
  * @param {string} key - The setting key.
  * @param {string} defaultValue - Default if not set.
  * @returns {string} The stored value or default.
+ * @example
+ * getSetting('edna-theme', 'auto'); // 'auto' | 'light' | 'dark'
  */
 export function getSetting(key, defaultValue) {
   try {
@@ -23,6 +25,8 @@ export function getSetting(key, defaultValue) {
  * @param {string} key - The setting key.
  * @param {string} value - The value to store.
  * @returns {void}
+ * @example
+ * setSetting('edna-theme', 'dark');
  */
 export function setSetting(key, value) {
   try {
@@ -37,6 +41,8 @@ export function setSetting(key, value) {
  * Sets a data-theme attribute on <html> which CSS uses to override prefers-color-scheme.
  *
  * @returns {void}
+ * @example
+ * applyTheme();
  */
 export function applyTheme() {
   const theme = getSetting('edna-theme', 'auto');
@@ -48,6 +54,8 @@ export function applyTheme() {
  * Sets a --ui-scale CSS custom property on <html>.
  *
  * @returns {void}
+ * @example
+ * applyScale();
  */
 export function applyScale() {
   const scale = getSetting('edna-scale', '1');
@@ -59,6 +67,8 @@ export function applyScale() {
  * and a link to the changelog.
  *
  * @returns {Promise<void>}
+ * @example
+ * await renderSettings();
  */
 export async function renderSettings() {
   showView('settings');

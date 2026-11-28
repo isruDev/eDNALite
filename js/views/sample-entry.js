@@ -76,6 +76,8 @@ function toDatetimeLocalValue(date) {
  *
  * @param {string} projectId - The ID of the project receiving the sample.
  * @returns {Promise<void>}
+ * @example
+ * await renderSampleEntry('abc-123');
  */
 export async function renderSampleEntry(projectId) {
   const project = await getProject(projectId);
@@ -113,6 +115,12 @@ export async function renderSampleEntry(projectId) {
     }
   };
 
+  /**
+   * Takes a scanned or typed sample ID: stops the camera and shows the photo prompt.
+   *
+   * @param {string} sampleId - The sample identifier.
+   * @returns {Promise<void>}
+   */
   const handleSampleId = async (sampleId) => {
     scannerUnwanted = true;
     await releaseScanner();
@@ -230,6 +238,8 @@ async function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
  * @param {File|null} [photoFile=null] - Captured photo file, or null if no photo.
  * @param {string} [projectTitle=''] - The project title for photo filename generation.
  * @returns {Promise<void>}
+ * @example
+ * await renderEntryForm(project.id, schema.fields, 'S-001', undefined, photoFile, schema.title);
  */
 export async function renderEntryForm(projectId, fields, sampleId, existingId, photoFile = null, projectTitle = '') {
   if (!existingId) {
@@ -273,11 +283,10 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   const metaContainer = document.getElementById('metadata-fields');
   renderMetadataInputs(metaContainer, fields);
 
-  // Photo section — sibling of #metadata-fields, so re-rendering the fields
-  // does NOT remove it. Explicitly drop any leftover from a prior render or
-  // every re-entry stacks another photo section in the DOM.
-  const staleSection = document.getElementById('photo-section');
-  if (staleSection) staleSection.remove();
+  // The photo section is a sibling of #metadata-fields, so rendering the
+  // fields does not replace it. Remove the one from the previous sample.
+  const previousSection = document.getElementById('photo-section');
+  if (previousSection) previousSection.remove();
 
   let currentPhoto = photoFile;
   const photoSection = document.createElement('div');

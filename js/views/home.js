@@ -45,6 +45,8 @@ function buildProjectCard(project, sampleCount) {
  * to navigate to the project creation form.
  *
  * @returns {Promise<void>}
+ * @example
+ * await renderHome();
  */
 export async function renderHome() {
   showView('home');

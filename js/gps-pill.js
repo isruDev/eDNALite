@@ -12,6 +12,8 @@ let fadeTimeout = null;
  * Safe to call multiple times -- only creates one pill.
  *
  * @returns {void}
+ * @example
+ * initGpsPill();
  */
 export function initGpsPill() {
   if (document.getElementById('gps-pill')) return;

@@ -21,7 +21,9 @@ const CACHE_KEY = 'edna-changelog-cache';
  * Fetches commits from GitHub API, caching the result in localStorage.
  * Falls back to cached data when offline or rate-limited.
  *
- * @returns {Promise<Array<{ date: string, message: string, sha: string }>>}
+ * @returns {Promise<Array<{ date: string, message: string, sha: string }>>} Newest
+ *   commits first: ISO date, first line of the message, 7-character hash.
+ *   Empty when the request fails and nothing is cached.
  */
 async function fetchCommits() {
   try {
@@ -61,6 +63,8 @@ function formatCommitDate(isoDate) {
  * Renders the Changelog view with commit history fetched from GitHub.
  *
  * @returns {Promise<void>}
+ * @example
+ * await renderChangelog();
  */
 export async function renderChangelog() {
   showView('changelog');
