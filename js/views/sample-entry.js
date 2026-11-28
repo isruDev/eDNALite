@@ -7,6 +7,7 @@ import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
 import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
+import { formatCoordinates } from '../util.js';
 
 /**
  * Unsubscribe handle for the entry form's live GPS listener, or null when the
@@ -46,7 +47,7 @@ function renderGpsValue(gpsEl, position, emptyReason = 'unavailable') {
     gpsEl.classList.add('gps-warning');
     return;
   }
-  const coords = `Lat: ${position.latitude.toFixed(6)}, Lon: ${position.longitude.toFixed(6)} (+-${Math.round(position.accuracy)}m)`;
+  const coords = formatCoordinates(position.latitude, position.longitude, position.accuracy);
   if (position.accuracy > GPS_LOCK_THRESHOLD_M) {
     gpsEl.textContent = `${coords} -- low accuracy, wait or retake`;
     gpsEl.classList.add('gps-warning');

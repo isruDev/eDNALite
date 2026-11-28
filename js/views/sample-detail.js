@@ -6,6 +6,7 @@ import { showView, showToast, confirmDialog, vibrate, clearElement, formatDate }
 import { navigate } from '../app.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
 import { formatEditLogEntry } from '../edit-log.js';
+import { formatCoordinates } from '../util.js';
 
 /**
  * Formats a datetime string for a datetime-local input (YYYY-MM-DDTHH:MM).
@@ -69,7 +70,7 @@ export async function renderSampleDetail(sampleId) {
     navigate('#/');
     return;
   }
-  const { fields } = projectSchema(project);
+  const { title, fields } = projectSchema(project);
 
   const content = document.getElementById('sample-detail-content');
   clearElement(content);
@@ -102,10 +103,7 @@ export async function renderSampleDetail(sampleId) {
   addRow('Date / Time', formatDate(sample.scannedAt));
 
   if (sample.latitude != null) {
-    addRow(
-      'GPS Location',
-      `Lat: ${sample.latitude.toFixed(6)}, Lon: ${sample.longitude.toFixed(6)} (+-${Math.round(sample.gpsAccuracy)}m)`
-    );
+    addRow('GPS Location', formatCoordinates(sample.latitude, sample.longitude, sample.gpsAccuracy));
   } else {
     addRow('GPS Location', 'No location recorded');
   }
@@ -119,43 +117,28 @@ export async function renderSampleDetail(sampleId) {
     }
   });
 
-  // Photo row
-  if (sample.photoFilename) {
-    addRow('Photo', sample.photoFilename);
-    const retakeBtn = document.createElement('button');
-    retakeBtn.type = 'button';
-    retakeBtn.className = 'btn-secondary';
-    retakeBtn.id = 'retake-photo-detail-btn';
-    retakeBtn.textContent = 'Retake Photo';
-    retakeBtn.onclick = async () => {
-      const { title } = projectSchema(project);
-      const file = await capturePhoto(title, sample.sampleId);
-      if (file) {
-        await savePhotoToDevice(file);
-        await updateSample(sampleId, { photoFilename: file.name });
-        showToast('Photo retaken');
-        await renderSampleDetail(sampleId);
-      }
-    };
-    content.appendChild(retakeBtn);
-  } else {
-    const addBtn = document.createElement('button');
-    addBtn.type = 'button';
-    addBtn.className = 'btn-secondary';
-    addBtn.id = 'add-photo-detail-btn';
-    addBtn.textContent = 'Add Photo';
-    addBtn.onclick = async () => {
-      const { title } = projectSchema(project);
-      const file = await capturePhoto(title, sample.sampleId);
-      if (file) {
-        await savePhotoToDevice(file);
-        await updateSample(sampleId, { photoFilename: file.name });
-        showToast('Photo added');
-        await renderSampleDetail(sampleId);
-      }
-    };
-    content.appendChild(addBtn);
-  }
+  const hasPhoto = Boolean(sample.photoFilename);
+  if (hasPhoto) addRow('Photo', sample.photoFilename);
+  const photoBtn = document.createElement('button');
+  photoBtn.type = 'button';
+  photoBtn.className = 'btn-secondary';
+  photoBtn.id = hasPhoto ? 'retake-photo-detail-btn' : 'add-photo-detail-btn';
+  photoBtn.textContent = hasPhoto ? 'Retake Photo' : 'Add Photo';
+  photoBtn.onclick = async () => {
+    const file = await capturePhoto(title, sample.sampleId);
+    if (!file) return;
+    try {
+      await savePhotoToDevice(file);
+      await updateSample(sampleId, { photoFilename: file.name });
+    } catch (err) {
+      showToast('Photo not saved. Check the free storage on this device, then try again.', 'error');
+      console.error('Photo save error:', err);
+      return;
+    }
+    showToast(hasPhoto ? 'Photo retaken' : 'Photo added');
+    await renderSampleDetail(sampleId);
+  };
+  content.appendChild(photoBtn);
 
   renderEditHistory(content, sample.editLog, fields);
 
@@ -224,7 +207,7 @@ export async function renderSampleEdit(sampleId) {
 
   const gpsEl = document.getElementById('edit-gps-value');
   if (sample.latitude != null) {
-    gpsEl.textContent = `Lat: ${sample.latitude.toFixed(6)}, Lon: ${sample.longitude.toFixed(6)} (+-${Math.round(sample.gpsAccuracy)}m)`;
+    gpsEl.textContent = formatCoordinates(sample.latitude, sample.longitude, sample.gpsAccuracy);
     gpsEl.classList.remove('gps-warning');
   } else {
     gpsEl.textContent = 'No location recorded for this sample';
@@ -250,14 +233,20 @@ export async function renderSampleEdit(sampleId) {
       return;
     }
 
-    await updateSample(sampleId, {
-      sampleId: sample.sampleId,
-      scannedAt,
-      latitude: sample.latitude,
-      longitude: sample.longitude,
-      gpsAccuracy: sample.gpsAccuracy,
-      metadata,
-    });
+    try {
+      await updateSample(sampleId, {
+        sampleId: sample.sampleId,
+        scannedAt,
+        latitude: sample.latitude,
+        longitude: sample.longitude,
+        gpsAccuracy: sample.gpsAccuracy,
+        metadata,
+      });
+    } catch (err) {
+      showToast('Changes not saved. Check the free storage on this device, then tap Save Changes again.', 'error');
+      console.error('Sample update error:', err);
+      return;
+    }
 
     vibrate(50);
     showToast('Sample updated');
