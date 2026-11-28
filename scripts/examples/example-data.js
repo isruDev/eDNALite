@@ -73,7 +73,7 @@ export const EXAMPLES = Object.freeze([
         latitude: 44.565312,
         longitude: -76.324701,
         gpsAccuracy: 4.8,
-        photoFilename: 'LO-001_site.jpg',
+        photoFilename: 'Lake_Opinicon_eDNA_2026_LO-001.jpg',
         metadata: {
           samplers: 'LS, AT',
           site_name: 'Canada: Ontario, Lake Opinicon, Cow Island',
@@ -99,7 +99,7 @@ export const EXAMPLES = Object.freeze([
         latitude: 44.558904,
         longitude: -76.318260,
         gpsAccuracy: 6.2,
-        photoFilename: 'LO-002_site.jpg',
+        photoFilename: 'Lake_Opinicon_eDNA_2026_LO-002.jpg',
         metadata: {
           samplers: 'LS, AT',
           site_name: 'Canada: Ontario, Lake Opinicon, Davis Lock',
@@ -148,7 +148,7 @@ export const EXAMPLES = Object.freeze([
         latitude: 44.567021,
         longitude: -76.329815,
         gpsAccuracy: 3.9,
-        photoFilename: 'OT-001_site.jpg',
+        photoFilename: 'Opinicon_Tissue_Survey_2026_OT-001.jpg',
         metadata: {
           collectors: 'LS, AT',
           site_name: 'Canada: Ontario, Lake Opinicon, north shore',
@@ -173,7 +173,7 @@ export const EXAMPLES = Object.freeze([
         latitude: 44.569874,
         longitude: -76.333102,
         gpsAccuracy: 7.4,
-        photoFilename: 'OT-002_site.jpg',
+        photoFilename: 'Opinicon_Tissue_Survey_2026_OT-002.jpg',
         metadata: {
           collectors: 'LS, AT',
           site_name: 'Canada: Ontario, Opinicon Road upland forest',

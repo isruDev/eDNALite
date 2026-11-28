@@ -27,7 +27,7 @@ You do not need to create fields for temporal or spatial data. To reduce transcr
 
 When you create a project, pick a starting template:
 
-- **Aquatic eDNA** — water and sediment eDNA (FAIRe / MIxS / Darwin Core).
+- **Aquatic eDNA** — water and sediment eDNA (FAIReDNA / MIxS / Darwin Core).
 - **Organismal / Tissue** — animal and plant tissue or voucher samples.
 - **Custom** — start empty.
 
@@ -173,7 +173,9 @@ js/gps.js           Continuous high-accuracy GPS watch (15 m lock threshold)
 js/gps-pill.js      GPS status indicator in the header
 js/scanner.js       QR and barcode scanning
 js/photo.js         Site photo capture and save
+js/file-share.js    Share sheet with a download fallback (exports, photos, templates)
 js/ui.js            Shared UI helpers (views, toasts, dialogs)
+js/util.js          Small formatting helpers (filenames, coordinates)
 js/views/           View render functions (home, project form, dashboard, ...)
 css/style.css       All styles, dark-mode tokens, animations
 sw.js               Service worker (versioned precache)
