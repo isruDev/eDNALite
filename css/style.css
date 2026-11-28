@@ -398,12 +398,6 @@ a {
   margin-bottom: 6px;
 }
 
-/* Project card: left accent border */
-.project-card,
-.project-card.card {
-  border-left: 4px solid var(--color-primary);
-}
-
 .project-card:hover,
 .sample-card:hover {
   background: var(--color-surface);
