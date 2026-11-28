@@ -176,6 +176,6 @@ export async function renderOfflineGuide(platform) {
 
   const backBtn = document.querySelector(`[data-view="${viewName}"] .btn-back`);
   if (backBtn) {
-    backBtn.addEventListener('click', () => navigate('#/'));
+    backBtn.onclick = () => navigate('#/');
   }
 }

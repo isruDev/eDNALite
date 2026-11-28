@@ -127,6 +127,6 @@ export async function renderChangelog() {
 
   const backBtn = document.querySelector('[data-view="changelog"] .btn-back');
   if (backBtn) {
-    backBtn.addEventListener('click', () => navigate('#/settings'));
+    backBtn.onclick = () => navigate('#/settings');
   }
 }

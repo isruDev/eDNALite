@@ -62,6 +62,6 @@ export async function renderAbout() {
 
   const backBtn = document.querySelector('[data-view="about"] .btn-back');
   if (backBtn) {
-    backBtn.addEventListener('click', () => navigate('#/'));
+    backBtn.onclick = () => navigate('#/');
   }
 }
