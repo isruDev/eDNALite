@@ -71,14 +71,15 @@ export function lifecycleEvent() {
  *
  * @param {string} url - Request URL.
  * @param {string} [method='GET'] - Request method.
- * @returns {{ request: { url: string, method: string }, respondWith: import('vitest').Mock,
+ * @param {string} [mode='cors'] - Request mode; 'navigate' for a page load.
+ * @returns {{ request: { url: string, method: string, mode: string }, respondWith: import('vitest').Mock,
  *   waitUntil: import('vitest').Mock, response: () => Promise<Response> }} The event;
  *   response() returns what the handler passed to respondWith.
  */
-export function fetchEvent(url, method = 'GET') {
+export function fetchEvent(url, method = 'GET', mode = 'cors') {
   const respondWith = vi.fn();
   return {
-    request: { url, method },
+    request: { url, method, mode },
     respondWith,
     waitUntil: vi.fn(),
     response: () => respondWith.mock.calls[0][0],

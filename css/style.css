@@ -1336,6 +1336,44 @@ body.modal-open {
   to   { opacity: 0; }
 }
 
+/* ---------- Update banner ---------- */
+/* Shown when a new app version is ready but a form holds unsaved input
+   (js/update-banner.js). Pinned to the bottom above the home indicator; the
+   body padding keeps a form's Save button scrollable above it. Colors come
+   from the theme variables, so light and dark themes are both covered. */
+.update-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1050;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  padding: var(--spacing-sm) max(var(--spacing-md), env(safe-area-inset-right, 0px))
+    max(var(--spacing-sm), env(safe-area-inset-bottom, 0px))
+    max(var(--spacing-md), env(safe-area-inset-left, 0px));
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-top: 2px solid var(--color-primary);
+  box-shadow: var(--shadow-modal);
+}
+
+.update-banner-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.update-banner-text {
+  margin: 2px 0 var(--spacing-sm);
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+body.has-update-banner {
+  padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+}
+
 /* ---------- Accessibility ---------- */
 :focus-visible {
   outline: 2px solid var(--color-primary);
