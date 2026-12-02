@@ -37,9 +37,12 @@ const test = base.extend({
   },
 });
 
-// The Changelog asks GitHub for commits and falls back to its saved copy when
-// that request fails, so the one failed request offline is to GitHub.
-test.use({ viewport: PHONE_VIEWPORT, allowedConsoleErrors: /api\.github\.com/ });
+// Two requests fail offline by design. The Changelog asks GitHub for commits
+// and falls back to its saved copy. The app asks for a new sw.js at start and
+// on return to the screen (js/sw-update.js); offline that check fails and the
+// cached version keeps running. WebKit reports the failed sw.js request.
+const UPDATE_CHECK = /\/sw\.js\b/;
+test.use({ viewport: PHONE_VIEWPORT, allowedConsoleErrors: /api\.github\.com|\/sw\.js\b/ });
 
 /**
  * Lists the files in one app folder as URL paths.
@@ -126,7 +129,7 @@ test('offline: reload, create a project, save and edit a sample, export, open ev
   await expect(relaunched.locator('.project-card')).toContainText('Offline Lake');
   await expect(relaunched.locator('.project-card .card-meta')).toHaveText('24 fields | 1 sample');
 
-  expect(failed.filter((line) => line.startsWith(baseURL))).toEqual([]);
+  expect(failed.filter((line) => line.startsWith(baseURL) && !UPDATE_CHECK.test(line))).toEqual([]);
   const notFromCache = [...served].filter(([, r]) => !r.fromServiceWorker || r.status !== 200);
   expect(notFromCache).toEqual([]);
   expect([...served.keys()]).toEqual(expect.arrayContaining(['/', '/css/style.css', '/lib/sql-wasm.wasm', ...SCRIPTS]));
