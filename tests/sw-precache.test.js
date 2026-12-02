@@ -1,4 +1,3 @@
-// tests/sw-precache.test.js
 // Every app module must be precached, or a screen opened for the first time
 // while offline fails to load.
 import { describe, it, expect } from 'vitest';

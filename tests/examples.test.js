@@ -1,4 +1,3 @@
-// tests/examples.test.js
 // The files in examples/ must match what the current export code produces.
 // After any export change, run `npm run examples` and commit the result.
 import { describe, it, expect } from 'vitest';

@@ -1,4 +1,3 @@
-// js/edit-log.js
 // Non-destructive audit trail for sample edits: diffing and formatting.
 
 /**
