@@ -1,52 +1,97 @@
 // js/views/export-dialog.js
+// Export dialog: hands a project's samples over as a CSV or SQLite file.
 import { getProject, getSamplesByProject } from '../db.js';
 import { projectSchema } from '../field-model.js';
 import { showToast } from '../ui.js';
 import { generateCSV, generateSQLite, shareOrDownload } from '../export.js';
 import { sanitizeFilename } from '../util.js';
+import { trapModal } from './more-modal.js';
 
 /**
- * Formats today's date as YYYY-MM-DD for use in export filenames.
+ * Formats today's date in the device's time zone as YYYY-MM-DD, for export filenames.
  *
- * @returns {string} ISO date string (date portion only, e.g. "2026-03-17").
+ * @returns {string} Local calendar date, e.g. "2026-03-17".
+ * @remarks Local, not UTC: an export made in the evening in the Americas is
+ * named for the day the collector sees on the device.
  */
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  /**
+   * Pads a date part to two digits.
+   *
+   * @param {number} n - Month or day.
+   * @returns {string} Two-digit string.
+   */
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 /**
- * Displays a modal dialog that allows the user to export a project's samples
- * as either a CSV or SQLite file.
+ * True from the first tap on Export Data until its dialog is in the page, so
+ * a second tap in between does not open a second dialog.
  *
- * The dialog shows the sample count and provides two export buttons plus a
- * cancel button. CSV and SQLite exports use Web Share API when available,
- * falling back to an anchor-click download. Export errors are surfaced via
- * showToast with an error style.
+ * @type {boolean}
+ */
+let opening = false;
+
+/**
+ * Builds a dialog button.
+ *
+ * @param {string} text - Button label.
+ * @param {string} className - CSS class.
+ * @returns {HTMLButtonElement} The button.
+ */
+function dialogButton(text, className) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.textContent = text;
+  return btn;
+}
+
+/**
+ * Shows a modal dialog that exports a project's samples as a CSV or SQLite file.
+ *
+ * The dialog shows the sample count, the two export buttons, and Cancel. A
+ * file goes to the share sheet when the browser can share files, otherwise it
+ * is downloaded. The dialog closes after an export, whether it worked or not;
+ * a failed export is reported with a toast.
  *
  * @param {string} projectId - UUID of the project to export.
- * @returns {Promise<void>}
+ * @returns {Promise<void>} Resolves when the dialog is showing, or when it is
+ *   not shown (project not found, or a dialog is already open).
+ * @remarks Dismissed by Cancel, Escape, a tap on the backdrop, or a route
+ * change. The buttons are disabled while an export runs: a second share
+ * request during an open share sheet is rejected by the browser.
  * @example
- * document.getElementById('export-btn').addEventListener('click', () => {
- *   showExportDialog('proj-abc-123');
- * });
+ * document.getElementById('export-btn').onclick = () => showExportDialog('proj-abc-123');
  */
 export async function showExportDialog(projectId) {
-  const project = await getProject(projectId);
-  const samples = await getSamplesByProject(projectId);
-  const { title } = projectSchema(project);
+  if (opening || document.querySelector('.modal-overlay')) return;
+  opening = true;
+  let project;
+  let samples;
+  try {
+    project = await getProject(projectId);
+    samples = project ? await getSamplesByProject(projectId) : [];
+  } finally {
+    opening = false;
+  }
+  if (!project) {
+    showToast('Project not found', 'error');
+    return;
+  }
 
-  const filename = `${sanitizeFilename(title)}_${todayString()}`;
-
-  // ---- Build modal DOM ----
+  const filename = `${sanitizeFilename(projectSchema(project).title)}_${todayString()}`;
 
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-labelledby', 'export-dialog-title');
 
   const dialog = document.createElement('div');
   dialog.className = 'modal-dialog';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'export-dialog-title');
 
   const heading = document.createElement('h2');
   heading.id = 'export-dialog-title';
@@ -56,65 +101,54 @@ export async function showExportDialog(projectId) {
   countEl.className = 'export-count';
   countEl.textContent = `${samples.length} sample${samples.length !== 1 ? 's' : ''} in this project`;
 
+  const csvBtn = dialogButton('Export CSV', 'btn-primary');
+  const sqliteBtn = dialogButton('Export SQLite', 'btn-primary');
+  const cancelBtn = dialogButton('Cancel', 'btn-secondary');
+  const exportButtons = [csvBtn, sqliteBtn];
+
   const btnRow = document.createElement('div');
   btnRow.className = 'modal-btn-row';
+  btnRow.append(csvBtn, sqliteBtn, cancelBtn);
 
-  const csvBtn = document.createElement('button');
-  csvBtn.className = 'btn-primary';
-  csvBtn.textContent = 'Export CSV';
-
-  const sqliteBtn = document.createElement('button');
-  sqliteBtn.className = 'btn-primary';
-  sqliteBtn.textContent = 'Export SQLite';
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.className = 'btn-secondary';
-  cancelBtn.textContent = 'Cancel';
-
-  btnRow.appendChild(csvBtn);
-  btnRow.appendChild(sqliteBtn);
-  btnRow.appendChild(cancelBtn);
-
-  dialog.appendChild(heading);
-  dialog.appendChild(countEl);
-  dialog.appendChild(btnRow);
+  dialog.append(heading, countEl, btnRow);
   overlay.appendChild(dialog);
   document.body.appendChild(overlay);
 
-  // ---- Event handlers ----
-
   /**
-   * Removes the modal overlay from the DOM.
+   * Removes the dialog and releases the modal trap.
    *
    * @returns {void}
    */
   function closeDialog() {
-    if (overlay.parentNode) {
-      overlay.parentNode.removeChild(overlay);
+    overlay.remove();
+    release();
+  }
+
+  const release = trapModal(overlay, dialog, closeDialog);
+
+  /**
+   * Builds one export file, hands it over, and closes the dialog.
+   *
+   * @param {string} formatName - Format named in the error toast ('CSV' or 'SQLite').
+   * @param {string} extension - File extension without the dot.
+   * @param {string} mimeType - MIME type of the file.
+   * @param {() => string|Uint8Array|Promise<string|Uint8Array>} build - Produces the file content.
+   * @returns {Promise<void>}
+   */
+  async function runExport(formatName, extension, mimeType, build) {
+    exportButtons.forEach((btn) => { btn.disabled = true; });
+    try {
+      await shareOrDownload(await build(), `${filename}.${extension}`, mimeType);
+    } catch (err) {
+      showToast(`${formatName} export failed. Check the free storage on this device, then try again.`, 'error');
+      console.error(`${formatName} export error:`, err);
     }
+    closeDialog();
   }
 
   cancelBtn.addEventListener('click', closeDialog);
-
-  csvBtn.addEventListener('click', async () => {
-    try {
-      const csv = generateCSV(project, samples);
-      await shareOrDownload(csv, `${filename}.csv`, 'text/csv');
-    } catch (err) {
-      showToast('CSV export failed', 'error');
-      console.error('CSV export error:', err);
-    }
-    closeDialog();
-  });
-
-  sqliteBtn.addEventListener('click', async () => {
-    try {
-      const bytes = await generateSQLite(project, samples);
-      await shareOrDownload(bytes, `${filename}.db`, 'application/x-sqlite3');
-    } catch (err) {
-      showToast('SQLite export failed', 'error');
-      console.error('SQLite export error:', err);
-    }
-    closeDialog();
-  });
+  csvBtn.addEventListener('click', () =>
+    runExport('CSV', 'csv', 'text/csv', () => generateCSV(project, samples)));
+  sqliteBtn.addEventListener('click', () =>
+    runExport('SQLite', 'db', 'application/x-sqlite3', () => generateSQLite(project, samples)));
 }

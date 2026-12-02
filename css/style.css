@@ -1134,18 +1134,50 @@ button.empty-state:active,
   color: var(--color-text);
 }
 
-/* ---------- Modal / export dialog ---------- */
-.modal-overlay {
+/* ---------- Modals (export dialog, More menu) ---------- */
+/* The page behind an open modal does not scroll (class set by trapModal). */
+body.modal-open {
+  overflow: hidden;
+}
+
+/* The backdrop keeps clear of the notch and home indicator, and does not pass
+   a scroll that reaches its edge on to the page. */
+.modal-overlay,
+.more-modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-md);
+  padding: max(var(--spacing-md), env(safe-area-inset-top, 0px))
+    max(var(--spacing-md), env(safe-area-inset-right, 0px))
+    max(var(--spacing-md), env(safe-area-inset-bottom, 0px))
+    max(var(--spacing-md), env(safe-area-inset-left, 0px));
+  overscroll-behavior: contain;
+}
+
+.modal-overlay {
+  z-index: 1000;
+}
+
+/* A dialog taller than the screen (landscape phone, large text) scrolls
+   inside itself instead of losing its last rows off-screen. */
+.modal-dialog,
+.more-modal {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* The dialog box takes focus on open so a screen reader announces its title;
+   the ring belongs on its controls, not on the box. */
+.modal-dialog:focus,
+.more-modal:focus {
+  outline: none;
 }
 
 .modal-dialog {
@@ -1179,17 +1211,10 @@ button.empty-state:active,
 
 /* Export dialog button column */
 .modal-btn-row {
-  display: flex !important;
-  flex-direction: column !important;
+  display: flex;
+  flex-direction: column;
   gap: var(--spacing-sm);
   margin-top: var(--spacing-xs);
-}
-
-.modal-btn-row .btn-primary,
-.modal-btn-row .btn-secondary,
-.modal-btn-row .btn-danger {
-  width: 100% !important;
-  min-width: 0 !important;
 }
 
 .export-count {
@@ -1472,16 +1497,7 @@ button.empty-state:active,
 
 /* ---------- More modal ---------- */
 .more-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   z-index: 1100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-md);
 }
 
 .more-modal {
