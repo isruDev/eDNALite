@@ -1759,6 +1759,14 @@ body.modal-open {
   padding-top: 2px;
 }
 
+/* The older-version way to install, under the steps. Theme tokens: readable
+   in light and dark. */
+.install-note {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
 .troubleshoot-section {
   margin-top: var(--spacing-sm);
   display: flex;
