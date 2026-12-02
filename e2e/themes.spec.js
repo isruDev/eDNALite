@@ -166,6 +166,12 @@ async function inspectKeyScreens(page) {
   await saveSample(page, 'TH-001');
   await inspect('dashboard, one sample');
 
+  await page.click('#delete-project-btn');
+  await expect(page.locator('.confirm-dialog')).toBeVisible();
+  await inspect('delete project dialog');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.confirm-dialog')).toHaveCount(0);
+
   await page.click('#export-btn');
   await expect(page.locator('.modal-dialog')).toBeVisible();
   await inspect('export dialog');
@@ -232,7 +238,7 @@ for (const { name, system, setting, dark } of THEME_CASES) {
 
     test('every key screen renders in the right theme with no errors', async ({ page }) => {
       const results = await inspectKeyScreens(page);
-      expect(results).toHaveLength(19);
+      expect(results).toHaveLength(20);
       const wrongTheme = results.filter((r) => (dark ? r.pageLuminance > 0.1 : r.pageLuminance < 0.7));
       expect(wrongTheme.map((r) => `${r.screen}: page background luminance ${r.pageLuminance.toFixed(2)}`)).toEqual([]);
     });

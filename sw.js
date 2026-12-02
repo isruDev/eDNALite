@@ -40,6 +40,7 @@ const PRECACHE_ASSETS = [
   './js/views/export-dialog.js',
   './js/views/file-handover.js',
   './js/views/more-modal.js',
+  './js/views/confirm-dialog.js',
   './js/views/offline-guide.js',
   './js/views/about.js',
   './js/views/settings.js',

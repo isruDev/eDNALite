@@ -100,6 +100,24 @@ test.describe('Edit and Delete are far apart (#12)', () => {
   });
 });
 
+test.describe('Delete Project asks in a dialog', () => {
+  test('Cancel comes first, has focus, and both buttons are full width and at least 48 px tall', async ({ page }) => {
+    await createProjectWithSample(page, 'Ergo Confirm');
+    await page.click('#delete-project-btn');
+    const dialog = page.locator('.confirm-dialog');
+    await expect(dialog).toContainText('Delete Ergo Confirm and its 1 sample? This cannot be undone.');
+
+    const buttons = dialog.locator('button');
+    await expect(buttons).toHaveText(['Cancel', 'Delete']);
+    await expect(buttons.first()).toBeFocused();
+    const dialogBox = await dialog.boundingBox();
+    for (const box of [await buttons.nth(0).boundingBox(), await buttons.nth(1).boundingBox()]) {
+      expect(box.height).toBeGreaterThanOrEqual(48);
+      expect(box.width).toBeGreaterThan(dialogBox.width * 0.8);
+    }
+  });
+});
+
 test.describe('Field-ready sizing (#14)', () => {
   for (const scheme of ['light', 'dark']) {
     test(`buttons at least 44px and text at least 12px (${scheme})`, async ({ page }) => {
