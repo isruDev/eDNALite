@@ -3,15 +3,16 @@
 // After any export change, run `npm run examples` and commit the result.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import initSqlJs from '../lib/sql-wasm.js';
+import { locateSqlWasm } from './support/package-file.js';
 import { EXAMPLES } from '../scripts/examples/example-data.js';
 import { generateCSV, generateSQLite } from '../js/export.js';
 import { templateToJSON } from '../js/template-share.js';
 import { projectSchema, missingRequired } from '../js/field-model.js';
 
 const EXAMPLES_DIR = join(__dirname, '..', 'examples');
-const WASM_PATH = resolve('./node_modules/sql.js/dist/sql-wasm.wasm');
+const WASM_PATH = locateSqlWasm();
 
 /**
  * Reads a file from examples/ as UTF-8 text.
