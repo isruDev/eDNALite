@@ -1,4 +1,3 @@
-// tests/template-share.test.js
 import { describe, it, expect } from 'vitest';
 import {
   templateToJSON,
@@ -106,6 +105,64 @@ describe('parseTemplateFile', () => {
   it('treats a missing or unknown template id as null', () => {
     const text = JSON.stringify({ format: TEMPLATE_FORMAT, version: 1, title: 'x', templateId: 'zzz', fields: [] });
     expect(parseTemplateFile(text).templateId).toBeNull();
+  });
+});
+
+describe('parseTemplateFile limits', () => {
+  /**
+   * Builds template file text from SCHEMA with some top-level properties replaced.
+   *
+   * @param {Record<string, unknown>} overrides - Properties to replace.
+   * @returns {string} Template file text.
+   */
+  function fileWith(overrides) {
+    return JSON.stringify({ ...JSON.parse(templateToJSON(SCHEMA)), ...overrides });
+  }
+
+  it.each([
+    ['a JSON array', '[]'],
+    ['a JSON string', '"ednalite-template"'],
+    ['JSON null', 'null'],
+    ['an empty file', ''],
+  ])('rejects %s', (_case, text) => {
+    expect(() => parseTemplateFile(text)).toThrow(TemplateFileError);
+  });
+
+  it.each([
+    ['a missing version', undefined],
+    ['a version that is not a number', '1'],
+  ])('rejects %s', (_case, version) => {
+    expect(() => parseTemplateFile(fileWith({ version }))).toThrow(TemplateFileError);
+  });
+
+  it('rejects a field list that is not an array', () => {
+    expect(() => parseTemplateFile(fileWith({ fields: { 0: SCHEMA.fields[0] } }))).toThrow(/no valid field list/);
+  });
+
+  it('rejects more than 500 fields', () => {
+    const fields = Array.from({ length: 501 }, (_, i) => ({ key: 'k' + i, label: 'L' + i, type: 'text', status: 'optional' }));
+    expect(() => parseTemplateFile(fileWith({ fields }))).toThrow(/no valid field list/);
+  });
+
+  it('rejects a label longer than 1000 characters', () => {
+    const fields = [{ ...SCHEMA.fields[0], label: 'x'.repeat(1001) }];
+    expect(() => parseTemplateFile(fileWith({ fields }))).toThrow(/field 1 has no label/);
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])('rejects the field key "%s"', (key) => {
+    const text = fileWith({}).replace('"key":"ph"', '"key":"' + key + '"');
+    expect(() => parseTemplateFile(text)).toThrow(/field 1 has a key the app cannot store/);
+  });
+
+  it('accepts a template with no fields', () => {
+    expect(parseTemplateFile(fileWith({ fields: [] })).fields).toEqual([]);
+  });
+
+  it('keeps non-ASCII titles, labels, and choices', () => {
+    const fields = [{ key: 'milieu', label: 'Milieu échantillonné', type: 'choice', status: 'required', options: ['Étang', '河川'] }];
+    const schema = parseTemplateFile(fileWith({ title: '  Étude 河川  ', fields }));
+    expect(schema.title).toBe('Étude 河川');
+    expect(schema.fields).toEqual(fields);
   });
 });
 
