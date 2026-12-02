@@ -1,17 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { shareOrDownloadFile } from '../js/file-share.js';
+import { shareOrDownloadFile, DOWNLOAD_SETTLE_MS } from '../js/file-share.js';
 
 const FILE = new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' });
 
 /**
- * Downloads a file under fake timers, letting the one-task wait after the link click pass.
+ * Downloads a file under fake timers, letting the wait after the link click pass.
  *
  * @param {File} file - The file to download.
  * @returns {Promise<void>} Resolves when shareOrDownloadFile resolves.
  */
 async function downloadWithFakeTimers(file) {
   const done = shareOrDownloadFile(file);
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(DOWNLOAD_SETTLE_MS);
   return done;
 }
 
@@ -57,19 +57,23 @@ describe('shareOrDownloadFile', () => {
     expect(document.querySelector('a[download]')).toBeNull();
   });
 
-  it('resolves in a later task than the download click, so a route change cannot cancel it', async () => {
+  it('resolves only after the download has had time to start, so a route change cannot cancel it', async () => {
     vi.stubGlobal('navigator', {});
     let settled = false;
 
     const done = shareOrDownloadFile(FILE).then(() => { settled = true; });
-    for (let i = 0; i < 5; i += 1) await Promise.resolve(); // microtasks only, no timer task
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_SETTLE_MS - 1);
 
     expect(downloads).toHaveLength(1);
     expect(settled).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1);
     await done;
     expect(settled).toBe(true);
+  });
+
+  it('waits long enough for Mac WebKit, which needs more than 300 ms', () => {
+    expect(DOWNLOAD_SETTLE_MS).toBeGreaterThan(300);
   });
 
   it('keeps the download URL alive until the browser has read it, then frees it', async () => {

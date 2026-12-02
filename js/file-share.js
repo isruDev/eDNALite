@@ -8,6 +8,14 @@
 const REVOKE_DELAY_MS = 60_000;
 
 /**
+ * How long a download waits after the link click before it counts as started.
+ * Safari cancels a download when the page changes route too soon after the
+ * click: Mac WebKit needed more than one task and passed at 300 ms; 1 s leaves
+ * margin for slow phones.
+ */
+export const DOWNLOAD_SETTLE_MS = 1000;
+
+/**
  * Downloads a file through a temporary `<a download>` link.
  *
  * @param {File} file - The file to download. Its name is the suggested filename.
@@ -34,9 +42,9 @@ function downloadFile(file) {
  * @throws {DOMException} Any navigator.share failure other than the user closing the share sheet.
  * @remarks Closing the share sheet (AbortError) counts as done, not as an
  * error. A share the browser refuses (NotAllowedError) is thrown, so the
- * caller can tell the user the file was not saved. A download resolves one
- * task after the link click: Safari cancels a download when the page changes
- * route in the same task as the click.
+ * caller can tell the user the file was not saved. A download resolves
+ * DOWNLOAD_SETTLE_MS after the link click, so a caller that changes route next
+ * does not cancel it in Safari.
  * @example
  * await shareOrDownloadFile(new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' }));
  */
@@ -50,5 +58,5 @@ export async function shareOrDownloadFile(file) {
     return;
   }
   downloadFile(file);
-  await new Promise((resolve) => { setTimeout(resolve, 0); });
+  await new Promise((resolve) => { setTimeout(resolve, DOWNLOAD_SETTLE_MS); });
 }
