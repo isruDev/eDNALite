@@ -94,7 +94,7 @@ The app records every change to a saved sample: the time of the change, the old 
 
 ### Step 4: Export and back up
 
-Tap **Export Data** on the project dashboard, then **Export CSV** or **Export SQLite**. The file is named `<project>_<date>.csv` or `<project>_<date>.db`. It opens in the share sheet or goes to the downloads folder (see [Permissions and files](#permissions-and-files)). Example exports for both templates are in [examples/](examples/).
+Tap **Export Data** on the project dashboard, then **Export CSV** or **Export SQLite**. The file is named `<project>_<date>_<time>.csv` or `<project>_<date>_<time>.db` (for example `Lake_2026-06-15_103000.csv`), so every export has a new name. It opens in the share sheet or goes to the downloads folder (see [Permissions and files](#permissions-and-files)). Example exports for both templates are in [examples/](examples/).
 
 Both formats have one row per sample and the same columns. Column names are MIxS v7.0.1 terms, plus the Darwin Core terms `geodeticDatum`, `recordedBy`, `preparations`, and `dynamicProperties`. [docs/data-dictionary.md](docs/data-dictionary.md) explains every column in plain words, with its standard, term link, and format. Every export starts with these columns:
 
@@ -236,7 +236,7 @@ js/scanner.js        QR code and barcode scanning
 js/photo.js          Site photo capture and save
 js/file-share.js     Share sheet with a download fallback (exports, photos, templates)
 js/ui.js             Shared UI helpers (views, toasts, dialogs)
-js/util.js           Text formatting (filenames, coordinates)
+js/util.js           Text formatting (filenames, coordinates, times)
 js/views/            One module per screen (home, project form, dashboard, ...)
 css/style.css        All styles, light and dark theme
 sw.js                Service worker (versioned cache of the app files)

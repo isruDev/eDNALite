@@ -94,7 +94,7 @@ describe('showExportDialog', () => {
     expect(document.querySelectorAll('.modal-overlay')).toHaveLength(1);
   });
 
-  it('Export CSV hands over a .csv named after the project and the local date, then closes', async () => {
+  it('Export CSV hands over a .csv named after the project and the local date and time, then closes', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 2, 17, 23, 30));
     await showExportDialog('proj-1');
@@ -103,8 +103,23 @@ describe('showExportDialog', () => {
     await settle();
 
     expect(generateCSV).toHaveBeenCalledWith(PROJECT, SAMPLES);
-    expect(shareOrDownload).toHaveBeenCalledWith('a,b', 'River_Study_1_2026-03-17.csv', 'text/csv');
+    expect(shareOrDownload).toHaveBeenCalledWith('a,b', 'River_Study_1_2026-03-17_233000.csv', 'text/csv');
     expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+
+  it('a second export on the same day gets a new file name, so the browser does not ask to download again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 2, 17, 9, 5, 7));
+    await showExportDialog('proj-1');
+    dialogButton('Export SQLite').click();
+    await settle();
+    vi.setSystemTime(new Date(2026, 2, 17, 9, 5, 9));
+    await showExportDialog('proj-1');
+    dialogButton('Export SQLite').click();
+    await settle();
+
+    expect(shareOrDownload.mock.calls.map((call) => call[1]))
+      .toEqual(['River_Study_1_2026-03-17_090507.db', 'River_Study_1_2026-03-17_090509.db']);
   });
 
   it('Export SQLite hands over a .db file, then closes', async () => {
@@ -115,7 +130,7 @@ describe('showExportDialog', () => {
 
     expect(generateSQLite).toHaveBeenCalledWith(PROJECT, SAMPLES);
     expect(shareOrDownload).toHaveBeenCalledWith(
-      expect.any(Uint8Array), expect.stringMatching(/^River_Study_1_\d{4}-\d{2}-\d{2}\.db$/), 'application/x-sqlite3',
+      expect.any(Uint8Array), expect.stringMatching(/^River_Study_1_\d{4}-\d{2}-\d{2}_\d{6}\.db$/), 'application/x-sqlite3',
     );
     expect(document.querySelector('.modal-overlay')).toBeNull();
   });
@@ -181,7 +196,7 @@ describe('export when the phone cannot share the file', () => {
 
     await exportWith('Export CSV');
 
-    expect(showToast).toHaveBeenCalledWith('Saved to Downloads: River_Study_1_2026-03-17.csv');
+    expect(showToast).toHaveBeenCalledWith('Saved to Downloads: River_Study_1_2026-03-17_100000.csv');
     expect(document.querySelector('.modal-overlay')).toBeNull();
   });
 
@@ -195,7 +210,7 @@ describe('export when the phone cannot share the file', () => {
     expect(document.querySelectorAll('.modal-overlay')).toHaveLength(1);
     expect(document.getElementById('export-dialog-title')).toBeNull();
     expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
-    expect(document.querySelector('.file-dialog-name').textContent).toBe('River_Study_1_2026-03-17.db');
+    expect(document.querySelector('.file-dialog-name').textContent).toBe('River_Study_1_2026-03-17_100000.db');
     expect(document.querySelector('.modal-dialog').textContent)
       .toContain("This phone can't share .db files. The CSV has the same data and can be shared.");
     expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent))
@@ -216,7 +231,7 @@ describe('export when the phone cannot share the file', () => {
     await settle();
 
     expect(generateCSV).toHaveBeenCalledWith(PROJECT, SAMPLES);
-    expect(shareOrDownload).toHaveBeenLastCalledWith('a,b', 'River_Study_1_2026-03-17.csv', 'text/csv');
+    expect(shareOrDownload).toHaveBeenLastCalledWith('a,b', 'River_Study_1_2026-03-17_100000.csv', 'text/csv');
     expect(document.querySelector('.modal-overlay')).toBeNull();
     expect(showToast).not.toHaveBeenCalled();
   });

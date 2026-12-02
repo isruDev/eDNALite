@@ -15,7 +15,7 @@ How the app records the locked rows:
 | Row | In the app | Export column (CSV / SQLite) |
 | :--- | :--- | :--- |
 | Sample ID | Scanned QR code or barcode, or typed | `samp_name` |
-| Collection Date & Time | Device clock, local time, `YYYY-MM-DDTHH:MM` | `collection_date`, as local time with seconds and UTC offset (`2026-06-12T09:14:00-04:00`). The offset is the exporting device's time zone on that date. |
+| Collection Date & Time | Device clock, local time, `YYYY-MM-DDTHH:MM` | `collection_date`, as local time with seconds and UTC offset (`2026-06-12T09:14:00-04:00`). The offset is the one stored with the sample when it was saved; older samples get the exporting device's time zone on that date. |
 | Latitude, Longitude | Device GPS, decimal degrees; empty when a sample is saved without a GPS fix (a position reading) | `lat_lon` (`44.565312 -76.324701`) |
 | GPS Accuracy (m) | Horizontal accuracy reported by the device | `misc_param` entry `GPS accuracy;4.8 m` |
 | Geodetic Datum | Not stored. Device GPS coordinates are WGS84. | `geodeticDatum` (DwC), `WGS84` when `lat_lon` has a value |

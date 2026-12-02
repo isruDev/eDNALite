@@ -21,6 +21,18 @@ test.use({
 /** Fixed "now": 10:30 local, 14:30 UTC, so filenames and edit-log stamps are known. */
 const NOW = new Date('2026-06-15T10:30:00-04:00');
 
+/**
+ * Pads a date part to two digits.
+ *
+ * @param {number} n - Month, day, hour, minute, or second.
+ * @returns {string} Two-digit text.
+ */
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** Export file name without extension: project title, then NOW as local "YYYY-MM-DD_HHMMSS". */
+const EXPORT_NAME = `Export_Lake_${NOW.getFullYear()}-${pad2(NOW.getMonth() + 1)}-${pad2(NOW.getDate())}`
+  + `_${pad2(NOW.getHours())}${pad2(NOW.getMinutes())}${pad2(NOW.getSeconds())}`;
+
 /** Columns of every export (docs/data-dictionary.md). */
 const ALWAYS_COLUMNS = ['samp_name', 'project_name', 'collection_date', 'lat_lon', 'geodeticDatum',
   'preparations', 'dynamicProperties', 'misc_param', 'edit_log'];
@@ -77,7 +89,7 @@ test.describe('Export files', () => {
     await expect(page.locator('.modal-overlay')).toHaveCount(0);
 
     const file = await exportAs(page, 'CSV');
-    expect(file.filename).toBe('Export_Lake_2026-06-15.csv');
+    expect(file.filename).toBe(`${EXPORT_NAME}.csv`);
     const { headers, rows } = parseCsv(file.buffer);
     expect(headers).toEqual(AQUATIC_COLUMNS);
     expect(rows.map((r) => r.samp_name)).toEqual(['EX-002', 'EX-001']);
@@ -120,7 +132,7 @@ test.describe('Export files', () => {
     await buildExportProject(page);
 
     const sqlite = await exportAs(page, 'SQLite');
-    expect(sqlite.filename).toBe('Export_Lake_2026-06-15.db');
+    expect(sqlite.filename).toBe(`${EXPORT_NAME}.db`);
     expect(sqlite.buffer.subarray(0, 15).toString('latin1')).toBe('SQLite format 3');
     const { columns, rows } = await readSqliteTable(sqlite.buffer);
     expect(columns).toEqual(AQUATIC_COLUMNS);
@@ -183,9 +195,9 @@ test.describe('Share sheet', () => {
     await expect.poll(async () => (await sharedFiles(page)).length).toBe(3);
 
     const [csv, sqlite, template] = await sharedFiles(page);
-    expect([csv.name, csv.type]).toEqual(['Export_Lake_2026-06-15.csv', 'text/csv']);
+    expect([csv.name, csv.type]).toEqual([`${EXPORT_NAME}.csv`, 'text/csv']);
     expect(parseCsv(csv.buffer).rows).toHaveLength(2);
-    expect([sqlite.name, sqlite.type]).toEqual(['Export_Lake_2026-06-15.db', 'application/x-sqlite3']);
+    expect([sqlite.name, sqlite.type]).toEqual([`${EXPORT_NAME}.db`, 'application/x-sqlite3']);
     expect((await readSqliteTable(sqlite.buffer)).rows).toHaveLength(2);
     expect([template.name, template.type]).toEqual(['Export_Lake_template.json', 'application/json']);
     expect(JSON.parse(template.buffer.toString('utf8')).format).toBe('ednalite-template');
@@ -228,12 +240,12 @@ test.describe('Share sheet', () => {
 
       const db = await captureDownload(page, () =>
         page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click());
-      expect(db.filename).toBe('Export_Lake_2026-06-15.db');
+      expect(db.filename).toBe(`${EXPORT_NAME}.db`);
       expect((await readSqliteTable(db.buffer)).rows).toHaveLength(2);
 
       const dialog = page.getByRole('dialog', { name: 'Saved to Downloads' });
       await expect(dialog).toBeVisible();
-      await expect(dialog.locator('.file-dialog-name')).toHaveText('Export_Lake_2026-06-15.db');
+      await expect(dialog.locator('.file-dialog-name')).toHaveText(`${EXPORT_NAME}.db`);
       await expect(dialog).toContainText("This phone can't share .db files. The CSV has the same data and can be shared.");
       const csvButton = dialog.getByRole('button', { name: 'Share as CSV instead' });
       const doneButton = dialog.getByRole('button', { name: 'Done' });
@@ -246,7 +258,7 @@ test.describe('Share sheet', () => {
       await expect(page.locator('.modal-overlay')).toHaveCount(0);
       await expect.poll(async () => (await sharedFiles(page)).length).toBe(1);
       const [csv] = await sharedFiles(page);
-      expect([csv.name, csv.type]).toEqual(['Export_Lake_2026-06-15.csv', 'text/csv']);
+      expect([csv.name, csv.type]).toEqual([`${EXPORT_NAME}.csv`, 'text/csv']);
       expect(parseCsv(csv.buffer).rows).toHaveLength(2);
       await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
     });
@@ -289,7 +301,7 @@ test.describe('Share sheet', () => {
       await page.click('#export-btn');
       await page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click();
       await expect(page.locator('.modal-overlay')).toHaveCount(0);
-      expect((await sharedFiles(page)).map((f) => f.name)).toEqual(['Export_Lake_2026-06-15.csv']);
+      expect((await sharedFiles(page)).map((f) => f.name)).toEqual([`${EXPORT_NAME}.csv`]);
     });
   });
 
@@ -297,7 +309,7 @@ test.describe('Share sheet', () => {
     await stubShare(page, 'download');
     await buildExportProject(page);
     await exportAs(page, 'CSV');
-    await expect(toast(page, 'Saved to Downloads: Export_Lake_2026-06-15.csv')).toBeVisible();
+    await expect(toast(page, `Saved to Downloads: ${EXPORT_NAME}.csv`)).toBeVisible();
   });
 });
 

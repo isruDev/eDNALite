@@ -4,7 +4,7 @@ import { getProject, getSamplesByProject } from '../db.js';
 import { projectSchema } from '../field-model.js';
 import { showToast } from '../ui.js';
 import { generateCSV, generateSQLite, shareOrDownload } from '../export.js';
-import { sanitizeFilename } from '../util.js';
+import { sanitizeFilename, pad2 } from '../util.js';
 import { trapModal } from './more-modal.js';
 import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
 
@@ -12,22 +12,18 @@ import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
 const SQLITE_REFUSED_MESSAGE = "This phone can't share .db files. The CSV has the same data and can be shared.";
 
 /**
- * Formats today's date in the device's time zone as YYYY-MM-DD, for export filenames.
+ * Formats the current local date and time for export filenames.
  *
- * @returns {string} Local calendar date, e.g. "2026-03-17".
+ * @returns {string} "YYYY-MM-DD_HHMMSS" in the device time zone, e.g. "2026-03-17_143005".
  * @remarks Local, not UTC: an export made in the evening in the Americas is
- * named for the day the collector sees on the device.
+ * named for the day the collector sees on the device. The time makes every
+ * export name new, so a second export on the same day does not make Chrome
+ * ask "Download file again?" while the app already says the file is saved.
  */
-function todayString() {
+function exportStamp() {
   const now = new Date();
-  /**
-   * Pads a date part to two digits.
-   *
-   * @param {number} n - Month or day.
-   * @returns {string} Two-digit string.
-   */
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
+    + `_${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
 }
 
 /**
@@ -88,7 +84,7 @@ export async function showExportDialog(projectId) {
     return;
   }
 
-  const filename = `${sanitizeFilename(projectSchema(project).title)}_${todayString()}`;
+  const baseName = sanitizeFilename(projectSchema(project).title);
 
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
@@ -143,7 +139,7 @@ export async function showExportDialog(projectId) {
    *   The file name and what happened to the file, or null when the export failed.
    */
   async function handOver(formatName, extension, mimeType, build) {
-    const name = `${filename}.${extension}`;
+    const name = `${baseName}_${exportStamp()}.${extension}`;
     try {
       return { name, outcome: await shareOrDownload(await build(), name, mimeType) };
     } catch (err) {
