@@ -57,7 +57,7 @@ FAIR means Findable, Accessible, Interoperable, and Reusable. Data is easier to 
 You do not create fields for the sample ID, the time, the position, or the photo. The app records them for every sample:
 
 - **Sample ID.** Tap **Scan Sample** and scan the QR code or barcode on the sample container (Code 128, Code 39, EAN-13, EAN-8, UPC-A, and UPC-E barcodes are read). Or tap **Enter ID Manually** and type the ID. If the ID is already in the project, the app asks whether to update that sample.
-- **Date and time.** The phone's clock, in local time, to the minute. You can change it, and **Retake Time** sets it to the current time. It is exported as `YYYY-MM-DDTHH:MM` (ISO 8601, no time zone offset).
+- **Date and time.** The phone's clock, in local time, to the minute. You can change it, and **Retake Time** sets it to the current time. It is exported as ISO 8601 local time with the UTC offset of the exporting phone's time zone, for example `2026-06-12T09:14:00-04:00`.
 - **Latitude and longitude.** Decimal degrees from the phone's GPS (WGS84), with the horizontal accuracy in meters. A GPS fix is one position reading. A fix with an accuracy of 15 m or better is shown as locked. A less accurate fix is shown with the warning `low accuracy, wait or retake`. **Retake GPS** discards the fix and starts again. You can save a sample without a fix; its coordinates are then empty.
 - **Site photo.** Optional. After the sample ID, the app asks **Take a site photo?** Tap **Take Photo**, or **Not Now** to skip. When you save the sample, the photo goes to the phone as a file named `<project>_<sample ID>.jpg`. The app stores only the filename with the sample, so keep the photo files together with your export.
 
@@ -65,13 +65,13 @@ You do not create fields for the sample ID, the time, the position, or the photo
 
 When you create a project, pick a template:
 
-- **Aquatic eDNA**: water and sediment eDNA (FAIReDNA / MIxS / Darwin Core).
+- **Aquatic eDNA**: water and sediment eDNA (FAIRe / MIxS / Darwin Core).
 - **Organismal / Tissue**: animal and plant tissue or voucher samples.
 - **Custom**: start with no fields and add your own.
 
 Each template field is a button. Tap a field to turn it off for this project. Some template fields are pick lists (a fixed set of choices), so every sampler records the same spelling. The full field list, with the Darwin Core term and the MIxS term of each field, is in [docs/eDNALite_Templates.md](docs/eDNALite_Templates.md).
 
-Add your own fields under **Custom Fields**. A custom field is free text or a checkbox, and it is always optional. If you rename a custom field, the values already recorded under it are kept.
+Add your own fields under **Custom Fields**. A custom field is free text or a checkbox, and it is always optional. If you rename a custom field, the values already recorded under it are kept. A field name cannot contain `;` or `|`. Type the unit with the value, for example `2.5 m`.
 
 To give every sampler the same fields:
 
@@ -96,25 +96,28 @@ The app records every change to a saved sample: the time of the change, the old 
 
 Tap **Export Data** on the project dashboard, then **Export CSV** or **Export SQLite**. The file is named `<project>_<date>.csv` or `<project>_<date>.db`. It opens in the share sheet or goes to the downloads folder (see [Permissions and files](#permissions-and-files)). Example exports for both templates are in [examples/](examples/).
 
-Both formats have one row per sample and the same columns, in this order:
+Both formats have one row per sample and the same columns. Column names are MIxS v7.0.1 terms, plus the Darwin Core terms `geodeticDatum`, `recordedBy`, `preparations`, and `dynamicProperties`. [docs/data-dictionary.md](docs/data-dictionary.md) explains every column in plain words, with its standard, term link, and format. Every export starts with these columns:
 
-| CSV header | SQLite column | Content |
-| :--- | :--- | :--- |
-| `Project Name` | `project_name` | Project title |
-| `eventID` | `eventID` | Sample ID |
-| `eventDate` | `eventDate` | Date and time, `YYYY-MM-DDTHH:MM` local time |
-| `decimalLatitude` | `decimalLatitude` | Latitude, decimal degrees (empty without a GPS fix) |
-| `decimalLongitude` | `decimalLongitude` | Longitude, decimal degrees (empty without a GPS fix) |
-| `GPS Accuracy` | `gps_accuracy` | Horizontal accuracy in meters (empty without a GPS fix) |
-| `Photo` | `photo` | Site photo filename (empty without a photo) |
-| one per project field | one per project field | CSV uses the field label. SQLite uses the label in lowercase, with every run of other characters replaced by `_` (for example `volume_filtered_ml`). Checkboxes are `true` or `false`. |
-| `edit_log` | `edit_log` | Every change as `time field: old -> new`, joined by `; ` (time in UTC) |
+| Column | Content |
+| :--- | :--- |
+| `samp_name` | Sample ID |
+| `project_name` | Project title |
+| `collection_date` | Date and time with UTC offset, e.g. `2026-06-12T09:14:00-04:00` |
+| `lat_lon` | Latitude and longitude, decimal degrees, separated by a space (empty without a GPS fix) |
+| `geodeticDatum` | `WGS84` (empty without a GPS fix) |
+
+Template fields follow, each in the column of its term (see [docs/eDNALite_Templates.md](docs/eDNALite_Templates.md)). The last two columns of every export:
+
+| Column | Content |
+| :--- | :--- |
+| `misc_param` | Every value with no MIxS term, as `name;value unit`, entries joined by ` \| `. For example `GPS accuracy;4.8 m \| Secchi depth;1.2 m \| Water Colour;brown`. Custom fields, QA/QC checks, GPS accuracy, and the photo filename go here. |
+| `edit_log` | Every change as `time field: old -> new`, joined by `; ` (time in UTC) |
 
 More about the export:
 
-- The SQLite file has one table, `samples`.
-- If a field was removed from the project, the values recorded under it are still exported. They are in an extra column named with the field's internal key.
-- Template fields are exported under their labels, not their standard terms. To submit to a database, rename those columns with the Darwin Core or MIxS term listed for each field in [docs/eDNALite_Templates.md](docs/eDNALite_Templates.md).
+- The SQLite file has one table, `samples`. All columns are text.
+- If a field was removed from the project, the values recorded under it are still exported.
+- Inside `misc_param`, a `|` typed in a value is written as `/` and a `;` as `,`, so the entries always split cleanly.
 
 eDNALite stores data only on the device and does not send it to a server. Export after each sampling day and copy the CSV or SQLite file, and the photo files, to a second place.
 

@@ -38,7 +38,7 @@ test('walkthrough', async ({ page }) => {
   await page.click('#preset-picker [data-preset="aquatic"]');
   await shot(page, '01-new-project-template');
 
-  await page.click('#preset-fields [data-key="turbidity"]');
+  await page.click('#preset-fields [data-key="turbidity_ntu"]');
   await page.click('#add-field-btn');
   await page.locator('#field-list .field-row input').first().fill('Weather');
   await page.locator('#add-field-btn').scrollIntoViewIfNeeded();
@@ -60,11 +60,14 @@ test('walkthrough', async ({ page }) => {
   await page.fill('[data-field="samplers"]', 'H. Tian, L. Schmidt');
   await page.fill('[data-field="site_name"]', 'Canada: Ontario, Lake Opinicon');
   await page.selectOption('[data-field="sample_type"]', 'Field Sample');
+  await page.selectOption('[data-field="env_broad_scale"]', 'freshwater lake biome [ENVO:01000252]');
+  await page.selectOption('[data-field="env_local_scale"]', 'lake [ENVO:00000020]');
   await page.selectOption('[data-field="env_medium"]', 'Freshwater');
   await page.selectOption('[data-field="collection_method"]', 'Peristaltic pump');
   await page.fill('[data-field="volume_filtered_ml"]', '1000');
   await page.selectOption('[data-field="filter"]', '0.22 µm Sterivex (PES)');
-  await page.selectOption('[data-field="preservation"]', 'Frozen (-20°C)');
+  await page.selectOption('[data-field="samp_store_sol"]', 'None');
+  await page.selectOption('[data-field="samp_store_temp"]', '-20 °C (freezer)');
   await page.fill('[data-field="water_temp_c"]', '18.4');
   await page.fill('[data-field="ph"]', '7.6');
   await page.evaluate(() => window.scrollTo(0, 0));

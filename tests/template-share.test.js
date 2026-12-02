@@ -43,6 +43,19 @@ describe('parseTemplateFile', () => {
     }
   });
 
+  it('keeps a known field format and drops an unknown one', () => {
+    const text = JSON.stringify({
+      format: TEMPLATE_FORMAT, version: 1, title: 'x',
+      fields: [
+        { key: 'site', label: 'Location', type: 'text', status: 'required', format: 'geo_loc_name' },
+        { key: 'other', label: 'Other', type: 'text', status: 'optional', format: 'postcode' },
+      ],
+    });
+    const { fields } = parseTemplateFile(text);
+    expect(fields[0].format).toBe('geo_loc_name');
+    expect(fields[1]).not.toHaveProperty('format');
+  });
+
   it('rejects text that is not JSON', () => {
     expect(() => parseTemplateFile('Site\nCollector')).toThrow(TemplateFileError);
   });

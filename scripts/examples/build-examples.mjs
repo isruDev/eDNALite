@@ -6,6 +6,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// collection_date carries the UTC offset of the local time zone; one fixed
+// zone (the one vitest uses) keeps the files the same on every machine.
+process.env.TZ = 'America/Toronto';
+
 const require = createRequire(import.meta.url);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT_DIR = join(ROOT, 'examples');

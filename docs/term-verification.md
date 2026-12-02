@@ -1,95 +1,80 @@
-# Term verification: docs/eDNALite_Templates.md
+# Term verification: export columns
 
-A check, dated 2026-11-02, of every Darwin Core and MIxS term in [eDNALite_Templates.md](eDNALite_Templates.md) against the published standards. The suggested corrections at the end are not applied: the templates file and the app still use the terms as checked here.
+A check of every export column of eDNALite (see [data-dictionary.md](data-dictionary.md) and [eDNALite_Templates.md](eDNALite_Templates.md)) against the published standards, dated 2026-12-02.
 
-Method: DwC checked against tdwg/dwc term_versions.csv (every term, current status "recommended") and the dwc.tdwg.org quick reference. MIxS checked by slot name in mixs.yaml (v6.2.0, v6.3.1, v7.0.1) and by checklist-class membership in v6.3.1. FAIRe checked against schema.yaml of FAIR-eDNA/FAIRe_checklist. Dates are as reported by the sources on 2026-11-02.
+Method: each MIxS column was looked up by slot name in mixs.yaml at tag v7.0.1 (1178 slots), and its term page was opened (all return HTTP 200 with the expected term). Each Darwin Core column was checked in the tdwg/dwc term list and its term page. ENVO pick-list values were checked in the EBI OLS4 API: label matches, term not obsolete, and every broad-scale value is a subclass of biome [ENVO:00000428].
 
-Source keys used below:
+Sources:
+- MIXS = https://github.com/GenomicsStandardsConsortium/mixs/blob/v7.0.1/src/mixs/schema/mixs.yaml (release v7.0.1, 2026-08-01). Term pages: https://genomicsstandardsconsortium.github.io/mixs/<7-digit id>/
 - DWC = https://github.com/tdwg/dwc/blob/master/vocabulary/term_versions.csv and https://dwc.tdwg.org/terms/
-- MIXS = https://github.com/GenomicsStandardsConsortium/mixs/blob/v6.3.1/src/mixs/schema/mixs.yaml (same slot results in v7.0.1 and, for the slots tested, v6.2.0)
-- FAIRE = https://github.com/FAIR-eDNA/FAIRe_checklist/blob/main/schema.yaml
+- ENVO = https://www.ebi.ac.uk/ols4/ontologies/envo
+- FAIRe = https://github.com/FAIR-eDNA/FAIRe_checklist (Takahashi et al. 2025, Environmental DNA 7(3):e70100, doi 10.1002/edn3.70100). The project name is "FAIRe".
 
-All DwC terms below are in namespace dwc: (no dcterms: terms are used in the docs). All 32 distinct DwC terms in the doc exist. Verdict "valid" means exists and definition fits the row.
+Verdict key: VERIFIED = the term exists and its definition fits the field. PARTIAL = the term exists, but its definition or value format fits only some values (reason given). Every column below exists in its standard; no column uses a term that is missing from MIxS v7.0.1.
 
-### Table A: Aquatic eDNA
+### Columns every export has
 
-| UI Label | Doc DwC term | DwC verdict | Doc MIxS term | MIxS verdict (FAIRe note) | Source |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Sample ID | materialSampleID | valid (dwc:materialSampleID, id of the MaterialSample) | samp_name | valid slot (Water, MIMARKS-S) ; FAIRe has samp_name | DWC, MIXS, FAIRE |
-| Sample ID | eventID | exists, MISUSED: identifies an Event (the sampling occurrence), not a sample; drop it | - | - | DWC |
-| Collection Date & Time | eventDate | valid (dwc:eventDate, ISO 8601) | collection_date | valid slot ; FAIRe has eventDate, not collection_date | DWC, MIXS, FAIRE |
-| Latitude | decimalLatitude | valid | decimalLatitude (lat_lon) | NOT MIxS. Correct slot is lat_lon (combined, decimal degrees, "lat lon" order). FAIRe DOES have decimalLatitude, so cite it as FAIReDNA/DwC, not MIxS | DWC, MIXS, FAIRE |
-| Longitude | decimalLongitude | valid | decimalLongitude (lat_lon) | NOT MIxS, same as above; FAIRe has decimalLongitude | DWC, MIXS, FAIRE |
-| GPS Accuracy (m) | coordinateUncertaintyInMeters | valid (def: radius of smallest circle containing the Location; zero is invalid; not strictly "GPS accuracy" but standard use) | coord_uncert | NOT FOUND in MIxS 6.2.0/6.3.1/7.0.1; no uncertainty slot exists. Not in FAIRe either. Mark "DwC only" | DWC, MIXS, FAIRE |
-| Geodetic Datum | geodeticDatum | valid | geodeticDatum | NOT MIxS (DwC term). Not in FAIRe (FAIRe only has dwc:verbatimSRS for verbatim coords). Mark "DwC only" | DWC, MIXS, FAIRE |
-| Sampler(s) | recordedBy | valid | samp_collect_by | NOT FOUND in MIxS (no collector slot in 6.2.0/6.3.1/7.0.1). FAIRe has recordedBy but defines it as people responsible for the dataset (Project subset), not per-sample collector | DWC, MIXS, FAIRE |
-| Site / Location Name | locality | valid | geo_loc_name | valid slot (format "country:region, place") ; FAIRe has geo_loc_name, not locality | DWC, MIXS, FAIRE |
-| Site / Location Name | locationID | exists, weak fit: it is an identifier, row holds a name; drop or use only for a coded site ID | - | - | DWC |
-| Sample Type | basisOfRecord (MaterialSample) | MISUSED. Term and value MaterialSample are valid, but basisOfRecord is the record type (constant per record); it cannot encode Field Sample / Blank / Equipment Blank | samp_type | exists as slot but only in hydrocarbon/food packages, not Water or MIMARKS-S; def is "type of material sampled": MISUSED. Better: FAIRe samp_category (enum: sample, negative control, positive control) | DWC, MIXS, FAIRE |
-| Sample Type | - | - | neg_cont_type | valid slot (MIMARKS-S; "substance or equipment used as negative control"); FAIRe has neg_cont_type. Fits Equipment Blank / Field Blank | MIXS, FAIRE |
-| Environmental Medium | habitat | valid (category or description of habitat) | env_medium | valid slot (MIMARKS-S; ENVO term expected) | DWC, MIXS |
-| Environmental Medium | - | - | env_local_scale | valid slot, WRONG semantics for this row: it is the local environmental context (e.g. lake, stream), a different field from medium. FAIRe has env_local_scale, env_medium | MIXS, FAIRE |
-| Collection Method | samplingProtocol | valid | samp_collect_device | valid slot (MIMARKS-S); FAIRe has it. Also exists: samp_collect_method | DWC, MIXS, FAIRE |
-| Volume Filtered (mL) | sampleSizeValue (+ sampleSizeUnit) | valid, both exist | samp_vol_we_dna_ext | valid slot (Water, Host, Plant, MIMARKS-S). Def: volume/mass of sample processed for DNA extraction, which fits filtered volume. FAIRe has it plus samp_vol_we_dna_ext_unit | DWC, MIXS, FAIRE |
-| Filter Material & Pore Size | samplingProtocol | valid (loose fit; free text protocol) | size_frac | valid slot (MIMARKS-S; pore size) ; FAIRe has size_frac | DWC, MIXS, FAIRE |
-| Filter Material & Pore Size | - | - | filter_material | NOT MIxS (MIxS has filter_type). IS in FAIRe (source column says NMDC), so valid as FAIReDNA only | MIXS, FAIRE |
-| Preservation Method | preparations | valid (def: preparations and preservation methods) | samp_store_sol | valid slot (MIXS:0001317; in SymbiontAssociated, not Water/MIMARKS-S); FAIRe has it. Cold/frozen values fit FAIRe samp_store_temp better than a "solution" | DWC, MIXS, FAIRE |
-| Water Temperature (C) | dynamicProperties | valid (catch-all key:value) | temp | valid slot (Water, Host, Plant, MIMARKS-S); FAIRe has temp | DWC, MIXS, FAIRE |
-| pH | dynamicProperties | valid | ph | valid slot (Water); FAIRe has ph | DWC, MIXS, FAIRE |
-| Conductivity | dynamicProperties | valid | conduc | valid slot (Water). Not in FAIRe | DWC, MIXS, FAIRE |
-| Turbidity / Secchi | dynamicProperties | valid | turbidity | valid slot (Water); FAIRe has turbidity. No MIxS Secchi slot found (0 matches for "secchi"), so Secchi has no MIxS home | DWC, MIXS, FAIRE |
-| Sampling Depth (m) | minimumDepthInMeters | valid | depth | valid slot (Water, Host, Plant, MIMARKS-S). FAIRe has minimumDepthInMeters, not depth | DWC, MIXS, FAIRE |
-| Visual Species Observed | associatedTaxa | valid (taxa associated with an Occurrence; loose fit) | misc_param | exists, WRONG semantics: "other measurement or parameter", not an observation. Treat as custom | DWC, MIXS |
-| Visual Species Observed | eventRemarks | valid | - | - | DWC |
-| Site Photo | associatedMedia | valid (list of ac:Media resources) | associated_media | NOT FOUND in MIxS (nearest: associated_resource, which is for publications/data links, not media). Mark custom | DWC, MIXS |
-| QA/QC (3 rows) | dynamicProperties | valid | custom:qaqc_gloves_used / qaqc_gear_decon / qaqc_sample_sealed | custom (not in MIxS) | - |
+| Column | Standard | Verdict | Note |
+| :--- | :--- | :--- | :--- |
+| samp_name | MIxS MIXS:0001107 | VERIFIED | Replaces dwc:eventID, which identifies an Event, not a sample. |
+| project_name | MIxS MIXS:0000092 | PARTIAL | MIxS: "project within which the sequencing was organized"; the app project is the field campaign. |
+| collection_date | MIxS MIXS:0000011 | VERIFIED | ISO 8601 with UTC offset, as in the MIxS example `2013-03-25T12:42:31+01:00`. |
+| lat_lon | MIxS MIXS:0000009 | VERIFIED | "lat lon", decimal degrees, WGS84, at most 8 decimals. Replaces decimalLatitude / decimalLongitude (DwC and FAIRe names, not MIxS). |
+| geodeticDatum | DwC dwc:geodeticDatum | VERIFIED | No MIxS slot names a datum. DwC best practice prefers `EPSG:4326`; `WGS84` is a listed example value. |
+| preparations | DwC dwc:preparations | PARTIAL | DwC: "preparations and preservation methods for a MaterialEntity". The values (aquatic_eDNA, sed_eDNA, other_eDNA, tissue) are material categories, as Allen specified. |
+| dynamicProperties | DwC dwc:dynamicProperties | VERIFIED | JSON key:value, as DwC recommends. |
+| misc_param | MIxS MIXS:0000752 | PARTIAL | MIxS form is `{text};{float} {unit}`, multivalued. Text values (photo name, QA/QC `true`) are not floats; Allen accepts text. The term page does not say how several values share one cell: eDNALite joins entries with ` \| `. |
+| edit_log | eDNALite | - | App audit trail, not a standard term. |
 
-### Table B: Organismal / tissue
+### Aquatic eDNA columns
 
-Rows identical to Table A (Sample ID materialSampleID, Collection Date, Latitude, Longitude, GPS Accuracy, Geodetic Datum, Collector(s), Site/Locality, Sample Photo, QA/QC gloves) carry the same verdicts. occurrenceID is the only new DwC term in the Sample ID row.
+| Field | Column | Standard | Verdict | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| Sampler(s) | recordedBy | DwC dwc:recordedBy | VERIFIED | MIxS has no collector slot (the former `samp_collect_by` does not exist). |
+| Location (Country: Region, Site) | geo_loc_name | MIxS MIXS:0000010 | VERIFIED | Pattern `{country}: {region}, {specific_location}`; the app checks the `Country: Region` part. Older projects may hold free text. |
+| Sample Type | dynamicProperties | DwC | VERIFIED | Replaces basisOfRecord and samp_type (both misused for this field). |
+| Broad Environment (Biome) | env_broad_scale | MIxS MIXS:0000012 | VERIFIED | 12 ENVO biomes, all verified. |
+| Local Environment | env_local_scale | MIxS MIXS:0000013 | VERIFIED | 17 ENVO terms, all verified. Left out after the check: littoral zone (placed under environmental material in ENVO), wetland area, forested area, grassland area (placed under biome). |
+| Environmental Medium | env_medium | MIxS MIXS:0000014 | VERIFIED | 6 ENVO materials. biofilm [ENVO:00002034] is a valid term but not a subclass of environmental material [ENVO:00010483]. ENVO:00002149 is now labelled "ocean water". |
+| Collection Method | samp_collect_device | MIxS MIXS:0000002 | PARTIAL | Fits devices (pump, passive sampler, core). "Syringe filtration" and "Surface grab" are methods (samp_collect_method, MIXS:0001225, would fit them). |
+| Volume Filtered (mL) | samp_vol_we_dna_ext | MIxS MIXS:0000111 | VERIFIED | `{float} milliliter`. |
+| Filter Material & Pore Size | size_frac + misc_param | MIxS MIXS:0000017 | PARTIAL | size_frac holds the pore size (`0.22 micrometer`). MIxS describes the slot as "filtering pore size" but its example `0-0.22 micrometer` is a pass-through range; eDNA is kept on the filter. Filter material has no MIxS slot (`filter_type` is an air-filter list; `filter_material` is FAIRe only). |
+| Storage Solution | samp_store_sol | MIxS MIXS:0001317 | VERIFIED | |
+| Storage Temperature | samp_store_temp | MIxS MIXS:0000110 | PARTIAL | `{float} degree Celsius`; the choice Room temp is written as `ambient temperature`, which has no number. |
+| Storage Container | samp_stor_device | MIxS MIXS:0001228 | VERIFIED | Text values are allowed. |
+| Water Temperature (°C) | temp | MIxS MIXS:0000113 | VERIFIED | |
+| pH | ph | MIxS MIXS:0001001 | VERIFIED | |
+| Conductivity (µS/cm) | conduc | MIxS MIXS:0000692 | VERIFIED | Written in microSiemens per centimeter; the MIxS preferred unit is milliSiemens per centimeter. |
+| Turbidity (NTU) | turbidity | MIxS MIXS:0000191 | VERIFIED | |
+| Secchi Depth (m) | misc_param | MIxS MIXS:0000752 | - | No MIxS slot for Secchi depth or water clarity. |
+| Sampling Depth (m) | depth | MIxS MIXS:0000018 | VERIFIED | |
+| Visual Species Observed | misc_param | MIxS MIXS:0000752 | - | No slot for field sightings. |
+| Field Notes | misc_param | MIxS MIXS:0000752 | - | |
+| QA/QC checkboxes | misc_param | MIxS MIXS:0000752 | - | No field-hygiene slot. |
 
-| UI Label | Doc DwC term | DwC verdict | Doc MIxS term | MIxS verdict (FAIRe note) | Source |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Sample ID | occurrenceID | valid, but identifies the occurrence record, not the physical sample | samp_name | valid (see Table A) | DWC, MIXS |
-| Organism Group | kingdom | valid (full scientific name of kingdom); FAIRe has kingdom | env_broad_scale | MISUSED. Slot exists (MIMARKS-S) but is the biome (ENVO), not taxon group. No MIxS slot for organism group; use custom or drop | DWC, MIXS, FAIRE |
-| Organism Group | taxonRank | MISUSED: rank of the name in scientificName (e.g. species), not a group. Drop | - | - | DWC |
-| Taxon / Provisional ID | scientificName | valid | host_sci_name | NOT FOUND. Correct MIxS slot is specific_host ("host scientific name"), but it is only in MIGS/Agriculture/MIUViG classes, not Host/Plant-associated. FAIRe has scientificName and host_species | DWC, MIXS, FAIRE |
-| Taxon / Provisional ID | verbatimIdentification | valid | - | - | DWC |
-| Individual / Host Tag ID | organismID | valid | host_subject_id | valid slot (HostAssociated only, not PlantAssociated). Not in FAIRe | DWC, MIXS, FAIRE |
-| Tissue / Sample Material | preparations | exists, weak fit: def is preparations/preservation methods. Better: materialEntityType (exists in DwC term list, issued 2026-10-13) | samp_mat_type | NOT FOUND. Closest: host_body_site (valid, HostAssociated) or host_body_product (valid, HostAssociated; def "substance produced by the body e.g. stool, mucus", fits only fecal/mucosal/blood rows). samp_mat_process is processing, not material | DWC, MIXS |
-| Preservation & Container | preparations | valid | samp_store_sol | valid (see Table A) | DWC, MIXS |
-| Sample Size / Quantity | sampleSizeValue | exists, partial fit: def lists time, length, area, volume (not mass) | samp_size | valid slot (MIMARKS-S; "volume (ml), mass (g) or area (m2)"); FAIRe has samp_size + samp_size_unit | DWC, MIXS, FAIRE |
-| Life Stage / Phenology | lifeStage | valid | host_life_stage | valid slot (Host, Plant); FAIRe has host_life_stage | DWC, MIXS, FAIRE |
-| Life Stage / Phenology | reproductiveCondition | valid | - | - | DWC |
-| Sex | sex | valid | host_sex | valid slot (HostAssociated). Not in FAIRe | DWC, MIXS, FAIRE |
-| Biometric Measurement | dynamicProperties | valid | host_length / host_tot_mass | both valid (Host: both; Plant: both); FAIRe has both with *_unit. Plant height/DBH: host_height exists (valid) | DWC, MIXS, FAIRE |
-| Health / Condition State | occurrenceRemarks | valid (free text) | host_disease_stat | valid slot (Host, Plant) | DWC, MIXS |
-| Voucher ID / Catalog Link | otherCatalogNumbers | valid (alternate identifiers for same MaterialEntity; loose fit for a voucher link) | source_mat_id | valid slot (MIMARKS-S; def cites dwc:materialSampleID) | DWC, MIXS |
-| Microhabitat / Substrate | habitat | valid | env_medium | valid | DWC, MIXS |
-| Tools Sterilized | dynamicProperties | valid | custom:qaqc_tools_sterilized | custom (not in MIxS) | - |
+### Organismal / Tissue columns
 
-### Versions verified
+| Field | Column | Standard | Verdict | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| Collector(s) | recordedBy | DwC dwc:recordedBy | VERIFIED | |
+| Location (Country: Region, Site) | geo_loc_name | MIxS MIXS:0000010 | VERIFIED | As Aquatic. |
+| Organism Group | misc_param | MIxS MIXS:0000752 | - | env_broad_scale is a biome, not a taxon group; no MIxS slot fits. |
+| Taxon / Provisional ID | specific_host | MIxS MIXS:0000029 | PARTIAL | Title "host scientific name"; replaces the non-existent `host_sci_name`. The sampled organism is the target, not a host of a microbiome. |
+| Individual / Host Tag ID | host_subject_id | MIxS MIXS:0000861 | VERIFIED | |
+| Broad / Local Environment | env_broad_scale, env_local_scale | MIxS | VERIFIED | Same lists as Aquatic. |
+| Tissue / Sample Material | env_medium | MIxS MIXS:0000014 | PARTIAL | Allen's rule. Values are the app's choices, not ontology terms (MIxS asks for `label [id]`). Replaces the non-existent `samp_mat_type`. |
+| Storage Solution / Temperature / Container | samp_store_sol, samp_store_temp, samp_stor_device | MIxS | as Aquatic | |
+| Sample Size / Quantity | samp_size | MIxS MIXS:0000001 | PARTIAL | MIxS: volume, mass, or area. Counts (punches) and swab times do not fit. |
+| Life Stage / Phenology | host_life_stage | MIxS MIXS:0000251 | VERIFIED | |
+| Sex | host_sex or plant_sex | MIxS MIXS:0000811, MIXS:0001059 | VERIFIED | host_sex enum: female, male, hermaphrodite, undeclared. Monoecious and Dioecious exist only in the plant_sex enum. |
+| Biometric Measurement | misc_param | MIxS MIXS:0000752 | - | host_length, host_tot_mass, host_height exist, but one free-text field cannot say which was measured. |
+| Health / Condition State | host_disease_stat | MIxS MIXS:0000031 | PARTIAL | "diseases with which the host has been diagnosed"; Healthy, Herbivory, and Dead/Salvage are not diagnoses. |
+| Voucher ID / Catalog Link | source_mat_id | MIxS MIXS:0000026 | VERIFIED | Definition names the INSDC /specimen_voucher qualifier. |
+| Microhabitat / Substrate | misc_param | MIxS MIXS:0000752 | - | Free text; env_local_scale needs an ontology term. |
+| QA/QC checkboxes | misc_param | MIxS MIXS:0000752 | - | |
 
-- Darwin Core: latest ratified release tag 2023-07-10 (https://github.com/tdwg/dwc/releases). Term list used is master of tdwg/dwc vocabulary/term_versions.csv; repo last commit 2026-10-20 and many terms carry 2026 issued dates (e.g. preparations 2026-05-26, samplingProtocol 2026-10-13). So cite "Darwin Core term list, tdwg/dwc master, accessed 2026-11-02" or the 2023-07-10 release; term NAMES are unchanged either way (all 32 present).
-- MIxS: doc header says v6.0. Latest is v7.0.1 (2026-08-01); v7.0.0 2026-07-29; v6.3.1 2026-07-14; v6.3.0 2026-02-06; v6.2.0 2023-10-18; mixs6.0.0 2022-03-24 (https://github.com/GenomicsStandardsConsortium/mixs/releases). Checked: v6.3.1 and v7.0.1 (identical results for all slots), and v6.2.0 for collector/filter/specific_host. v6.0.0 schema file not retrievable at the same path: unconfirmed for exactly v6.0.0. Recommend citing "MIxS v6.3.1" or "v7.0.1" instead of v6.0.
-- FAIRe: Takahashi et al. 2025, Environmental DNA 7(3):e70100, doi 10.1002/edn3.70100, published 2025-06-06 (https://pubs.usgs.gov/publication/70265826). Checklist repo CHANGELOG top entry v1.0.3 (2025-07-31, workflow-only change, terms verbatim from v1.0.2); latest GitHub release tag is "FAIRe checklist v1.0.2". Repo main last commit 2026-10-06. Doc says "FAIReDNA": the project name is "FAIRe" (FAIR-eDNA GitHub org); fix the label.
+### Versions
 
-### Suggested corrections
-
-- Latitude/Longitude: replace MIxS cell with `lat_lon` (one field, "lat lon" decimal degrees); keep decimalLatitude/decimalLongitude under DwC and FAIRe only.
-- Geodetic Datum: MIxS cell -> "n/a (DwC only)"; Coordinate uncertainty: `coord_uncert` does not exist, -> "n/a (DwC only)".
-- Sampler(s)/Collector(s): `samp_collect_by` does not exist; MIxS has no collector slot. Mark n/a or custom. DwC recordedBy is fine.
-- Sample ID: drop `eventID` (Event id, not sample id).
-- Sample Type: drop basisOfRecord; use FAIRe `samp_category` (sample / negative control / positive control) plus `neg_cont_type`; remove `samp_type` (wrong package, wrong meaning).
-- Environmental Medium: drop `env_local_scale` from the same cell (separate concept) or add its own row.
-- Filter Material: `filter_material` is FAIRe only; MIxS equivalent is `filter_type`. Pore size = `size_frac` is fine.
-- Visual Species Observed: `misc_param` is a parameter, not an observation; mark custom.
-- Site/Sample Photo: `associated_media` does not exist in MIxS; mark custom (DwC associatedMedia is valid).
-- Organism Group: `env_broad_scale` is the biome and `taxonRank` is the rank of the name; use `kingdom` only, MIxS cell "custom".
-- Taxon: `host_sci_name` does not exist; use `specific_host` (MIxS, exists but not in Host/Plant checklists) and note FAIRe `host_species`.
-- Tissue / Sample Material: `samp_mat_type` does not exist; use DwC `materialEntityType` and MIxS `host_body_site` / `host_body_product` (HostAssociated only). Drop `preparations` here (keep it for Preservation).
-- Sample Size (B): sampleSizeValue definition does not list mass; keep but footnote, or use custom for mass.
-- Turbidity / Secchi: no MIxS Secchi slot; split into two rows or footnote.
-- Rename column "MIxS v6.0 / FAIReDNA" to name real versions (MIxS v6.3.1 or v7.0.1; FAIRe checklist v1.0.3) and "FAIRe" not "FAIReDNA".
-- Counts: 32 distinct DwC terms (32 exist; 4 misused/weak: eventID, taxonRank, basisOfRecord, locationID). 37 distinct non-custom MIxS terms: 28 exist, 9 do not exist (decimalLatitude, decimalLongitude, coord_uncert, geodeticDatum, samp_collect_by, filter_material, associated_media, host_sci_name, samp_mat_type); of the 28 that exist, 5 are semantically wrong in their row (samp_type, env_broad_scale, misc_param, env_local_scale, host_body_product partial). 4 custom terms (qaqc_*), correctly marked.
-
+- MIxS v7.0.1 (2026-08-01). The v7.0.0 to v7.0.1 change list (https://genomicsstandardsconsortium.github.io/mixs/version-changes/v7.0.0_to_v7.0.1-counts/) adds and removes no slots; none of the 17 slots with a changed pattern is used here.
+- Darwin Core: term list on tdwg/dwc master, accessed 2026-12-02. All 4 DwC column names exist with status "recommended".
+- FAIRe checklist v1.0.2 / v1.0.3 (same terms). eDNALite does not export FAIRe-only names.

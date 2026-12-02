@@ -10,10 +10,10 @@ test.describe('Template sharing (#9)', () => {
     await page.click('#new-project-btn');
     await page.fill('#project-title-input', 'Shared Lake');
     await page.click('#preset-picker [data-preset="aquatic"]');
-    await page.click('#preset-fields [data-key="turbidity"]');
+    await page.click('#preset-fields [data-key="turbidity_ntu"]');
     await page.click('#save-project-btn');
     await expect(page.locator('#dashboard-title').first()).toBeVisible();
-    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(16);
+    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(22);
 
     const downloadPromise = page.waitForEvent('download');
     await page.click('#share-template-btn');
@@ -36,7 +36,7 @@ test.describe('Template sharing (#9)', () => {
     await chooser.setFiles(templatePath);
 
     await expect(page.locator('#dashboard-title')).toHaveText('Shared Lake 2');
-    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(16);
+    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(22);
     await expect(page.locator('#dashboard-fields')).not.toContainText('Turbidity');
   });
 

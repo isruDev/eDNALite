@@ -30,10 +30,10 @@ test.describe('Persistence', () => {
     await second.goto('/');
     await expect(second.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(second.locator('.project-card h2')).toHaveText('Durable Lake');
-    await expect(second.locator('.project-card .card-meta')).toHaveText('17 fields | 1 sample');
+    await expect(second.locator('.project-card .card-meta')).toHaveText('23 fields | 1 sample');
     await second.locator('.project-card').click();
     await openSampleDetail(second, 'DUR-001');
-    await expect(detailValue(second, 'Site / Location Name')).toHaveText('Lake Opinicon');
+    await expect(detailValue(second, 'Location (Country: Region, Site)')).toHaveText('Canada: Ontario, Lake Opinicon');
   });
 });
 
@@ -139,13 +139,20 @@ test.describe('Data written by v1', () => {
     await expect(page.locator('#sample-count')).toHaveText('3 samples');
 
     const { headers, rows: csvRows } = parseCsv((await exportAs(page, 'CSV')).buffer);
-    expect(headers.slice(7)).toEqual(['Samplers', 'pH (field meter)', 'Site Description', 'Field Blank Used?', 'edit_log']);
-    expect(csvRows.map((r) => [r.eventID, r['pH (field meter)'], r.decimalLatitude])).toEqual([
-      ['CRK-003', '6.9', ''],
-      ['CRK-002', '', ''],
-      ['CRK-001', '7.4', '44.5667'],
+    // A project made before templates has no standard terms: its fields go to misc_param.
+    expect(headers).toEqual(['samp_name', 'project_name', 'collection_date', 'lat_lon', 'geodeticDatum',
+      'preparations', 'dynamicProperties', 'misc_param', 'edit_log']);
+    expect(csvRows.map((r) => [r.samp_name, r.lat_lon])).toEqual([
+      ['CRK-003', ''],
+      ['CRK-002', ''],
+      ['CRK-001', '44.5667 -76.3167'],
     ]);
-    expect(csvRows[2]['Site Description']).toBe('Riffle below the bridge');
+    expect(csvRows[0].misc_param).toContain('Samplers;LS | pH (field meter);6.9');
+    expect(csvRows[1].misc_param).toContain('Site Description;Pool');
+    expect(csvRows[1].misc_param).not.toContain('pH (field meter)');
+    expect(csvRows[2].misc_param).toContain(
+      'GPS accuracy;6 m | Samplers;AT | pH (field meter);7.4 | Site Description;Riffle below the bridge | Field Blank Used?;true',
+    );
   });
 
   test('Create Sample Project works twice and numbers the second one', async ({ page }) => {

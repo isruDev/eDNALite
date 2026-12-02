@@ -8,6 +8,9 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./tests/setup.js'],
     globals: false,
+    // Exports write local times with a UTC offset; one fixed zone keeps
+    // results (and the files in examples/) the same on every machine.
+    env: { TZ: 'America/Toronto' },
     exclude: ['e2e/**', 'node_modules/**', '.playwright-mcp/**', '.claude/**'],
   },
   resolve: {

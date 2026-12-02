@@ -1,7 +1,7 @@
 // js/views/project-form.js
 // Project form: create a project from a preset or from scratch, or edit one.
 import { createProjectFromSchema, getProject, updateProjectSchema, getAllProjects } from '../db.js';
-import { projectSchema, createCustomField, BUILTIN_FIELDS } from '../field-model.js';
+import { projectSchema, createCustomField, fieldNameProblem, BUILTIN_FIELDS } from '../field-model.js';
 import { PRESETS } from '../templates.js';
 import { showView, showToast, clearElement, createElement } from '../ui.js';
 import { navigate } from '../app.js';
@@ -289,9 +289,6 @@ function renderFieldList() {
       enterkeyhint: 'done',
     }, '');
     input.value = fieldObj.name;
-    input.addEventListener('input', e => {
-      _fields[index] = { ..._fields[index], name: e.target.value };
-    });
 
     const upBtn = createElement('button', {
       type: 'button',
@@ -333,7 +330,45 @@ function renderFieldList() {
     ]);
     if (fieldObj.key) row.dataset.key = fieldObj.key;
     container.appendChild(row);
+    setFieldNameError(row, input, fieldNameProblem(fieldObj.name));
+
+    /**
+     * Stores the typed name and shows or clears its error at once.
+     *
+     * @param {Event} e - The input event of the name input.
+     * @returns {void}
+     */
+    const onNameInput = (e) => {
+      _fields[index] = { ..._fields[index], name: e.target.value };
+      setFieldNameError(row, input, fieldNameProblem(e.target.value));
+    };
+    input.addEventListener('input', onNameInput);
   });
+}
+
+/**
+ * Shows a message under a custom field row, or removes it.
+ *
+ * @param {HTMLElement} row - The .field-row element.
+ * @param {HTMLInputElement} input - The row's name input.
+ * @param {string|null} message - Text to show, or null to clear.
+ * @returns {void}
+ * @remarks The message is an alert tied to the input (aria-describedby), so a
+ * screen reader announces it and reads it again on the input.
+ */
+function setFieldNameError(row, input, message) {
+  const next = row.nextElementSibling;
+  if (next && next.classList.contains('field-error')) next.remove();
+  if (!message) {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+    return;
+  }
+  const id = `field-name-error-${[...row.parentElement.children].indexOf(row)}`;
+  const error = createElement('p', { className: 'field-error', id, role: 'alert' }, message);
+  row.after(error);
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', id);
 }
 
 /**
@@ -385,6 +420,13 @@ async function saveProject() {
     return false;
   }
   setTitleError(null);
+
+  if (_fields.some((row) => fieldNameProblem(row.name))) {
+    renderFieldList();
+    document.querySelector('#field-list [aria-invalid="true"]')?.focus();
+    showToast('Fix the field names marked in red, then tap Save Project again.', 'error');
+    return false;
+  }
 
   const schema = { title, templateId: _templateId, fields: buildSchemaFields() };
 

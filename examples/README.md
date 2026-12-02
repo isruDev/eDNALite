@@ -11,7 +11,7 @@ Each project has 3 samples. The aquatic example includes a field negative contro
 
 ## File layout
 
-The [main README](../README.md#step-4-export-and-back-up) describes the columns of the CSV and SQLite files. Each SQLite file has one table, `samples`.
+The [main README](../README.md#step-4-export-and-back-up) describes the columns of the CSV and SQLite files, and [docs/data-dictionary.md](../docs/data-dictionary.md) explains each one. Each SQLite file has one table, `samples`.
 
 To load a template file in the app, tap **More → Import Template**. A template file is JSON with these properties:
 
@@ -28,11 +28,12 @@ Each field has these properties:
 | Property | Value |
 | --- | --- |
 | `key` | The name the app stores the value under. It does not change when the label changes. |
-| `label` | The name shown in the app and used as the CSV header |
+| `label` | The name shown in the app, and the `misc_param` name of a field with no standard term |
 | `type` | `text`, `number`, `choice`, or `checkbox` |
 | `status` | `required`, `qaqc`, or `optional` |
 | `options` | The choices of a `choice` field |
-| `unit`, `dwc`, `mixs`, `description` | Optional: the unit, the Darwin Core term, the MIxS term, and help text |
+| `unit`, `dwc`, `mixs`, `description` | Optional: the unit, the Darwin Core term, the MIxS v7.0.1 term, and help text |
+| `format` | Optional: `geo_loc_name` makes the app check the `Country: Region, Site` form |
 
 ## Rebuild
 

@@ -9,15 +9,14 @@
       "label": "Collector(s)",
       "type": "text",
       "status": "required",
-      "dwc": "recordedBy",
-      "mixs": "samp_collect_by"
+      "dwc": "recordedBy"
     },
     {
       "key": "site_name",
-      "label": "Site / Locality Name",
+      "label": "Location (Country: Region, Site)",
       "type": "text",
       "status": "required",
-      "dwc": "locality / locationID",
+      "format": "geo_loc_name",
       "mixs": "geo_loc_name"
     },
     {
@@ -25,39 +24,81 @@
       "label": "Organism Group",
       "type": "choice",
       "status": "required",
-      "dwc": "kingdom / taxonRank",
-      "mixs": "env_broad_scale",
       "options": [
         "Animalia (Vertebrate)",
         "Animalia (Invertebrate)",
         "Plantae (Vascular)",
         "Plantae (Bryophyte/Algae)",
         "Fungi/Lichen"
-      ]
+      ],
+      "mixs": "misc_param"
     },
     {
       "key": "taxon_id",
       "label": "Taxon / Provisional ID",
       "type": "text",
       "status": "required",
-      "dwc": "scientificName / verbatimIdentification",
-      "mixs": "host_sci_name"
+      "mixs": "specific_host"
     },
     {
       "key": "host_tag_id",
       "label": "Individual / Host Tag ID",
       "type": "text",
       "status": "optional",
-      "dwc": "organismID",
       "mixs": "host_subject_id"
+    },
+    {
+      "key": "env_broad_scale",
+      "label": "Broad Environment (Biome)",
+      "type": "choice",
+      "status": "required",
+      "options": [
+        "freshwater lake biome [ENVO:01000252]",
+        "freshwater river biome [ENVO:01000253]",
+        "freshwater biome [ENVO:00000873]",
+        "estuarine biome [ENVO:01000020]",
+        "marine biome [ENVO:00000447]",
+        "temperate broadleaf forest biome [ENVO:01000202]",
+        "temperate coniferous forest biome [ENVO:01000211]",
+        "temperate grassland biome [ENVO:01000193]",
+        "tundra biome [ENVO:01000180]",
+        "cropland biome [ENVO:01000245]",
+        "urban biome [ENVO:01000249]",
+        "terrestrial biome [ENVO:00000446]"
+      ],
+      "mixs": "env_broad_scale"
+    },
+    {
+      "key": "env_local_scale",
+      "label": "Local Environment",
+      "type": "choice",
+      "status": "required",
+      "options": [
+        "lake [ENVO:00000020]",
+        "pond [ENVO:00000033]",
+        "reservoir [ENVO:00000025]",
+        "river [ENVO:00000022]",
+        "stream [ENVO:00000023]",
+        "spring [ENVO:00000027]",
+        "ditch [ENVO:00000037]",
+        "marsh [ENVO:00000035]",
+        "peatland [ENVO:00000044]",
+        "estuary [ENVO:00000045]",
+        "lagoon [ENVO:00000038]",
+        "intertidal zone [ENVO:00000316]",
+        "mudflat [ENVO:00000192]",
+        "sea coast [ENVO:00000303]",
+        "harbour [ENVO:00000463]",
+        "forest floor [ENVO:01001582]",
+        "agricultural field [ENVO:00000114]"
+      ],
+      "mixs": "env_local_scale"
     },
     {
       "key": "tissue",
       "label": "Tissue / Sample Material",
       "type": "choice",
       "status": "required",
-      "dwc": "preparations",
-      "mixs": "samp_mat_type / host_body_product",
       "options": [
         "Leaf/Needle punch",
         "Root/Rhizosphere",
@@ -69,30 +110,59 @@
         "Feather/Hair",
         "Fecal/Scat",
         "Whole organism"
-      ]
+      ],
+      "dwc": "preparations",
+      "mixs": "env_medium"
     },
     {
-      "key": "preservation",
-      "label": "Preservation & Container",
+      "key": "samp_store_sol",
+      "label": "Storage Solution",
       "type": "choice",
       "status": "required",
-      "dwc": "preparations",
-      "mixs": "samp_store_sol",
       "options": [
-        "95% Ethanol (Cryovial)",
-        "RNAlater (Cryovial)",
-        "Silica desiccant (Zip-lock/Envelope)",
-        "Liquid N2 / Flash frozen",
-        "FTA Card",
-        "Pressed voucher"
-      ]
+        "None",
+        "95% Ethanol",
+        "Longmire's buffer",
+        "ATL buffer",
+        "RNAlater",
+        "Silica desiccant (dry)"
+      ],
+      "mixs": "samp_store_sol"
+    },
+    {
+      "key": "samp_store_temp",
+      "label": "Storage Temperature",
+      "type": "choice",
+      "status": "required",
+      "options": [
+        "Room temp (no cooling)",
+        "4 °C (ice / fridge)",
+        "-20 °C (freezer)",
+        "-80 °C (deep freezer)",
+        "-196 °C (liquid N2)"
+      ],
+      "mixs": "samp_store_temp"
+    },
+    {
+      "key": "samp_stor_device",
+      "label": "Storage Container",
+      "type": "choice",
+      "status": "optional",
+      "options": [
+        "Cryovial / tube",
+        "Sterivex housing",
+        "Zip-lock bag",
+        "Envelope",
+        "FTA card",
+        "Herbarium sheet (pressed)"
+      ],
+      "mixs": "samp_stor_device"
     },
     {
       "key": "sample_size",
       "label": "Sample Size / Quantity",
       "type": "text",
       "status": "optional",
-      "dwc": "sampleSizeValue",
       "mixs": "samp_size"
     },
     {
@@ -100,8 +170,6 @@
       "label": "Life Stage / Phenology",
       "type": "choice",
       "status": "optional",
-      "dwc": "lifeStage / reproductiveCondition",
-      "mixs": "host_life_stage",
       "options": [
         "Adult",
         "Juvenile/Larva",
@@ -110,15 +178,14 @@
         "Flowering",
         "Fruiting",
         "Senescent/Dormant"
-      ]
+      ],
+      "mixs": "host_life_stage"
     },
     {
       "key": "sex",
       "label": "Sex",
       "type": "choice",
       "status": "optional",
-      "dwc": "sex",
-      "mixs": "host_sex",
       "options": [
         "Female",
         "Male",
@@ -126,37 +193,35 @@
         "Monoecious",
         "Dioecious",
         "Indeterminate / N/A"
-      ]
+      ],
+      "mixs": "host_sex / plant_sex"
     },
     {
       "key": "biometric",
       "label": "Biometric Measurement",
       "type": "text",
       "status": "optional",
-      "dwc": "dynamicProperties",
-      "mixs": "host_length / host_tot_mass"
+      "mixs": "misc_param"
     },
     {
       "key": "health",
       "label": "Health / Condition State",
       "type": "choice",
       "status": "optional",
-      "dwc": "occurrenceRemarks",
-      "mixs": "host_disease_stat",
       "options": [
         "Healthy/Asymptomatic",
         "Lesions/Disease visible",
         "Parasitized",
         "Herbivory/Mechanical damage",
         "Dead/Salvage"
-      ]
+      ],
+      "mixs": "host_disease_stat"
     },
     {
       "key": "voucher_id",
       "label": "Voucher ID / Catalog Link",
       "type": "text",
       "status": "optional",
-      "dwc": "otherCatalogNumbers",
       "mixs": "source_mat_id"
     },
     {
@@ -164,24 +229,28 @@
       "label": "Microhabitat / Substrate",
       "type": "text",
       "status": "optional",
-      "dwc": "habitat",
-      "mixs": "env_medium"
+      "mixs": "misc_param"
+    },
+    {
+      "key": "field_notes",
+      "label": "Field Notes",
+      "type": "text",
+      "status": "optional",
+      "mixs": "misc_param"
     },
     {
       "key": "qaqc_gloves_used",
       "label": "QA/QC: Fresh Gloves Worn?",
       "type": "checkbox",
       "status": "qaqc",
-      "dwc": "dynamicProperties",
-      "mixs": "custom:qaqc_gloves_used"
+      "mixs": "misc_param"
     },
     {
       "key": "qaqc_tools_sterilized",
       "label": "QA/QC: Tools Sterilized?",
       "type": "checkbox",
       "status": "qaqc",
-      "dwc": "dynamicProperties",
-      "mixs": "custom:qaqc_tools_sterilized"
+      "mixs": "misc_param"
     }
   ]
 }

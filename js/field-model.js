@@ -18,8 +18,22 @@ import { parseProject } from './db.js';
  * @property {string[]} [options] - Allowed values for 'choice' fields.
  * @property {string} [unit] - Unit shown next to the input (e.g. 'mL').
  * @property {string} [dwc] - Darwin Core term this field maps to.
- * @property {string} [mixs] - MIxS v6.0 / FAIReDNA term this field maps to.
+ * @property {string} [mixs] - MIxS v7.0.1 term this field maps to ('misc_param' when MIxS has none).
  * @property {string} [description] - Help text from the template document.
+ * @property {FieldFormat} [format] - Format the value must have (checked before a save).
+ */
+
+/**
+ * @typedef {'geo_loc_name'} FieldFormat
+ */
+
+/**
+ * A field whose value does not have the field's format.
+ *
+ * @typedef {Object} FormatProblem
+ * @property {string} key - Field key.
+ * @property {string} label - Field label.
+ * @property {string} message - What to type instead.
  */
 
 /**
@@ -41,10 +55,97 @@ export const BUILTIN_FIELDS = Object.freeze([
   { label: 'Collection Date & Time', sampleProp: 'scannedAt', dwc: 'eventDate', mixs: 'collection_date' },
   { label: 'Latitude', sampleProp: 'latitude', dwc: 'decimalLatitude', mixs: 'lat_lon' },
   { label: 'Longitude', sampleProp: 'longitude', dwc: 'decimalLongitude', mixs: 'lat_lon' },
-  { label: 'GPS Accuracy (m)', sampleProp: 'gpsAccuracy', dwc: 'coordinateUncertaintyInMeters', mixs: 'coord_uncert' },
-  { label: 'Geodetic Datum', sampleProp: 'geodeticDatum', dwc: 'geodeticDatum', mixs: 'geodeticDatum' },
-  { label: 'Site Photo', sampleProp: 'photoFilename', dwc: 'associatedMedia', mixs: 'associated_media' },
+  { label: 'GPS Accuracy (m)', sampleProp: 'gpsAccuracy', dwc: 'coordinateUncertaintyInMeters', mixs: 'misc_param' },
+  { label: 'Geodetic Datum', sampleProp: 'geodeticDatum', dwc: 'geodeticDatum', mixs: '' },
+  { label: 'Site Photo', sampleProp: 'photoFilename', dwc: 'associatedMedia', mixs: 'misc_param' },
 ]);
+
+/**
+ * Pick-list choices that were renamed: old stored text -> current text.
+ * Stored values keep the old text until the sample is next saved.
+ *
+ * @type {Readonly<Record<string, string>>}
+ */
+export const CHOICE_ALIASES = Object.freeze({
+  'Equipment Blank': 'Equipment (Filter) Blank',
+});
+
+/**
+ * Returns the current text of a pick-list choice that may have been renamed.
+ *
+ * @param {string} value - Stored choice.
+ * @returns {string} The new name of a renamed choice; any other value unchanged.
+ * @example
+ * resolveChoiceAlias('Equipment Blank'); // 'Equipment (Filter) Blank'
+ */
+export function resolveChoiceAlias(value) {
+  return Object.prototype.hasOwnProperty.call(CHOICE_ALIASES, value) ? CHOICE_ALIASES[value] : value;
+}
+
+/**
+ * Replaces renamed choices in a field's pick list, keeping the order and
+ * dropping repeats.
+ *
+ * @param {FieldDef} field - Field as stored on the project.
+ * @returns {FieldDef} The same field when it has no options; otherwise a copy with current choice names.
+ */
+function withCurrentOptions(field) {
+  if (!Array.isArray(field.options)) return field;
+  return { ...field, options: [...new Set(field.options.map(resolveChoiceAlias))] };
+}
+
+/** Message shown when a location is not written as "Country: Region". */
+const GEO_LOC_NAME_MESSAGE = 'Write it as "Country: Region", for example "Canada: Ontario, Lake Opinicon".';
+
+/**
+ * Value checks for each FieldFormat.
+ *
+ * @type {Readonly<Record<FieldFormat, { pattern: RegExp, message: string }>>}
+ * @remarks geo_loc_name follows MIxS geo_loc_name (MIXS:0000010): a country
+ * or sea name, a colon, then the region and optional place, with no second colon.
+ */
+export const FIELD_FORMATS = Object.freeze({
+  geo_loc_name: { pattern: /^[^:]*\p{L}[^:]*:\s*[^:\s][^:]*$/u, message: GEO_LOC_NAME_MESSAGE },
+});
+
+/**
+ * Lists the fields whose typed value does not have the field's format.
+ *
+ * @param {FieldDef[]} fields - Project fields.
+ * @param {Record<string, string>} metadata - Values keyed by field key.
+ * @returns {FormatProblem[]} One entry per bad value, in field order. Empty when all values fit.
+ * @remarks Blank values are not checked here: missingRequired reports them.
+ * Fields with no format, or an unknown one, are never reported.
+ * @example
+ * formatProblems([{ key: 'site', label: 'Location', type: 'text', status: 'required', format: 'geo_loc_name' }],
+ *   { site: 'Lake Opinicon' }); // [{ key: 'site', label: 'Location', message: 'Write it as ...' }]
+ */
+export function formatProblems(fields, metadata) {
+  return fields
+    .filter((f) => {
+      const rule = f.format && Object.prototype.hasOwnProperty.call(FIELD_FORMATS, f.format) ? FIELD_FORMATS[f.format] : null;
+      const value = String(metadata[f.key] ?? '').trim();
+      return rule !== null && value !== '' && !rule.pattern.test(value);
+    })
+    .map((f) => ({ key: f.key, label: f.label, message: FIELD_FORMATS[f.format].message }));
+}
+
+/** Characters that separate entries of the misc_param export column. */
+const MISC_PARAM_SEPARATORS = /[;|]/;
+
+/**
+ * Checks a custom field name typed in the project form.
+ *
+ * @param {string} name - Field name.
+ * @returns {string|null} A message saying what to change, or null when the name is fine.
+ * @remarks Custom fields are exported in the misc_param column as
+ * "name;value | name;value", so a name with ";" or "|" would split wrongly.
+ * @example
+ * fieldNameProblem('Ice; depth'); // 'Field names cannot contain ";" or "|". Use "-" or "/" instead.'
+ */
+export function fieldNameProblem(name) {
+  return MISC_PARAM_SEPARATORS.test(name) ? 'Field names cannot contain ";" or "|". Use "-" or "/" instead.' : null;
+}
 
 /**
  * Returns a project's schema, converting v1 (content-string) projects on read.
@@ -53,13 +154,18 @@ export const BUILTIN_FIELDS = Object.freeze([
  * @returns {ProjectSchema} Title, template id, and field definitions.
  * @remarks v1 fields use their name as both key and label, so existing
  * sample.metadata (keyed by name) matches with no data migration. The project
- * is written in v2 form the next time it is saved.
+ * is written in v2 form the next time it is saved. Renamed pick-list choices
+ * (CHOICE_ALIASES) are returned under their current name.
  * @example
  * projectSchema({ content: 'River\nSite' }).fields[0]; // { key: 'Site', label: 'Site', type: 'text', status: 'optional' }
  */
 export function projectSchema(project) {
   if (Array.isArray(project.fields)) {
-    return { title: project.title ?? '', templateId: project.templateId ?? null, fields: project.fields };
+    return {
+      title: project.title ?? '',
+      templateId: project.templateId ?? null,
+      fields: project.fields.map(withCurrentOptions),
+    };
   }
   const { title, fields } = parseProject(project.content ?? '');
   return {

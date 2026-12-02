@@ -13,8 +13,8 @@ const NOW = new Date('2026-06-15T10:30:00-04:00');
 
 /** What each preset must produce. `blocking` counts required plus QA/QC fields. */
 const PRESET_CASES = [
-  { preset: 'aquatic', fieldCount: 17, blocking: 11, firstField: 'Sampler(s)', shown: ['Sampler(s)', 'LS, AT'] },
-  { preset: 'organismal', fieldCount: 16, blocking: 8, firstField: 'Collector(s)', shown: ['Taxon / Provisional ID', 'Picea mariana'] },
+  { preset: 'aquatic', fieldCount: 23, blocking: 14, firstField: 'Sampler(s)', shown: ['Sampler(s)', 'LS, AT'] },
+  { preset: 'organismal', fieldCount: 21, blocking: 11, firstField: 'Collector(s)', shown: ['Taxon / Provisional ID', 'Picea mariana'] },
 ];
 
 test.describe('Projects from each preset', () => {
@@ -48,6 +48,46 @@ test.describe('Projects from each preset', () => {
       await expect(detailValue(page, shown[0])).toHaveText(shown[1]);
     });
   }
+
+  test('a location not written as "Country: Region" shows a message and blocks save until fixed', async ({ page }) => {
+    await openApp(page);
+    await createProject(page, { title: 'Format Lake', preset: 'aquatic' });
+    await openEntryForm(page, 'FMT-001');
+    await fillFields(page, { ...PRESET_REQUIRED.aquatic, site_name: 'Lake Opinicon' });
+
+    const site = page.locator('[data-field="site_name"]');
+    const message = page.locator('#metadata-fields .field-error[role="alert"]');
+    await expect(message).toHaveText(/Write it as "Country: Region"/);
+    await expect(site).toHaveAttribute('aria-invalid', 'true');
+    await page.click('#sample-form button[type="submit"]');
+    await expect(toast(page, 'Fix before saving: Location (Country: Region, Site)')).toBeVisible();
+    await expect(page.locator('#sample-form')).toBeVisible();
+
+    await site.fill('Canada: Ontario, Lake Opinicon');
+    await site.blur();
+    await expect(message).toHaveCount(0);
+    await saveSample(page, 'FMT-001');
+    await expect(page.locator('#sample-count')).toHaveText('1 sample');
+  });
+
+  test('a custom field name with ";" or "|" shows a message and blocks Save Project', async ({ page }) => {
+    await openApp(page);
+    await page.click('#new-project-btn');
+    await page.fill('#project-title-input', 'Bad Name Lake');
+    await page.click('#add-field-btn');
+    const name = page.locator('#field-list .field-row input').first();
+    await name.fill('Ice; depth');
+    await expect(page.locator('#field-list .field-error[role="alert"]')).toHaveText(/cannot contain ";" or "\|"/);
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+    await page.click('#save-project-btn');
+    await expect(toast(page, 'Fix the field names marked in red, then tap Save Project again.')).toBeVisible();
+    await expect(page.locator('#dashboard-title')).toBeHidden();
+
+    await page.locator('#field-list .field-row input').first().fill('Ice depth');
+    await expect(page.locator('#field-list .field-error')).toHaveCount(0);
+    await page.click('#save-project-btn');
+    await expect(page.locator('#dashboard-title')).toHaveText('Bad Name Lake');
+  });
 
   test('custom: no template fields, a sample saves with only the built-in fields', async ({ page }) => {
     await openApp(page);

@@ -9,13 +9,13 @@ test.describe('Metadata templates (#6 #7)', () => {
 
     await page.click('#preset-picker [data-preset="aquatic"]');
     await expect(page.locator('#builtin-fields button')).toHaveCount(7);
-    await expect(page.locator('#preset-fields [aria-pressed="true"]')).toHaveCount(17);
-    await page.click('#preset-fields [data-key="turbidity"]');
-    await expect(page.locator('#preset-fields [aria-pressed="true"]')).toHaveCount(16);
+    await expect(page.locator('#preset-fields [aria-pressed="true"]')).toHaveCount(23);
+    await page.click('#preset-fields [data-key="turbidity_ntu"]');
+    await expect(page.locator('#preset-fields [aria-pressed="true"]')).toHaveCount(22);
     await page.click('#save-project-btn');
 
     await expect(page.locator('#dashboard-title').first()).toBeVisible();
-    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(16);
+    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(22);
     await expect(page.locator('#dashboard-fields')).not.toContainText('Turbidity');
 
     await page.click('#scan-btn');
@@ -35,11 +35,14 @@ test.describe('Metadata templates (#6 #7)', () => {
     await page.fill('[data-field="samplers"]', 'LS, AT');
     await page.fill('[data-field="site_name"]', 'Canada: Ontario, Lake Opinicon');
     await page.selectOption('[data-field="sample_type"]', 'Field Sample');
+    await page.selectOption('[data-field="env_broad_scale"]', 'freshwater lake biome [ENVO:01000252]');
+    await page.selectOption('[data-field="env_local_scale"]', 'lake [ENVO:00000020]');
     await page.selectOption('[data-field="env_medium"]', 'Freshwater');
     await page.selectOption('[data-field="collection_method"]', 'Peristaltic pump');
     await page.fill('[data-field="volume_filtered_ml"]', '1000');
     await page.selectOption('[data-field="filter"]', '0.22 µm Sterivex (PES)');
-    await page.selectOption('[data-field="preservation"]', 'Frozen (-20°C)');
+    await page.selectOption('[data-field="samp_store_sol"]', 'None');
+    await page.selectOption('[data-field="samp_store_temp"]', '-20 °C (freezer)');
     for (const key of ['qaqc_gloves_used', 'qaqc_gear_decon', 'qaqc_sample_sealed']) {
       await page.check(`[data-field="${key}"]`);
     }

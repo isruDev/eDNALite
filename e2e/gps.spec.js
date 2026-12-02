@@ -56,9 +56,9 @@ test.describe('Geolocation denied', () => {
     expect(stored).toMatchObject({ sampleId: 'NG-001', latitude: null, longitude: null, gpsAccuracy: null });
 
     const csv = parseCsv((await exportAs(page, 'CSV')).buffer);
-    expect(csv.rows[0]).toMatchObject({ eventID: 'NG-001', decimalLatitude: '', decimalLongitude: '', 'GPS Accuracy': '' });
+    expect(csv.rows[0]).toMatchObject({ samp_name: 'NG-001', lat_lon: '', geodeticDatum: '', misc_param: '' });
     const sqlite = await readSqliteTable((await exportAs(page, 'SQLite')).buffer);
-    expect(sqlite.rows[0]).toMatchObject({ decimalLatitude: null, decimalLongitude: null, gps_accuracy: null });
+    expect(sqlite.rows[0]).toMatchObject({ lat_lon: '', geodeticDatum: '', misc_param: '' });
 
     await openSampleDetail(page, 'NG-001');
     await expect(detailValue(page, 'GPS Location')).toHaveText('No location recorded');

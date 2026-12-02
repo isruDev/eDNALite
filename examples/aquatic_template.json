@@ -9,15 +9,14 @@
       "label": "Sampler(s)",
       "type": "text",
       "status": "required",
-      "dwc": "recordedBy",
-      "mixs": "samp_collect_by"
+      "dwc": "recordedBy"
     },
     {
       "key": "site_name",
-      "label": "Site / Location Name",
+      "label": "Location (Country: Region, Site)",
       "type": "text",
       "status": "required",
-      "dwc": "locality / locationID",
+      "format": "geo_loc_name",
       "mixs": "geo_loc_name"
     },
     {
@@ -25,21 +24,65 @@
       "label": "Sample Type",
       "type": "choice",
       "status": "required",
-      "dwc": "basisOfRecord (MaterialSample)",
-      "mixs": "samp_type / neg_cont_type",
       "options": [
         "Field Sample",
         "Field Negative Control (Blank)",
-        "Equipment Blank"
-      ]
+        "Equipment (Filter) Blank"
+      ],
+      "dwc": "dynamicProperties"
+    },
+    {
+      "key": "env_broad_scale",
+      "label": "Broad Environment (Biome)",
+      "type": "choice",
+      "status": "required",
+      "options": [
+        "freshwater lake biome [ENVO:01000252]",
+        "freshwater river biome [ENVO:01000253]",
+        "freshwater biome [ENVO:00000873]",
+        "estuarine biome [ENVO:01000020]",
+        "marine biome [ENVO:00000447]",
+        "temperate broadleaf forest biome [ENVO:01000202]",
+        "temperate coniferous forest biome [ENVO:01000211]",
+        "temperate grassland biome [ENVO:01000193]",
+        "tundra biome [ENVO:01000180]",
+        "cropland biome [ENVO:01000245]",
+        "urban biome [ENVO:01000249]",
+        "terrestrial biome [ENVO:00000446]"
+      ],
+      "mixs": "env_broad_scale"
+    },
+    {
+      "key": "env_local_scale",
+      "label": "Local Environment",
+      "type": "choice",
+      "status": "required",
+      "options": [
+        "lake [ENVO:00000020]",
+        "pond [ENVO:00000033]",
+        "reservoir [ENVO:00000025]",
+        "river [ENVO:00000022]",
+        "stream [ENVO:00000023]",
+        "spring [ENVO:00000027]",
+        "ditch [ENVO:00000037]",
+        "marsh [ENVO:00000035]",
+        "peatland [ENVO:00000044]",
+        "estuary [ENVO:00000045]",
+        "lagoon [ENVO:00000038]",
+        "intertidal zone [ENVO:00000316]",
+        "mudflat [ENVO:00000192]",
+        "sea coast [ENVO:00000303]",
+        "harbour [ENVO:00000463]",
+        "forest floor [ENVO:01001582]",
+        "agricultural field [ENVO:00000114]"
+      ],
+      "mixs": "env_local_scale"
     },
     {
       "key": "env_medium",
       "label": "Environmental Medium",
       "type": "choice",
       "status": "required",
-      "dwc": "habitat",
-      "mixs": "env_medium / env_local_scale",
       "options": [
         "Freshwater",
         "Marine water",
@@ -47,78 +90,103 @@
         "Sediment",
         "Soil",
         "Biofilm"
-      ]
+      ],
+      "dwc": "preparations",
+      "mixs": "env_medium"
     },
     {
       "key": "collection_method",
       "label": "Collection Method",
       "type": "choice",
       "status": "required",
-      "dwc": "samplingProtocol",
-      "mixs": "samp_collect_device",
       "options": [
         "Peristaltic pump",
         "Syringe filtration",
         "Surface grab",
         "Passive sampler",
         "Sediment core"
-      ]
+      ],
+      "mixs": "samp_collect_device"
     },
     {
       "key": "volume_filtered_ml",
       "label": "Volume Filtered (mL)",
       "type": "number",
       "status": "required",
-      "dwc": "sampleSizeValue (sampleSizeUnit = mL)",
-      "mixs": "samp_vol_we_dna_ext",
-      "unit": "mL"
+      "unit": "mL",
+      "mixs": "samp_vol_we_dna_ext"
     },
     {
       "key": "filter",
       "label": "Filter Material & Pore Size",
       "type": "choice",
       "status": "required",
-      "dwc": "samplingProtocol",
-      "mixs": "size_frac / filter_material",
       "options": [
         "0.22 µm Sterivex (PES)",
         "0.45 µm Cellulose Nitrate",
         "0.8 µm MCE",
         "1.2 µm Glass Fiber",
         "Other"
-      ]
+      ],
+      "mixs": "size_frac / misc_param"
     },
     {
-      "key": "preservation",
-      "label": "Preservation Method",
+      "key": "samp_store_sol",
+      "label": "Storage Solution",
       "type": "choice",
       "status": "required",
-      "dwc": "preparations",
-      "mixs": "samp_store_sol",
       "options": [
-        "Cold chain / Ice (4°C)",
-        "Frozen (-20°C)",
+        "None",
         "95% Ethanol",
         "Longmire's buffer",
         "ATL buffer",
-        "Silica desiccant"
-      ]
+        "RNAlater",
+        "Silica desiccant (dry)"
+      ],
+      "mixs": "samp_store_sol"
+    },
+    {
+      "key": "samp_store_temp",
+      "label": "Storage Temperature",
+      "type": "choice",
+      "status": "required",
+      "options": [
+        "Room temp (no cooling)",
+        "4 °C (ice / fridge)",
+        "-20 °C (freezer)",
+        "-80 °C (deep freezer)",
+        "-196 °C (liquid N2)"
+      ],
+      "mixs": "samp_store_temp"
+    },
+    {
+      "key": "samp_stor_device",
+      "label": "Storage Container",
+      "type": "choice",
+      "status": "optional",
+      "options": [
+        "Cryovial / tube",
+        "Sterivex housing",
+        "Zip-lock bag",
+        "Envelope",
+        "FTA card",
+        "Herbarium sheet (pressed)"
+      ],
+      "mixs": "samp_stor_device"
     },
     {
       "key": "water_temp_c",
       "label": "Water Temperature (°C)",
       "type": "number",
       "status": "optional",
-      "dwc": "dynamicProperties",
-      "mixs": "temp",
-      "unit": "°C"
+      "unit": "°C",
+      "mixs": "temp"
     },
     {
       "key": "ph",
       "label": "pH",
       "type": "number",
       "status": "optional",
-      "dwc": "dynamicProperties",
       "mixs": "ph"
     },
     {
@@ -126,33 +194,45 @@
       "label": "Conductivity (µS/cm)",
       "type": "number",
       "status": "optional",
-      "dwc": "dynamicProperties",
-      "mixs": "conduc",
-      "unit": "µS/cm"
+      "unit": "µS/cm",
+      "mixs": "conduc"
     },
     {
-      "key": "turbidity",
-      "label": "Turbidity (NTU) / Secchi (m)",
+      "key": "turbidity_ntu",
+      "label": "Turbidity (NTU)",
       "type": "number",
       "status": "optional",
-      "dwc": "dynamicProperties",
+      "unit": "NTU",
       "mixs": "turbidity"
+    },
+    {
+      "key": "secchi_depth_m",
+      "label": "Secchi Depth (m)",
+      "type": "number",
+      "status": "optional",
+      "unit": "m",
+      "mixs": "misc_param"
     },
     {
       "key": "depth_m",
       "label": "Sampling Depth (m)",
       "type": "number",
       "status": "optional",
-      "dwc": "minimumDepthInMeters",
-      "mixs": "depth",
-      "unit": "m"
+      "unit": "m",
+      "mixs": "depth"
     },
     {
       "key": "species_observed",
       "label": "Visual Species Observed",
       "type": "text",
       "status": "optional",
-      "dwc": "associatedTaxa / eventRemarks",
+      "mixs": "misc_param"
+    },
+    {
+      "key": "field_notes",
+      "label": "Field Notes",
+      "type": "text",
+      "status": "optional",
       "mixs": "misc_param"
     },
     {
@@ -160,24 +240,21 @@
       "label": "QA/QC: Sterile Gloves Worn?",
       "type": "checkbox",
       "status": "qaqc",
-      "dwc": "dynamicProperties",
-      "mixs": "custom:qaqc_gloves_used"
+      "mixs": "misc_param"
     },
     {
       "key": "qaqc_gear_decon",
       "label": "QA/QC: Gear Decontaminated?",
       "type": "checkbox",
       "status": "qaqc",
-      "dwc": "dynamicProperties",
-      "mixs": "custom:qaqc_gear_decon"
+      "mixs": "misc_param"
     },
     {
       "key": "qaqc_sample_sealed",
       "label": "QA/QC: Sample Sealed & Shaded?",
       "type": "checkbox",
       "status": "qaqc",
-      "dwc": "dynamicProperties",
-      "mixs": "custom:qaqc_sample_sealed"
+      "mixs": "misc_param"
     }
   ]
 }

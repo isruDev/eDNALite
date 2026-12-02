@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { renderMetadataInputs, enterMovesToNextField, readMetadataInputs, flagMissing, missingMessage } from '../../js/views/metadata-inputs.js';
+import {
+  renderMetadataInputs, enterMovesToNextField, readMetadataInputs, flagMissing, missingMessage, readSampleForm,
+} from '../../js/views/metadata-inputs.js';
 
 const FIELDS = [
   { key: 'samplers', label: 'Sampler(s)', type: 'text', status: 'required' },
@@ -57,6 +59,91 @@ describe('renderMetadataInputs', () => {
     const input = container.querySelector('[data-field="samplers"]');
     expect(input.id).toBe('edit-field-samplers');
     expect(container.querySelector('label[for="edit-field-samplers"]')).not.toBeNull();
+  });
+});
+
+describe('renderMetadataInputs: standard terms', () => {
+  const TERM_FIELDS = [
+    {
+      key: 'env_local_scale', label: 'Local Environment', type: 'choice', status: 'required',
+      options: ['lake [ENVO:00000020]', 'river [ENVO:00000022]'],
+    },
+    {
+      key: 'sample_type', label: 'Sample Type', type: 'choice', status: 'required',
+      options: ['Field Sample', 'Equipment (Filter) Blank'],
+    },
+    { key: 'site_name', label: 'Location', type: 'text', status: 'required', format: 'geo_loc_name' },
+  ];
+
+  it('shows ENVO choices without their id but stores the full term', () => {
+    renderMetadataInputs(container, TERM_FIELDS);
+    const select = container.querySelector('[data-field="env_local_scale"]');
+    expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['', 'Select...'], ['lake [ENVO:00000020]', 'lake'], ['river [ENVO:00000022]', 'river'],
+    ]);
+  });
+
+  it('selects the renamed choice for a sample stored with the old name', () => {
+    renderMetadataInputs(container, TERM_FIELDS, { sample_type: 'Equipment Blank' });
+    const select = container.querySelector('[data-field="sample_type"]');
+    expect(select.value).toBe('Equipment (Filter) Blank');
+    expect(select.options).toHaveLength(3);
+  });
+
+  it('shows the expected location form as a placeholder', () => {
+    renderMetadataInputs(container, TERM_FIELDS);
+    expect(container.querySelector('[data-field="site_name"]').placeholder).toBe('Canada: Ontario, Lake Opinicon');
+  });
+
+  it('says how to fix a location as soon as the user leaves the field, and clears it when fixed', () => {
+    renderMetadataInputs(container, TERM_FIELDS);
+    const input = container.querySelector('[data-field="site_name"]');
+    input.value = 'Lake Opinicon';
+    input.dispatchEvent(new Event('change'));
+    const error = container.querySelector('.field-error');
+    expect(error.textContent).toBe('Write it as "Country: Region", for example "Canada: Ontario, Lake Opinicon".');
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe(error.id);
+
+    input.value = 'Canada: Ontario, Lake Opinicon';
+    input.dispatchEvent(new Event('change'));
+    expect(container.querySelector('.field-error')).toBeNull();
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+});
+
+describe('readSampleForm: formats', () => {
+  const FORMAT_FIELDS = [
+    { key: 'site_name', label: 'Location', type: 'text', status: 'required', format: 'geo_loc_name' },
+  ];
+
+  /**
+   * Renders the format fields and a filled datetime input.
+   *
+   * @param {string} site - Location typed by the user.
+   * @returns {HTMLInputElement} The datetime input.
+   */
+  function fill(site) {
+    document.body.innerHTML = '<div id="c"></div><input id="dt" value="2026-06-12T09:14"><div id="toast-container"></div>';
+    container = document.getElementById('c');
+    renderMetadataInputs(container, FORMAT_FIELDS);
+    container.querySelector('[data-field="site_name"]').value = site;
+    return /** @type {HTMLInputElement} */ (document.getElementById('dt'));
+  }
+
+  it('blocks the save and marks a location that is not "Country: Region"', () => {
+    const dt = fill('Lake Opinicon');
+    expect(readSampleForm(container, FORMAT_FIELDS, dt)).toBeNull();
+    expect(container.querySelector('.form-field.field-invalid .field-error')).not.toBeNull();
+  });
+
+  it('saves a location in the right form', () => {
+    const dt = fill('Canada: Ontario');
+    expect(readSampleForm(container, FORMAT_FIELDS, dt)).toEqual({
+      scannedAt: '2026-06-12T09:14', metadata: { site_name: 'Canada: Ontario' },
+    });
+    expect(container.querySelector('.field-error')).toBeNull();
   });
 });
 

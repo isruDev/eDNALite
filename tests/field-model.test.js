@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   projectSchema, createCustomField, missingRequired, BUILTIN_FIELDS,
+  resolveChoiceAlias, formatProblems, fieldNameProblem,
 } from '../js/field-model.js';
 
 describe('projectSchema', () => {
@@ -95,5 +96,79 @@ describe('BUILTIN_FIELDS', () => {
       'Sample ID', 'Collection Date & Time', 'Latitude', 'Longitude',
       'GPS Accuracy (m)', 'Geodetic Datum', 'Site Photo',
     ]);
+  });
+});
+
+describe('BUILTIN_FIELDS terms', () => {
+  it('names only terms that exist in MIxS v7.0.1 (misc_param where there is none)', () => {
+    const byLabel = Object.fromEntries(BUILTIN_FIELDS.map((f) => [f.label, f.mixs]));
+    expect(byLabel).toEqual({
+      'Sample ID': 'samp_name',
+      'Collection Date & Time': 'collection_date',
+      Latitude: 'lat_lon',
+      Longitude: 'lat_lon',
+      'GPS Accuracy (m)': 'misc_param',
+      'Geodetic Datum': '',
+      'Site Photo': 'misc_param',
+    });
+  });
+});
+
+describe('choice aliases', () => {
+  it('reads the old "Equipment Blank" choice as "Equipment (Filter) Blank"', () => {
+    expect(resolveChoiceAlias('Equipment Blank')).toBe('Equipment (Filter) Blank');
+    expect(resolveChoiceAlias('Field Sample')).toBe('Field Sample');
+    expect(resolveChoiceAlias('constructor')).toBe('constructor');
+  });
+
+  it('shows renamed choices in the pick lists of projects saved before the rename', () => {
+    const fields = [{
+      key: 'sample_type', label: 'Sample Type', type: 'choice', status: 'required',
+      options: ['Field Sample', 'Field Negative Control (Blank)', 'Equipment Blank'],
+    }];
+    const schema = projectSchema({ title: 'Old', templateId: 'aquatic', fields });
+    expect(schema.fields[0].options).toEqual(['Field Sample', 'Field Negative Control (Blank)', 'Equipment (Filter) Blank']);
+    expect(fields[0].options[2]).toBe('Equipment Blank');
+  });
+
+  it('does not list a renamed choice twice', () => {
+    const fields = [{ key: 't', label: 'T', type: 'choice', status: 'optional', options: ['Equipment Blank', 'Equipment (Filter) Blank'] }];
+    expect(projectSchema({ fields }).fields[0].options).toEqual(['Equipment (Filter) Blank']);
+  });
+});
+
+describe('formatProblems', () => {
+  const fields = [
+    { key: 'site_name', label: 'Location', type: 'text', status: 'required', format: 'geo_loc_name' },
+    { key: 'notes', label: 'Notes', type: 'text', status: 'optional' },
+  ];
+
+  it.each(['Canada: Ontario', 'Canada: Ontario, Lake Opinicon', 'USA:Maryland, Bethesda', "Côte d'Ivoire: Lagunes"])(
+    'accepts "%s"', (value) => {
+      expect(formatProblems(fields, { site_name: value })).toEqual([]);
+    },
+  );
+
+  it.each(['Lake Opinicon', 'Canada:', ': Ontario', 'Canada: Ontario: Kingston'])('rejects "%s" with a fix-it message', (value) => {
+    expect(formatProblems(fields, { site_name: value })).toEqual([{
+      key: 'site_name',
+      label: 'Location',
+      message: 'Write it as "Country: Region", for example "Canada: Ontario, Lake Opinicon".',
+    }]);
+  });
+
+  it('leaves blank values to the required check and ignores fields with no format', () => {
+    expect(formatProblems(fields, { site_name: '  ', notes: 'x:y:z' })).toEqual([]);
+  });
+});
+
+describe('fieldNameProblem', () => {
+  it('blocks ";" and "|", which separate misc_param entries in exports', () => {
+    expect(fieldNameProblem('Ice; depth')).toBe('Field names cannot contain ";" or "|". Use "-" or "/" instead.');
+    expect(fieldNameProblem('A|B')).toBe('Field names cannot contain ";" or "|". Use "-" or "/" instead.');
+  });
+
+  it('accepts other names', () => {
+    expect(fieldNameProblem('Ice depth (cm)')).toBeNull();
   });
 });

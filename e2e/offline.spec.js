@@ -105,9 +105,9 @@ test('offline: reload, create a project, save and edit a sample, export, open ev
 
   const csv = parseCsv((await exportAs(page, 'CSV')).buffer);
   expect(csv.rows).toHaveLength(1);
-  expect(csv.rows[0]).toMatchObject({ eventID: 'OFF-001', pH: '7.4' });
+  expect(csv.rows[0]).toMatchObject({ samp_name: 'OFF-001', ph: '7.4' });
   const sqlite = await readSqliteTable((await exportAs(page, 'SQLite')).buffer);
-  expect(sqlite.rows[0]).toMatchObject({ eventID: 'OFF-001', ph: '7.4' });
+  expect(sqlite.rows[0]).toMatchObject({ samp_name: 'OFF-001', ph: '7.4' });
 
   await openFromMore(page, 'Settings');
   await expect(page.locator('#settings-content .settings-title')).toBeVisible();
@@ -124,7 +124,7 @@ test('offline: reload, create a project, save and edit a sample, export, open ev
   const relaunched = await context.newPage();
   await relaunched.goto('/');
   await expect(relaunched.locator('.project-card')).toContainText('Offline Lake');
-  await expect(relaunched.locator('.project-card .card-meta')).toHaveText('18 fields | 1 sample');
+  await expect(relaunched.locator('.project-card .card-meta')).toHaveText('24 fields | 1 sample');
 
   expect(failed.filter((line) => line.startsWith(baseURL))).toEqual([]);
   const notFromCache = [...served].filter(([, r]) => !r.fromServiceWorker || r.status !== 200);

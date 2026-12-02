@@ -266,6 +266,38 @@ describe('renderProjectForm (create mode)', () => {
     });
   });
 
+  it('says at once that a field name cannot contain ";" or "|"', async () => {
+    await renderProjectForm();
+    document.getElementById('add-field-btn').click();
+    const input = document.querySelector('.field-row input');
+    input.value = 'Ice; depth';
+    input.dispatchEvent(new Event('input'));
+
+    const error = document.querySelector('#field-list .field-error');
+    expect(error.textContent).toBe('Field names cannot contain ";" or "|". Use "-" or "/" instead.');
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+
+    input.value = 'Ice depth';
+    input.dispatchEvent(new Event('input'));
+    expect(document.querySelector('#field-list .field-error')).toBeNull();
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('does not save a project with a field name that contains "|"', async () => {
+    await renderProjectForm();
+    document.getElementById('project-title-input').value = 'River Survey';
+    document.getElementById('add-field-btn').click();
+    document.querySelector('.field-row input').value = 'A|B';
+
+    document.getElementById('project-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(createProjectFromSchema).not.toHaveBeenCalled();
+    expect(document.querySelector('#field-list .field-error')).not.toBeNull();
+    expect(showToast).toHaveBeenCalledWith('Fix the field names marked in red, then tap Save Project again.', 'error');
+  });
+
   it('navigates to project dashboard after successful create', async () => {
     createProjectFromSchema.mockResolvedValue({ id: 'new-project-id', content: '' });
     await renderProjectForm();

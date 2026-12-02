@@ -16,6 +16,7 @@ import {
 } from '../js/db.js';
 import { projectSchema } from '../js/field-model.js';
 import { generateCSV, generateSQLite } from '../js/export.js';
+import PRESETS_BEFORE_MIXS from './support/presets-before-mixs.json';
 
 /**
  * Opens a database that no other test uses.
@@ -55,15 +56,14 @@ describe('saved samples in the CSV export', () => {
     }, db);
 
     expect(await exportedRows(project.id, db)).toEqual([{
-      'Project Name': 'Field Study 2026',
-      eventID: 'QR-SCAN-001',
-      eventDate: '2026-03-17T14:30',
-      decimalLatitude: '47.6062',
-      decimalLongitude: '-122.3321',
-      'GPS Accuracy': '4.8',
-      Photo: 'Field_Study_2026_QR-SCAN-001.jpg',
-      Collector: 'Dr. Smith',
-      'Habitat Type': 'Riparian',
+      samp_name: 'QR-SCAN-001',
+      project_name: 'Field Study 2026',
+      collection_date: '2026-03-17T14:30:00-04:00',
+      lat_lon: '47.6062 -122.3321',
+      geodeticDatum: 'WGS84',
+      preparations: '',
+      dynamicProperties: '',
+      misc_param: 'GPS accuracy;4.8 m | Site photo;Field_Study_2026_QR-SCAN-001.jpg | Collector;Dr. Smith | Habitat Type;Riparian',
       edit_log: '',
     }]);
     db.close();
@@ -77,7 +77,7 @@ describe('saved samples in the CSV export', () => {
     }, db);
 
     const [row] = await exportedRows(project.id, db);
-    expect([row.decimalLatitude, row.decimalLongitude, row['GPS Accuracy'], row.Photo]).toEqual(['', '', '', '']);
+    expect([row.lat_lon, row.geodeticDatum, row.misc_param]).toEqual(['', '', 'Site;Lab']);
     db.close();
   });
 
@@ -89,7 +89,7 @@ describe('saved samples in the CSV export', () => {
     await createSample(a.id, { sampleId: 'A-002', scannedAt: '2026-03-17T09:10', ...NO_FIX, metadata: {} }, db);
     await createSample(b.id, { sampleId: 'B-001', scannedAt: '2026-03-17T09:05', ...NO_FIX, metadata: {} }, db);
 
-    expect((await exportedRows(a.id, db)).map((row) => row.eventID)).toEqual(['A-002', 'A-001']);
+    expect((await exportedRows(a.id, db)).map((row) => row.samp_name)).toEqual(['A-002', 'A-001']);
     db.close();
   });
 
@@ -105,8 +105,8 @@ describe('saved samples in the CSV export', () => {
     await updateSample(sample.id, { metadata: { ph: '7.5' } }, db);
 
     const [row] = await exportedRows(project.id, db);
-    expect(row.pH).toBe('7.5');
-    expect(row.eventDate).toBe('2026-03-17T11:00');
+    expect(row.ph).toBe('7.5');
+    expect(row.collection_date).toBe('2026-03-17T11:00:00-04:00');
     expect(row.edit_log).toMatch(/^\d{4}-\d{2}-\d{2}T\S+Z pH: 7\.3 -> 7\.5$/);
     db.close();
   });
@@ -126,8 +126,7 @@ describe('a v1 project edited into the v2 format', () => {
     await updateProjectSchema(project.id, schema, db);
 
     const [row] = await exportedRows(project.id, db);
-    expect(row.Location).toBe('North Bank');
-    expect(row['Blank Used?']).toBe('true');
+    expect(row.misc_param).toBe('Location;North Bank | Blank Used?;true');
     db.close();
   });
 
@@ -142,7 +141,7 @@ describe('a v1 project edited into the v2 format', () => {
     await updateProjectSchema(project.id, { ...schema, fields: schema.fields.slice(0, 1) }, db);
 
     const [row] = await exportedRows(project.id, db);
-    expect(row.Depth).toBe('2.5');
+    expect(row.misc_param).toBe('Site;North Bank | Depth;2.5');
     db.close();
   });
 });
@@ -161,12 +160,98 @@ describe('saved samples in the SQLite export', () => {
     );
     const SQL = await initSqlJs({ locateFile: locateSqlWasm });
     const sqlite = new SQL.Database(bytes);
-    const [result] = sqlite.exec('SELECT project_name, eventID, decimalLatitude, decimalLongitude, gps_accuracy, site FROM samples');
+    const [result] = sqlite.exec('SELECT project_name, samp_name, lat_lon, geodeticDatum, misc_param FROM samples');
     sqlite.close();
 
     expect(result.values).toEqual([
-      ['Étude Rivière', 'SQL-1', -33.8688, 151.2093, 12, 'Barrage "Sud", rive gauche'],
+      ['Étude Rivière', 'SQL-1', '-33.8688 151.2093', 'WGS84', 'GPS accuracy;12 m | Site;Barrage "Sud", rive gauche'],
     ]);
+    db.close();
+  });
+});
+
+describe('projects stored before the MIxS export (old preset fields)', () => {
+  /**
+   * Stores a project with the preset fields as they were before the MIxS
+   * export, the way a phone that used the earlier version holds it.
+   *
+   * @param {'aquatic'|'organismal'} presetId - Which old preset to copy.
+   * @param {import('idb').IDBPDatabase} db - Database to write to.
+   * @returns {Promise<import('../js/db.js').Project>} The stored project.
+   */
+  function oldProject(presetId, db) {
+    return createProjectFromSchema({
+      title: `Old ${presetId}`, templateId: presetId, fields: PRESETS_BEFORE_MIXS[presetId],
+    }, db);
+  }
+
+  it('opens an old Aquatic project with the renamed Sample Type choice and its old fields', async () => {
+    const db = await openTestDB();
+    const project = await oldProject('aquatic', db);
+    const { fields } = projectSchema(await getProject(project.id, db));
+    expect(fields.find((f) => f.key === 'sample_type').options).toContain('Equipment (Filter) Blank');
+    expect(fields.map((f) => f.key)).toContain('preservation');
+    db.close();
+  });
+
+  it('exports an old Aquatic sample, then exports it again after an edit, with no value lost', async () => {
+    const db = await openTestDB();
+    const project = await oldProject('aquatic', db);
+    const sample = await createSample(project.id, {
+      sampleId: 'OLD-AQ-1', scannedAt: '2026-06-12T09:14', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6,
+      metadata: {
+        samplers: 'LS', site_name: 'Lake Opinicon', sample_type: 'Equipment Blank', env_medium: 'Marine water',
+        collection_method: 'Surface grab', volume_filtered_ml: '500', filter: '0.45 µm Cellulose Nitrate',
+        preservation: '95% Ethanol', turbidity: '4', qaqc_gloves_used: 'true', qaqc_gear_decon: 'true',
+        qaqc_sample_sealed: 'true',
+      },
+    }, db);
+
+    const expected = {
+      recordedBy: 'LS',
+      geo_loc_name: 'Lake Opinicon',
+      env_medium: 'ocean water [ENVO:00002149]',
+      preparations: 'aquatic_eDNA',
+      dynamicProperties: '{"sample_type": "filter negative control"}',
+      samp_collect_device: 'Surface grab',
+      samp_vol_we_dna_ext: '500 milliliter',
+      size_frac: '0.45 micrometer',
+      samp_store_sol: '95% Ethanol',
+      misc_param: 'GPS accuracy;6 m | Filter material;Cellulose Nitrate | Turbidity (NTU) / Secchi (m);4'
+        + ' | QA/QC: Sterile Gloves Worn?;true | QA/QC: Gear Decontaminated?;true | QA/QC: Sample Sealed & Shaded?;true',
+    };
+    const [before] = await exportedRows(project.id, db);
+    expect(before).toMatchObject(expected);
+
+    await updateSample(sample.id, { metadata: { site_name: 'Canada: Ontario, Lake Opinicon' } }, db);
+    const [after] = await exportedRows(project.id, db);
+    expect(after).toMatchObject({ ...expected, geo_loc_name: 'Canada: Ontario, Lake Opinicon' });
+    expect(after.edit_log).toMatch(/Site \/ Location Name: Lake Opinicon -> Canada: Ontario, Lake Opinicon$/);
+    db.close();
+  });
+
+  it('exports an old Organismal sample with its storage split and host terms', async () => {
+    const db = await openTestDB();
+    const project = await oldProject('organismal', db);
+    await createSample(project.id, {
+      sampleId: 'OLD-OT-1', scannedAt: '2026-06-13T08:45', ...NO_FIX,
+      metadata: {
+        collectors: 'AT', site_name: 'Opinicon', organism_group: 'Fungi/Lichen', taxon_id: 'Cladonia sp.',
+        tissue: 'Whole organism', preservation: 'Silica desiccant (Zip-lock/Envelope)', sex: 'Indeterminate / N/A',
+        qaqc_gloves_used: 'true', qaqc_tools_sterilized: 'true',
+      },
+    }, db);
+
+    const [row] = await exportedRows(project.id, db);
+    expect(row).toMatchObject({
+      env_medium: 'Whole organism',
+      preparations: 'tissue',
+      dynamicProperties: '{"sample_type": "sample"}',
+      samp_store_sol: 'Silica desiccant (dry)',
+      samp_stor_device: 'Zip-lock bag or envelope',
+      specific_host: 'Cladonia sp.',
+      host_sex: 'undeclared',
+    });
     db.close();
   });
 });

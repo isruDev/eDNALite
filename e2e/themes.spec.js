@@ -134,7 +134,7 @@ async function inspectKeyScreens(page) {
   await page.click('#new-project-btn');
   await page.fill('#project-title-input', 'Theme Lake');
   await page.click('#preset-picker [data-preset="aquatic"]');
-  await page.click('#preset-fields [data-key="turbidity"]');
+  await page.click('#preset-fields [data-key="turbidity_ntu"]');
   await page.click('#add-field-btn');
   await page.locator('#field-list .field-row input').first().fill('Weather');
   await page.click('#save-project-btn'); // blank title is tested elsewhere; this shows the filled form

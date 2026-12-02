@@ -19,6 +19,8 @@ const PRECACHE_ASSETS = [
   './js/gps.js',
   './js/scanner.js',
   './js/export.js',
+  './js/export-terms.js',
+  './js/vocabularies.js',
   './js/gps-pill.js',
   './js/photo.js',
   './js/file-share.js',

@@ -1,9 +1,14 @@
-// CSV and SQLite export of a project's samples.
+// CSV and SQLite export of a project's samples. Columns are MIxS v7.0.1 and
+// Darwin Core terms (js/export-terms.js); both formats hold the same table.
 // PapaParse and sql.js are UMD scripts: index.html loads them as globals,
 // tests import them.
 import { projectSchema } from './field-model.js';
 import { formatEditLog } from './edit-log.js';
 import { shareOrDownloadFile } from './file-share.js';
+import {
+  EXPORT_COLUMNS, fieldExport, formatCollectionDate, formatLatLon, formatMiscParam,
+  derivePreparations, deriveDynamicProperties,
+} from './export-terms.js';
 
 let Papa;
 if (typeof window !== 'undefined' && window.Papa) {
@@ -12,58 +17,16 @@ if (typeof window !== 'undefined' && window.Papa) {
   Papa = (await import('../lib/papaparse.min.js')).default;
 }
 
-/**
- * One export column that every project has.
- *
- * @typedef {Object} ExportColumn
- * @property {string} header - CSV header.
- * @property {string} column - SQLite column name.
- * @property {'TEXT'|'REAL'} type - SQLite column type.
- */
+/** Value of geodeticDatum for every sample with coordinates: device GPS is WGS84. */
+const GEODETIC_DATUM = 'WGS84';
 
 /**
- * Columns written before the project's metadata fields. The Darwin Core terms
- * (eventID, eventDate, decimalLatitude, decimalLongitude) keep their exact
- * camelCase in both formats, so Darwin Core tools read them without renaming.
+ * The export of one project: column names and one row of cells per sample.
  *
- * @type {ReadonlyArray<ExportColumn>}
+ * @typedef {Object} ExportTable
+ * @property {string[]} columns - Column names in order.
+ * @property {string[][]} rows - Cell text per sample, in column order.
  */
-const FIXED_COLUMNS = Object.freeze([
-  { header: 'Project Name',     column: 'project_name',     type: 'TEXT' },
-  { header: 'eventID',          column: 'eventID',          type: 'TEXT' },
-  { header: 'eventDate',        column: 'eventDate',        type: 'TEXT' },
-  { header: 'decimalLatitude',  column: 'decimalLatitude',  type: 'REAL' },
-  { header: 'decimalLongitude', column: 'decimalLongitude', type: 'REAL' },
-  { header: 'GPS Accuracy',     column: 'gps_accuracy',     type: 'REAL' },
-  { header: 'Photo',            column: 'photo',            type: 'TEXT' },
-]);
-
-/**
- * Columns written after the project's metadata fields.
- *
- * @type {ReadonlyArray<ExportColumn>}
- */
-const TRAILING_COLUMNS = Object.freeze([
-  { header: 'edit_log', column: 'edit_log', type: 'TEXT' },
-]);
-
-/** SQLite column name for a field whose label has no ASCII letter or digit. */
-const FALLBACK_COLUMN_NAME = 'field';
-
-/**
- * Converts a metadata field label into a snake_case SQLite column name.
- *
- * @param {string} label - Field label, for example "Field Name (Units)".
- * @returns {string} Lowercase ASCII letters, digits, and single underscores,
- *   for example "field_name_units". FALLBACK_COLUMN_NAME when nothing is left.
- */
-function toSnakeCase(label) {
-  const name = label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_|_$/g, '');
-  return name || FALLBACK_COLUMN_NAME;
-}
 
 /**
  * Lists the metadata fields to export: the project's fields, then one text
@@ -92,46 +55,67 @@ function exportFields(fields, samples) {
 }
 
 /**
- * Makes column names unique by appending _2, _3, ... to repeats.
+ * Builds the export table of a project.
  *
- * @param {string[]} names - Candidate column names, possibly with duplicates.
- * @param {Set<string>} taken - Names already used by other columns. Each returned name is added to it.
- * @returns {string[]} Names in the same order with duplicates suffixed.
+ * @param {import('./db.js').Project} project - The project record (v1 or v2).
+ * @param {import('./db.js').Sample[]} samples - Samples belonging to the project.
+ * @returns {ExportTable} Columns and rows shared by the CSV and SQLite exports.
+ * @remarks Columns marked `always` in EXPORT_COLUMNS are always written; the
+ * others only when a project field (or a value stored under a removed field)
+ * fills them. Values with no MIxS term are joined into misc_param. When two
+ * fields fill the same column the values are joined with "|"; a fallback
+ * field (the old single Preservation field) fills only cells left blank.
  */
-function uniqueColumnNames(names, taken) {
-  return names.map((name) => {
-    let candidate = name;
-    let n = 2;
-    while (taken.has(candidate)) candidate = `${name}_${n++}`;
-    taken.add(candidate);
-    return candidate;
-  });
-}
-
-/**
- * Builds the function that turns a sample into one export row.
- *
- * @param {import('./field-model.js').FieldDef[]} fields - Fields to export (from exportFields()).
- * @param {string} projectTitle - Value of the Project Name column.
- * @returns {(sample: import('./db.js').Sample) => Array<string|number|null>} Row
- *   builder. Values are in column order: fixed columns, one per field, edit log.
- */
-function rowBuilder(fields, projectTitle) {
+function buildExportTable(project, samples) {
+  const { title, templateId, fields: projectFields } = projectSchema(project);
+  const useTerms = templateId !== null;
+  const fields = exportFields(projectFields, samples);
+  const exports = fields.map((field) => ({ field, spec: fieldExport(field, useTerms) }));
+  const filled = new Set(exports.flatMap(({ spec }) => spec.columns));
+  const columns = EXPORT_COLUMNS.filter((c) => c.always || filled.has(c.name)).map((c) => c.name);
   const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
-  return (sample) => {
+
+  const rows = samples.map((sample) => {
     const metadata = sample.metadata ?? {};
-    return [
-      projectTitle,
-      sample.sampleId,
-      sample.scannedAt,
-      sample.latitude ?? null,
-      sample.longitude ?? null,
-      sample.gpsAccuracy ?? null,
-      sample.photoFilename ?? '',
-      ...fields.map((f) => metadata[f.key] ?? ''),
-      formatEditLog(sample.editLog, labels),
+    const hasFix = typeof sample.latitude === 'number' && typeof sample.longitude === 'number';
+    /** @type {Record<string, string>} */
+    const cells = {
+      samp_name: sample.sampleId ?? '',
+      project_name: title,
+      collection_date: formatCollectionDate(sample.scannedAt),
+      lat_lon: formatLatLon(sample.latitude, sample.longitude),
+      geodeticDatum: hasFix ? GEODETIC_DATUM : '',
+      preparations: derivePreparations(templateId, metadata),
+      dynamicProperties: deriveDynamicProperties(templateId, metadata),
+    };
+    /** @type {Array<[string, string]>} */
+    const misc = [
+      ['GPS accuracy', sample.gpsAccuracy == null ? '' : `${sample.gpsAccuracy} m`],
+      ['Site photo', sample.photoFilename ?? ''],
     ];
-  };
+    /** @type {Record<string, string>} */
+    const fallbackCells = {};
+
+    for (const { field, spec } of exports) {
+      const value = String(metadata[field.key] ?? '').trim();
+      if (value === '') continue;
+      const parts = spec.map(value);
+      const target = spec.fallback ? fallbackCells : cells;
+      for (const [name, text] of Object.entries(parts.cells)) {
+        if (text === '') continue;
+        target[name] = target[name] ? `${target[name]}|${text}` : text;
+      }
+      misc.push(...parts.misc);
+    }
+    for (const [name, text] of Object.entries(fallbackCells)) {
+      if (!cells[name]) cells[name] = text;
+    }
+    cells.misc_param = formatMiscParam(misc);
+    cells.edit_log = formatEditLog(sample.editLog, labels);
+    return columns.map((name) => cells[name] ?? '');
+  });
+
+  return { columns, rows };
 }
 
 /**
@@ -139,23 +123,16 @@ function rowBuilder(fields, projectTitle) {
  *
  * @param {import('./db.js').Project} project - The project record.
  * @param {import('./db.js').Sample[]} samples - Samples belonging to the project.
- * @returns {string} CSV text with a header row and one row per sample.
- * @remarks Columns: the fixed columns, the project's fields in order (labels
- * as headers), any other metadata keys stored on the samples, then edit_log.
- * A missing coordinate or accuracy is an empty cell.
+ * @returns {string} CSV text with a header row of MIxS / Darwin Core terms and
+ *   one row per sample.
+ * @remarks docs/data-dictionary.md explains every column.
  * @example
  * const csv = generateCSV(project, samples);
  * await shareOrDownload(csv, 'export.csv', 'text/csv');
  */
 export function generateCSV(project, samples) {
-  const { title, fields: projectFields } = projectSchema(project);
-  const fields = exportFields(projectFields, samples);
-  const headers = [
-    ...FIXED_COLUMNS.map((c) => c.header),
-    ...fields.map((f) => f.label),
-    ...TRAILING_COLUMNS.map((c) => c.header),
-  ];
-  return Papa.unparse([headers, ...samples.map(rowBuilder(fields, title))]);
+  const { columns, rows } = buildExportTable(project, samples);
+  return Papa.unparse([columns, ...rows]);
 }
 
 /**
@@ -167,18 +144,15 @@ export function generateCSV(project, samples) {
  *   the sql.js WASM binary. Defaults to the page-relative `./lib/sql-wasm.wasm`.
  * @returns {Promise<Uint8Array>} The SQLite database file as a byte array.
  * @throws {Error} If the sql.js WASM binary cannot be loaded.
- * @remarks The file has one `samples` table with the CSV's columns in the
- * same order. Field labels become snake_case column names; names that collide
- * get _2, _3 suffixes. Coordinates and accuracy are REAL (NULL when missing),
- * everything else is TEXT. Column names contain only [a-z0-9_] and values are
- * bound as statement parameters, so no label or value can alter the SQL.
+ * @remarks The file has one `samples` table with the CSV's columns, names, and
+ * cells, all TEXT. Column names come from the fixed term list (never from user
+ * input) and values are bound as statement parameters, so no value can alter the SQL.
  * @example
  * const bytes = await generateSQLite(project, samples);
  * await shareOrDownload(bytes, 'export.db', 'application/x-sqlite3');
  */
 export async function generateSQLite(project, samples, locateFile = () => './lib/sql-wasm.wasm') {
-  const { title, fields: projectFields } = projectSchema(project);
-  const fields = exportFields(projectFields, samples);
+  const { columns, rows } = buildExportTable(project, samples);
 
   const initSqlJs = typeof window !== 'undefined' && window.initSqlJs
     ? window.initSqlJs
@@ -186,20 +160,14 @@ export async function generateSQLite(project, samples, locateFile = () => './lib
   const SQL = await initSqlJs({ locateFile });
   const db = new SQL.Database();
 
-  const taken = new Set([...FIXED_COLUMNS, ...TRAILING_COLUMNS].map((c) => c.column));
-  const fieldColumns = uniqueColumnNames(fields.map((f) => toSnakeCase(f.label)), taken)
-    .map((column) => ({ column, type: 'TEXT' }));
-  const columns = [...FIXED_COLUMNS, ...fieldColumns, ...TRAILING_COLUMNS];
-
   try {
-    db.run(`CREATE TABLE samples (${columns.map((c) => `"${c.column}" ${c.type}`).join(', ')})`);
+    db.run(`CREATE TABLE samples (${columns.map((c) => `"${c}" TEXT`).join(', ')})`);
 
-    if (samples.length > 0) {
-      const toRow = rowBuilder(fields, title);
+    if (rows.length > 0) {
       const stmt = db.prepare(`INSERT INTO samples VALUES (${columns.map(() => '?').join(', ')})`);
       try {
-        for (const sample of samples) {
-          stmt.run(toRow(sample));
+        for (const row of rows) {
+          stmt.run(row);
         }
       } finally {
         stmt.free();

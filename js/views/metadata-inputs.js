@@ -1,8 +1,18 @@
 // js/views/metadata-inputs.js
 // Form behaviour shared by the views: metadata controls, validation before a
 // save, the latch that stops a double save, and the keyboard Enter key.
-import { missingRequired } from '../field-model.js';
+import { missingRequired, formatProblems, resolveChoiceAlias } from '../field-model.js';
+import { optionText } from '../vocabularies.js';
 import { showToast } from '../ui.js';
+
+/**
+ * Placeholder shown in an empty input, by field format.
+ *
+ * @type {Readonly<Record<import('../field-model.js').FieldFormat, string>>}
+ */
+const FORMAT_PLACEHOLDERS = Object.freeze({
+  geo_loc_name: 'Canada: Ontario, Lake Opinicon',
+});
 
 /**
  * Builds the label for a field, with a required marker for required and QA/QC fields.
@@ -44,20 +54,25 @@ function buildControl(field, id, value) {
   } else if (field.type === 'choice') {
     control = document.createElement('select');
     const choices = ['', ...(field.options ?? [])];
-    if (value && !choices.includes(value)) choices.push(value);
+    const renamed = resolveChoiceAlias(value);
+    const selected = !choices.includes(value) && choices.includes(renamed) ? renamed : value;
+    if (selected && !choices.includes(selected)) choices.push(selected);
     choices.forEach((choice) => {
       const opt = document.createElement('option');
       opt.value = choice;
-      opt.textContent = choice === '' ? 'Select...' : choice;
+      opt.textContent = choice === '' ? 'Select...' : optionText(choice);
       control.appendChild(opt);
     });
-    control.value = value;
+    control.value = selected;
   } else {
     control = document.createElement('input');
     control.type = 'text';
     if (field.type === 'number') {
       control.setAttribute('inputmode', 'decimal');
       control.setAttribute('autocomplete', 'off');
+    }
+    if (field.format && Object.prototype.hasOwnProperty.call(FORMAT_PLACEHOLDERS, field.format)) {
+      control.placeholder = FORMAT_PLACEHOLDERS[field.format];
     }
     control.value = value;
   }
@@ -75,8 +90,11 @@ function buildControl(field, id, value) {
  * @param {string} [idPrefix='field'] - Prefix for element ids (`${idPrefix}-${key}`).
  * @returns {void}
  * @remarks Choice fields keep a stored value that is no longer one of the
- * options, so editing an old sample never silently changes its data. Typed
- * fields get enterkeyhint "next", the last one "done" (see enterMovesToNextField).
+ * options, so editing an old sample never silently changes its data; a value
+ * stored under a renamed choice (CHOICE_ALIASES) selects the new name.
+ * Ontology choices show their label without the id. A field with a format
+ * says how to fix a bad value when the user leaves it. Typed fields get
+ * enterkeyhint "next", the last one "done" (see enterMovesToNextField).
  * @example
  * renderMetadataInputs(document.getElementById('metadata-fields'), schema.fields, sample.metadata);
  */
@@ -87,6 +105,17 @@ export function renderMetadataInputs(container, fields, values = {}, idPrefix = 
     const wrapper = document.createElement('div');
     wrapper.className = 'form-field';
     const control = buildControl(field, id, values[field.key] ?? '');
+    if (field.format) {
+      /**
+       * Shows or clears the field's format message after the user leaves it.
+       *
+       * @returns {void}
+       */
+      const checkFormat = () => {
+        showFormatProblems(container, [field], formatProblems([field], { [field.key]: control.value }));
+      };
+      control.addEventListener('change', checkFormat);
+    }
     if (field.type === 'checkbox') {
       const row = document.createElement('div');
       row.className = 'checkbox-field';
@@ -187,6 +216,45 @@ export function flagMissing(container, fields, missingLabels) {
 }
 
 /**
+ * Shows a message under each field whose value has the wrong format, and
+ * removes the messages of the other given fields.
+ *
+ * @param {HTMLElement} container - Element previously filled by renderMetadataInputs.
+ * @param {import('../field-model.js').FieldDef[]} fields - Fields to update.
+ * @param {import('../field-model.js').FormatProblem[]} problems - Problems from formatProblems().
+ * @returns {void}
+ * @remarks The message is an alert tied to its control (aria-describedby), so
+ * a screen reader announces it and reads it again on the control.
+ * @example
+ * showFormatProblems(container, fields, formatProblems(fields, readMetadataInputs(container)));
+ */
+export function showFormatProblems(container, fields, problems) {
+  const byKey = new Map(problems.map((p) => [p.key, p.message]));
+  const keys = new Set(fields.map((f) => f.key));
+  for (const control of container.querySelectorAll('[data-field]')) {
+    const key = control.dataset.field;
+    if (!keys.has(key)) continue;
+    const wrapper = control.closest('.form-field');
+    wrapper.querySelector('.field-error')?.remove();
+    const message = byKey.get(key);
+    wrapper.classList.toggle('field-invalid', Boolean(message));
+    if (!message) {
+      control.removeAttribute('aria-invalid');
+      control.removeAttribute('aria-describedby');
+      continue;
+    }
+    const error = document.createElement('p');
+    error.className = 'field-error';
+    error.id = `${control.id}-error`;
+    error.setAttribute('role', 'alert');
+    error.textContent = message;
+    wrapper.appendChild(error);
+    control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', error.id);
+  }
+}
+
+/**
  * Builds the toast text shown when a save is blocked by missing fields.
  *
  * @param {string[]} missingLabels - Labels returned by missingRequired().
@@ -209,7 +277,8 @@ export function missingMessage(missingLabels) {
  * @returns {{ scannedAt: string, metadata: Record<string, string> }|null} The values to
  *   save, or null when the save is blocked (an error toast says why).
  * @remarks The date and time can be empty: the iOS and Android pickers have a
- * Clear button. Missing fields are highlighted on every call.
+ * Clear button. Missing fields are highlighted, and values with the wrong
+ * format get a message under the field, on every call.
  * @example
  * const values = readSampleForm(container, fields, document.getElementById('sample-datetime'));
  * if (values) await createSample(projectId, { sampleId, ...values });
@@ -218,13 +287,21 @@ export function readSampleForm(container, fields, datetimeInput) {
   const scannedAt = datetimeInput.value;
   const metadata = readMetadataInputs(container);
   const missing = missingRequired(fields, metadata);
+  const problems = formatProblems(fields, metadata);
   flagMissing(container, fields, missing);
+  showFormatProblems(container, fields, problems);
   if (!scannedAt) {
     showToast('Set the date and time before saving.', 'error');
     return null;
   }
   if (missing.length > 0) {
     showToast(missingMessage(missing), 'error');
+    return null;
+  }
+  if (problems.length > 0) {
+    showToast(`Fix before saving: ${problems.map((p) => p.label).join(', ')}`, 'error');
+    const first = container.querySelector('.form-field.field-invalid');
+    if (first && typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return null;
   }
   return { scannedAt, metadata };

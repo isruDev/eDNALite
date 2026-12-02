@@ -2184,11 +2184,21 @@ body.modal-open {
 }
 
 .form-field.field-missing input,
-.form-field.field-missing select {
+.form-field.field-missing select,
+.form-field.field-invalid input {
   border-color: var(--color-error);
   border-width: 2px;
 }
 
-.form-field.field-missing label {
+.form-field.field-missing label,
+.form-field.field-invalid label {
   color: var(--color-error);
+}
+
+/* Inline "how to fix" message under a field with the wrong format.
+   --color-error is set for the light and dark themes. */
+.field-error {
+  color: var(--color-error);
+  font-size: 0.875rem;
+  margin: 2px 0 0;
 }

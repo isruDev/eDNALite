@@ -21,8 +21,14 @@ test.use({
 /** Fixed "now": 10:30 local, 14:30 UTC, so filenames and edit-log stamps are known. */
 const NOW = new Date('2026-06-15T10:30:00-04:00');
 
-const FIXED_HEADERS = ['Project Name', 'eventID', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'GPS Accuracy', 'Photo'];
-const AQUATIC_LABELS = PRESETS.aquatic.fields.map((f) => f.label);
+/** Columns of every export (docs/data-dictionary.md). */
+const ALWAYS_COLUMNS = ['samp_name', 'project_name', 'collection_date', 'lat_lon', 'geodeticDatum',
+  'preparations', 'dynamicProperties', 'misc_param', 'edit_log'];
+/** Columns of an Aquatic eDNA export, in order (custom fields go to misc_param). */
+const AQUATIC_COLUMNS = ['samp_name', 'project_name', 'collection_date', 'lat_lon', 'geodeticDatum',
+  'recordedBy', 'geo_loc_name', 'env_broad_scale', 'env_local_scale', 'env_medium', 'preparations',
+  'dynamicProperties', 'samp_collect_device', 'samp_vol_we_dna_ext', 'size_frac', 'samp_store_sol',
+  'samp_store_temp', 'samp_stor_device', 'temp', 'ph', 'conduc', 'turbidity', 'depth', 'misc_param', 'edit_log'];
 const WEATHER = 'Overcast, "light" rain';
 
 /**
@@ -61,7 +67,7 @@ async function buildExportProject(page) {
 }
 
 test.describe('Export files', () => {
-  test('CSV download has Darwin Core headers and every saved value', async ({ page }) => {
+  test('CSV download has MIxS / Darwin Core columns and every saved value', async ({ page }) => {
     await stubShare(page, 'download');
     await buildExportProject(page);
 
@@ -73,33 +79,43 @@ test.describe('Export files', () => {
     const file = await exportAs(page, 'CSV');
     expect(file.filename).toBe('Export_Lake_2026-06-15.csv');
     const { headers, rows } = parseCsv(file.buffer);
-    expect(headers).toEqual([...FIXED_HEADERS, ...AQUATIC_LABELS, 'Weather', 'edit_log']);
-    expect(rows.map((r) => r.eventID)).toEqual(['EX-002', 'EX-001']);
+    expect(headers).toEqual(AQUATIC_COLUMNS);
+    expect(rows.map((r) => r.samp_name)).toEqual(['EX-002', 'EX-001']);
 
     const first = rows[1];
     expect(first).toMatchObject({
-      'Project Name': 'Export Lake',
-      eventID: 'EX-001',
-      eventDate: '2026-06-14T09:00',
-      decimalLatitude: '44.5667',
-      decimalLongitude: '-76.3167',
-      'GPS Accuracy': '8',
-      Photo: '',
-      'Sampler(s)': 'LS, AT',
-      'Sample Type': 'Field Sample',
-      'Volume Filtered (mL)': '1000',
-      'Filter Material & Pore Size': '0.22 µm Sterivex (PES)',
-      'Preservation Method': 'Frozen (-20°C)',
-      pH: '7.4',
-      'Turbidity (NTU) / Secchi (m)': '',
-      'QA/QC: Sterile Gloves Worn?': 'true',
-      Weather: WEATHER,
+      samp_name: 'EX-001',
+      project_name: 'Export Lake',
+      collection_date: '2026-06-14T09:00:00-04:00',
+      lat_lon: '44.5667 -76.3167',
+      geodeticDatum: 'WGS84',
+      recordedBy: 'LS, AT',
+      geo_loc_name: 'Canada: Ontario, Lake Opinicon',
+      env_broad_scale: 'freshwater lake biome [ENVO:01000252]',
+      env_local_scale: 'lake [ENVO:00000020]',
+      env_medium: 'fresh water [ENVO:00002011]',
+      preparations: 'aquatic_eDNA',
+      dynamicProperties: '{"sample_type": "sample"}',
+      samp_collect_device: 'Peristaltic pump',
+      samp_vol_we_dna_ext: '1000 milliliter',
+      size_frac: '0.22 micrometer',
+      samp_store_sol: 'none',
+      samp_store_temp: '-20 degree Celsius',
+      samp_stor_device: '',
+      ph: '7.4',
+      turbidity: '',
+      misc_param: [
+        'GPS accuracy;8 m', 'Filter material;Sterivex (PES)', 'QA/QC: Sterile Gloves Worn?;true',
+        'QA/QC: Gear Decontaminated?;true', 'QA/QC: Sample Sealed & Shaded?;true', `Weather;${WEATHER}`,
+      ].join(' | '),
       edit_log: '2026-06-15T14:30:00.000Z pH: 7.1 -> 7.4',
     });
-    expect(rows[0]).toMatchObject({ 'Sample Type': 'Field Negative Control (Blank)', pH: '', edit_log: '' });
+    expect(rows[0]).toMatchObject({
+      dynamicProperties: '{"sample_type": "field negative control"}', ph: '', edit_log: '',
+    });
   });
 
-  test('SQLite download opens, has typed columns, and matches the CSV', async ({ page }) => {
+  test('SQLite download opens, has the CSV columns as text, and matches the CSV', async ({ page }) => {
     await stubShare(page, 'download');
     await buildExportProject(page);
 
@@ -107,27 +123,18 @@ test.describe('Export files', () => {
     expect(sqlite.filename).toBe('Export_Lake_2026-06-15.db');
     expect(sqlite.buffer.subarray(0, 15).toString('latin1')).toBe('SQLite format 3');
     const { columns, rows } = await readSqliteTable(sqlite.buffer);
-    expect(columns.slice(0, 7))
-      .toEqual(['project_name', 'eventID', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'gps_accuracy', 'photo']);
-    expect(columns).toHaveLength(FIXED_HEADERS.length + AQUATIC_LABELS.length + 2);
-    expect(columns).toEqual(expect.arrayContaining([
-      'sampler_s', 'volume_filtered_ml', 'ph', 'conductivity_s_cm', 'qa_qc_sterile_gloves_worn', 'weather',
-    ]));
-    expect(columns.at(-1)).toBe('edit_log');
-    expect(new Set(columns).size).toBe(columns.length);
+    expect(columns).toEqual(AQUATIC_COLUMNS);
 
-    expect(rows.map((r) => r.eventID)).toEqual(['EX-002', 'EX-001']);
+    expect(rows.map((r) => r.samp_name)).toEqual(['EX-002', 'EX-001']);
     expect(rows[1]).toMatchObject({
       project_name: 'Export Lake',
-      eventDate: '2026-06-14T09:00',
-      decimalLatitude: 44.5667,
-      decimalLongitude: -76.3167,
-      gps_accuracy: 8,
-      sampler_s: 'LS, AT',
+      collection_date: '2026-06-14T09:00:00-04:00',
+      lat_lon: '44.5667 -76.3167',
+      recordedBy: 'LS, AT',
       ph: '7.4',
-      weather: WEATHER,
       edit_log: '2026-06-15T14:30:00.000Z pH: 7.1 -> 7.4',
     });
+    expect(rows[1].misc_param).toContain(`Weather;${WEATHER}`);
 
     const csv = parseCsv((await exportAs(page, 'CSV')).buffer);
     const sqliteAsText = rows.map((row) => columns.map((c) => (row[c] == null ? '' : String(row[c]))));
@@ -152,10 +159,10 @@ test.describe('Export files', () => {
     await expect(page.locator('#dashboard-fields .field-tag')).toHaveText(['Notes']);
 
     const csv = parseCsv((await exportAs(page, 'CSV')).buffer);
-    expect(csv.headers).toHaveLength(FIXED_HEADERS.length + 3);
-    expect(Object.values(csv.rows[0])).toContain('Sunny');
+    expect(csv.headers).toEqual(ALWAYS_COLUMNS);
+    expect(csv.rows[0].misc_param).toMatch(/(^| \| )custom_[^;|]+;Sunny$/);
     const sqlite = await readSqliteTable((await exportAs(page, 'SQLite')).buffer);
-    expect(Object.values(sqlite.rows[0])).toContain('Sunny');
+    expect(sqlite.rows[0].misc_param).toBe(csv.rows[0].misc_param);
   });
 });
 
@@ -325,7 +332,7 @@ test.describe('Template files and summary', () => {
     await chooser.setFiles({ name: file.filename, mimeType: 'application/json', buffer: file.buffer });
     await expect(page.locator('#dashboard-title')).toHaveText('Bog Tissue 2');
     await expect(toast(page, 'Template imported')).toBeVisible();
-    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(18);
+    await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(23);
 
     const projects = await readStore(page, 'projects');
     const [original, imported] = ['Bog Tissue', 'Bog Tissue 2'].map((title) => projects.find((p) => p.title === title));

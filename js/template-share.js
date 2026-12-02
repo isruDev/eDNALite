@@ -1,6 +1,6 @@
 // Template files (share a project's fields with other collectors) and the
 // plain-text metadata summary for a methods section.
-import { BUILTIN_FIELDS } from './field-model.js';
+import { BUILTIN_FIELDS, FIELD_FORMATS } from './field-model.js';
 
 /** Format marker written into every template file. */
 export const TEMPLATE_FORMAT = 'ednalite-template';
@@ -120,6 +120,9 @@ function parseField(raw, index, seenKeys) {
   }
   for (const prop of OPTIONAL_STRING_PROPS) {
     if (isText(f[prop])) field[prop] = f[prop];
+  }
+  if (typeof f.format === 'string' && Object.prototype.hasOwnProperty.call(FIELD_FORMATS, f.format)) {
+    field.format = /** @type {import('./field-model.js').FieldFormat} */ (f.format);
   }
 
   seenKeys.add(field.key);
