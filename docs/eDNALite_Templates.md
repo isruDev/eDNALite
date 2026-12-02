@@ -1,13 +1,13 @@
 # eDNALite metadata templates
 
-The two built-in templates, field by field. This file is the source of truth for `js/templates.js`: the test `tests/template-presets.test.js` fails when a label, status, data type, or pick-list value in the code differs from a table below.
+This file lists the two built-in templates, field by field. It is the source of truth for `js/templates.js`. The test `tests/template-presets.test.js` fails when a label, a status, a pick list, or a checkbox or numeric data type in the code differs from a table below. The test does not compare the Darwin Core and MIxS terms, so keep the terms in the code equal to the tables by hand.
 
 How to read the tables:
 
-- **Data Type** — `Text` is a text input. `Numeric` is a text input with a decimal keypad; the value is stored as typed. `Controlled Vocabulary` is a pick list of the values in the last column. `Boolean (Checkbox)` is a checkbox stored as `true` or `false`. `Text / Numeric` is a text input.
-- **Status** — `Required` fields must be filled in and `Required (QA/QC)` boxes must be checked before a sample can be saved. `Optional` fields can be left empty. `Required (Locked)` rows are recorded by the app for every sample and cannot be turned off. The photo row is offered for every sample and can be skipped. All other rows can be turned off per project.
-- **Darwin Core / MIxS term** — stored with each field, written to the shared template file, and listed by **Copy Summary**. Export columns for template fields use the UI label, not the term.
-- A term check against the published standards is in [term-verification.md](term-verification.md).
+- **Data Type.** `Text` is a text input. `Numeric` is a text input with a decimal keypad; the app stores the value as typed. `Controlled Vocabulary` is a pick list of the values in the last column. `Boolean (Checkbox)` is a checkbox stored as `true` or `false`. `Text / Numeric` is a text input.
+- **Status.** `Required` fields must have a value, and `Required (QA/QC)` boxes must be checked, before the app saves a sample. `Optional` fields can stay empty. The app records `Required (Locked)` rows for every sample; you cannot turn them off. The app offers the photo row for every sample; you can skip it. You can turn off all other rows for a project.
+- **Darwin Core / MIxS term.** The app stores the terms with each field, writes them to the template file, and lists them in **Copy Summary**. The export columns of template fields use the UI label, not the term.
+- [term-verification.md](term-verification.md) compares each term with the published standards.
 
 How the app records the locked rows:
 
@@ -15,21 +15,21 @@ How the app records the locked rows:
 | :--- | :--- | :--- |
 | Sample ID | Scanned QR code or barcode, or typed | `eventID` |
 | Collection Date & Time | Device clock, local time, `YYYY-MM-DDTHH:MM` (no seconds, no time zone offset) | `eventDate` |
-| Latitude, Longitude | Device GPS, decimal degrees; empty when a sample is saved without a fix | `decimalLatitude`, `decimalLongitude` |
+| Latitude, Longitude | Device GPS, decimal degrees; empty when a sample is saved without a GPS fix (a position reading) | `decimalLatitude`, `decimalLongitude` |
 | GPS Accuracy (m) | Horizontal accuracy reported by the device | `GPS Accuracy` / `gps_accuracy` |
 | Geodetic Datum | Not stored and not exported. Device GPS coordinates are WGS84. | none |
-| Site Photo | Optional. Filename only; the image is saved to the device. | `Photo` / `photo` |
+| Site Photo | Optional. The app stores the filename only; the image is saved to the device as a file. | `Photo` / `photo` |
 
 ### Table A: FAIReDNA / MIxS / DwC Aquatic eDNA Template
 
 | eDNALite UI Label | Data Type | Status | Darwin Core (DwC) Term | MIxS v6.0 / FAIReDNA Term | Description / Controlled Vocabulary / Units |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Sample ID** | Text (QR / Manual) | Required (Locked) | `materialSampleID` / `eventID` | `samp_name` | Unique alphanumeric identifier affixed to the sample container or filter housing. |
-| **Collection Date & Time** | Datetime (Auto) | Required (Locked) | `eventDate` | `collection_date` | ISO 8601 timestamp (`YYYY-MM-DDTHH:MM:SS±hh:mm`). |
+| **Collection Date & Time** | Datetime (Auto) | Required (Locked) | `eventDate` | `collection_date` | Local date and time in ISO 8601 form (`YYYY-MM-DDTHH:MM`), with no seconds and no time zone offset. |
 | **Latitude** | Numeric (Auto GPS) | Required (Locked) | `decimalLatitude` | `decimalLatitude` (`lat_lon`) | Geodetic latitude in decimal degrees. |
 | **Longitude** | Numeric (Auto GPS) | Required (Locked) | `decimalLongitude` | `decimalLongitude` (`lat_lon`) | Geodetic longitude in decimal degrees. |
 | **GPS Accuracy (m)** | Numeric (Auto GPS) | Required (Locked) | `coordinateUncertaintyInMeters` | `coord_uncert` | Horizontal GPS accuracy estimate in meters (warns if >15 m). |
-| **Geodetic Datum** | Text (Auto Default) | Required (Locked) | `geodeticDatum` | `geodeticDatum` | Defaults to `WGS84`. |
+| **Geodetic Datum** | Text (Auto Default) | Required (Locked) | `geodeticDatum` | `geodeticDatum` | Always `WGS84`, the datum of device GPS. The app does not store or export this row. |
 | **Sampler(s)** | Text | Required | `recordedBy` | `samp_collect_by` | Name(s) or initials of personnel collecting the sample. |
 | **Site / Location Name** | Text | Required | `locality` / `locationID` | `geo_loc_name` | Standardized geographic description (e.g., `Canada: Ontario, Lake Opinicon`). |
 | **Sample Type** | Controlled Vocabulary | Required | `basisOfRecord` (`MaterialSample`) | `samp_type` / `neg_cont_type` | `Field Sample`, `Field Negative Control (Blank)`, `Equipment Blank`. |
@@ -54,11 +54,11 @@ How the app records the locked rows:
 | eDNALite UI Label | Data Type | Status | Darwin Core (DwC) Term | MIxS v6.0 (Host / Plant) Term | Description / Controlled Vocabulary / Units |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Sample ID** | Text (QR / Manual) | Required (Locked) | `materialSampleID` / `occurrenceID` | `samp_name` | Unique identifier affixed to the cryovial, zip-lock bag, or coin envelope. |
-| **Collection Date & Time** | Datetime (Auto) | Required (Locked) | `eventDate` | `collection_date` | ISO 8601 timestamp (`YYYY-MM-DDTHH:MM:SS±hh:mm`). |
+| **Collection Date & Time** | Datetime (Auto) | Required (Locked) | `eventDate` | `collection_date` | Local date and time in ISO 8601 form (`YYYY-MM-DDTHH:MM`), with no seconds and no time zone offset. |
 | **Latitude** | Numeric (Auto GPS) | Required (Locked) | `decimalLatitude` | `decimalLatitude` (`lat_lon`) | Geodetic latitude in decimal degrees. |
 | **Longitude** | Numeric (Auto GPS) | Required (Locked) | `decimalLongitude` | `decimalLongitude` (`lat_lon`) | Geodetic longitude in decimal degrees. |
 | **GPS Accuracy (m)** | Numeric (Auto GPS) | Required (Locked) | `coordinateUncertaintyInMeters` | `coord_uncert` | Horizontal GPS accuracy estimate in meters (warns if >15 m). |
-| **Geodetic Datum** | Text (Auto Default) | Required (Locked) | `geodeticDatum` | `geodeticDatum` | Defaults to `WGS84`. |
+| **Geodetic Datum** | Text (Auto Default) | Required (Locked) | `geodeticDatum` | `geodeticDatum` | Always `WGS84`, the datum of device GPS. The app does not store or export this row. |
 | **Collector(s)** | Text | Required | `recordedBy` | `samp_collect_by` | Name(s) or initials of field personnel collecting the specimen. |
 | **Site / Locality Name** | Text | Required | `locality` / `locationID` | `geo_loc_name` | Standardized geographic description of the sampling site. |
 | **Organism Group** | Controlled Vocabulary | Required | `kingdom` / `taxonRank` | `env_broad_scale` | `Animalia (Vertebrate)`, `Animalia (Invertebrate)`, `Plantae (Vascular)`, `Plantae (Bryophyte/Algae)`, `Fungi/Lichen`. |
