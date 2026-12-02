@@ -1,9 +1,9 @@
 // js/views/file-handover.js
-// Tells the user where a shared or downloaded file went, and asks for a tap
-// when the phone refuses to open the share sheet for a photo.
+// Tells the user where a shared or downloaded file went, and asks how to save
+// a new photo (download or share sheet).
 import { showToast } from '../ui.js';
 import { SHARE_OUTCOME } from '../file-share.js';
-import { savePhotoToDevice } from '../photo.js';
+import { downloadPhoto, sharePhoto } from '../photo.js';
 import { showChoiceDialog } from './choice-dialog.js';
 
 /** Sentence for a refused share whose file is now in the Downloads folder. */
@@ -80,30 +80,71 @@ export async function reportHandover(outcome, fileName, { refusedMessage, action
 }
 
 /**
- * Saves a photo through the share sheet. When the phone refuses the share
- * (iOS: the share did not follow a tap), asks for one tap and tries again.
+ * Result of one tap in the photo dialog.
+ *
+ * @typedef {{ saved: true }|{ saved: false, reason: string }} PhotoAttempt
+ */
+
+/** Sentence under "Photo not saved yet", per way a save can fail. */
+const PHOTO_NOT_SAVED = Object.freeze({
+  [SHARE_OUTCOME.DISMISSED]: 'The share screen closed before the photo was sent.',
+  [SHARE_OUTCOME.REFUSED]: 'This phone did not open the share screen.',
+  failed: 'The phone could not save the photo.',
+});
+
+/**
+ * Runs one save of the photo dialog and says whether the photo is now safe.
+ *
+ * @param {() => Promise<import('../file-share.js').SHARE_OUTCOME>} save - downloadPhoto or sharePhoto, bound to the photo.
+ * @returns {Promise<PhotoAttempt>} saved true for a share or a download; otherwise why not.
+ * @remarks Never rejects: a failure is logged and reported as not saved, so
+ * the dialog can offer the other button.
+ */
+async function attemptPhotoSave(save) {
+  try {
+    const outcome = await save();
+    if (outcome === SHARE_OUTCOME.SHARED || outcome === SHARE_OUTCOME.DOWNLOADED) return { saved: true };
+    return { saved: false, reason: PHOTO_NOT_SAVED[outcome] ?? PHOTO_NOT_SAVED.failed };
+  } catch (err) {
+    console.error('Photo save error:', err);
+    return { saved: false, reason: PHOTO_NOT_SAVED.failed };
+  }
+}
+
+/**
+ * Asks how to keep a new photo: "Save to phone" (download) or "Send / share"
+ * (share sheet). Asks again until the photo is saved or the user taps Not now.
  *
  * @param {File} file - The photo to save.
- * @returns {Promise<boolean>} True when the photo was shared, downloaded, or
- *   the share sheet was closed by the user; false when the user tapped Not now
- *   (or dismissed the dialog).
- * @throws {DOMException} Any share failure that shareOrDownloadFile does not handle.
- * @remarks The first try does not download on refusal: on iOS a download
- * also needs a tap, and standalone apps handle downloads badly. The retry
- * runs inside the Save photo tap and downloads if the share is refused again.
- * A closed share sheet counts as saved, as it always has.
+ * @returns {Promise<boolean>} True when the photo was downloaded or shared;
+ *   false when the user tapped Not now or dismissed the dialog.
+ * @remarks Every attempt starts inside a tap on the dialog, which gives the
+ * fresh user activation that iOS needs for a share or a download. A closed
+ * share sheet, a refused share, or a failed save is NOT a save: the dialog
+ * comes back as "Photo not saved yet" with the same buttons.
  * @example
- * if (!(await savePhotoOrAsk(photo))) showToast('Photo not saved', 'warning');
+ * if (!(await askToSavePhoto(photo))) showToast('The photo was not saved to this phone.', 'warning');
  */
-export async function savePhotoOrAsk(file) {
-  const outcome = await savePhotoToDevice(file, { downloadIfRefused: false });
-  if (outcome !== SHARE_OUTCOME.REFUSED) return true;
-  const { acted } = await showFileDialog({
-    title: 'Save the photo to this phone',
-    fileName: file.name,
-    message: 'The phone did not open the save screen on its own. Tap Save photo to save it.',
-    closeLabel: 'Not now',
-    action: { label: 'Save photo', run: () => savePhotoToDevice(file) },
-  });
-  return acted;
+export async function askToSavePhoto(file) {
+  let title = 'Save the photo';
+  let message = 'Save it to this phone, or send it to an app or a person.';
+  for (;;) {
+    /** @type {{ value: 'save'|'share'|'skip', result?: PhotoAttempt }} */
+    const { value, result } = await showChoiceDialog({
+      title,
+      fileName: file.name,
+      message,
+      className: 'file-dialog photo-dialog',
+      dismissValue: 'skip',
+      choices: [
+        { label: 'Save to phone', value: 'save', primary: true, run: () => attemptPhotoSave(() => downloadPhoto(file)) },
+        { label: 'Send / share', value: 'share', run: () => attemptPhotoSave(() => sharePhoto(file)) },
+        { label: 'Not now', value: 'skip' },
+      ],
+    });
+    if (value === 'skip' || !result) return false;
+    if (result.saved) return true;
+    title = 'Photo not saved yet';
+    message = `${result.reason} Tap Save to phone to keep it on this phone, or Send / share to try again.`;
+  }
 }

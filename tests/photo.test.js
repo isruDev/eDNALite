@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { capturePhoto, savePhotoToDevice } from '../js/photo.js';
+import { capturePhoto, downloadPhoto, sharePhoto } from '../js/photo.js';
 
 /**
  * Stands in for the camera: captures the file input that capturePhoto opens.
@@ -90,24 +90,47 @@ describe('capturePhoto', () => {
   });
 });
 
-describe('savePhotoToDevice', () => {
+describe('downloadPhoto', () => {
+  it('downloads the photo through a link, even when the phone could share it', async () => {
+    vi.useFakeTimers();
+    const share = vi.fn();
+    vi.stubGlobal('navigator', { canShare: () => true, share });
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:photo');
+    URL.revokeObjectURL = vi.fn();
+    const names = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click() { names.push(this.download); });
+    const photo = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
+
+    const done = downloadPhoto(photo);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(done).resolves.toBe('downloaded');
+
+    expect(names).toEqual(['Lake_S-1.jpg']);
+    expect(share).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+});
+
+describe('sharePhoto', () => {
   it('opens the share sheet with the photo', async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { canShare: () => true, share });
     const photo = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
 
-    await expect(savePhotoToDevice(photo)).resolves.toBe('shared');
+    await expect(sharePhoto(photo)).resolves.toBe('shared');
 
     expect(share).toHaveBeenCalledWith({ files: [photo] });
   });
 
-  it('passes a refused share back to the caller, without downloading, when asked to', async () => {
-    const refused = new DOMException('Not a user tap', 'NotAllowedError');
-    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockRejectedValue(refused) });
+  it.each([
+    ['NotAllowedError', 'refused'],
+    ['AbortError', 'dismissed'],
+  ])('reports %s as %s, without downloading', async (name, outcome) => {
+    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockRejectedValue(new DOMException('x', name)) });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const photo = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
 
-    await expect(savePhotoToDevice(photo, { downloadIfRefused: false })).resolves.toBe('refused');
+    await expect(sharePhoto(photo)).resolves.toBe(outcome);
 
     expect(click).not.toHaveBeenCalled();
   });

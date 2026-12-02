@@ -14,13 +14,14 @@ vi.mock('../../js/ui.js', () => ({
 }));
 
 vi.mock('../../js/photo.js', () => ({
-  savePhotoToDevice: vi.fn(),
+  downloadPhoto: vi.fn(),
+  sharePhoto: vi.fn(),
 }));
 
 import { showToast } from '../../js/ui.js';
-import { savePhotoToDevice } from '../../js/photo.js';
+import { downloadPhoto, sharePhoto } from '../../js/photo.js';
 import { SHARE_OUTCOME } from '../../js/file-share.js';
-import { showFileDialog, reportHandover, savePhotoOrAsk } from '../../js/views/file-handover.js';
+import { showFileDialog, reportHandover, askToSavePhoto } from '../../js/views/file-handover.js';
 
 const PHOTO = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
 
@@ -171,47 +172,90 @@ describe('reportHandover', () => {
   });
 });
 
-describe('savePhotoOrAsk', () => {
-  it('saves through the share sheet first, without the download fallback', async () => {
-    savePhotoToDevice.mockResolvedValue(SHARE_OUTCOME.SHARED);
-    await expect(savePhotoOrAsk(PHOTO)).resolves.toBe(true);
-    expect(savePhotoToDevice).toHaveBeenCalledWith(PHOTO, { downloadIfRefused: false });
+describe('askToSavePhoto', () => {
+  /** Buttons of the photo dialog, top to bottom. */
+  const PHOTO_BUTTONS = ['Save to phone', 'Send / share', 'Not now'];
+
+  /**
+   * Lists the labels of the open dialog's buttons.
+   *
+   * @returns {string[]} Button texts, top to bottom.
+   */
+  const buttonLabels = () => [...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent);
+
+  beforeEach(() => {
+    downloadPhoto.mockReset();
+    sharePhoto.mockReset();
+  });
+
+  it('asks first: nothing is shared or downloaded before a tap', async () => {
+    askToSavePhoto(PHOTO);
+    await settle();
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Save the photo');
+    expect(document.querySelector('.choice-dialog-name').textContent).toBe('Lake_S-1.jpg');
+    expect(buttonLabels()).toEqual(PHOTO_BUTTONS);
+    expect(downloadPhoto).not.toHaveBeenCalled();
+    expect(sharePhoto).not.toHaveBeenCalled();
+  });
+
+  it('Save to phone downloads the photo inside the tap and counts as saved', async () => {
+    downloadPhoto.mockResolvedValue(SHARE_OUTCOME.DOWNLOADED);
+    const saved = askToSavePhoto(PHOTO);
+    await settle();
+    dialogButton('Save to phone').click();
+    expect(downloadPhoto).toHaveBeenCalledWith(PHOTO);
+    await expect(saved).resolves.toBe(true);
     expect(document.querySelector('.modal-overlay')).toBeNull();
   });
 
-  it.each([SHARE_OUTCOME.DOWNLOADED, SHARE_OUTCOME.DISMISSED])('counts %s as saved', async (outcome) => {
-    savePhotoToDevice.mockResolvedValue(outcome);
-    await expect(savePhotoOrAsk(PHOTO)).resolves.toBe(true);
-  });
-
-  it('asks for a tap when the share is refused, and Save photo tries again with the fallback', async () => {
-    savePhotoToDevice.mockResolvedValueOnce(SHARE_OUTCOME.REFUSED).mockResolvedValueOnce(SHARE_OUTCOME.SHARED);
-    const saved = savePhotoOrAsk(PHOTO);
+  it.each([SHARE_OUTCOME.SHARED, SHARE_OUTCOME.DOWNLOADED])('Send / share counts %s as saved', async (outcome) => {
+    sharePhoto.mockResolvedValue(outcome);
+    const saved = askToSavePhoto(PHOTO);
     await settle();
-
-    expect(document.getElementById('choice-dialog-title').textContent).toBe('Save the photo to this phone');
-    expect(document.querySelector('.choice-dialog-name').textContent).toBe('Lake_S-1.jpg');
-    expect(document.querySelector('.modal-dialog p:not(.choice-dialog-name)').textContent).not.toMatch(/storage/i);
-    expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent)).toEqual(['Save photo', 'Not now']);
-
-    dialogButton('Save photo').click();
-
-    expect(savePhotoToDevice).toHaveBeenLastCalledWith(PHOTO);
+    dialogButton('Send / share').click();
+    expect(sharePhoto).toHaveBeenCalledWith(PHOTO);
     await expect(saved).resolves.toBe(true);
   });
 
-  it('reports not saved when the user taps Not now', async () => {
-    savePhotoToDevice.mockResolvedValue(SHARE_OUTCOME.REFUSED);
-    const saved = savePhotoOrAsk(PHOTO);
+  it.each([
+    ['a closed share sheet', () => sharePhoto.mockResolvedValueOnce(SHARE_OUTCOME.DISMISSED), 'Send / share'],
+    ['a refused share', () => sharePhoto.mockResolvedValueOnce(SHARE_OUTCOME.REFUSED), 'Send / share'],
+    ['a failed share', () => sharePhoto.mockRejectedValueOnce(new DOMException('x', 'DataError')), 'Send / share'],
+    ['a failed download', () => downloadPhoto.mockRejectedValueOnce(new Error('no space')), 'Save to phone'],
+  ])('%s is not saved: the choice comes back until the photo is saved', async (_case, arrange, label) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    arrange();
+    downloadPhoto.mockResolvedValue(SHARE_OUTCOME.DOWNLOADED);
+    const saved = askToSavePhoto(PHOTO);
     await settle();
-    dialogButton('Not now').click();
-    await expect(saved).resolves.toBe(false);
-    expect(savePhotoToDevice).toHaveBeenCalledTimes(1);
+    dialogButton(label).click();
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Photo not saved yet'));
+    expect(buttonLabels()).toEqual(PHOTO_BUTTONS);
+    expect(document.querySelector('.choice-dialog-name').textContent).toBe('Lake_S-1.jpg');
+
+    dialogButton('Save to phone').click();
+    await expect(saved).resolves.toBe(true);
+    consoleError.mockRestore();
   });
 
-  it('rejects when the share fails for another reason', async () => {
-    const failure = new DOMException('Share target failed', 'DataError');
-    savePhotoToDevice.mockRejectedValue(failure);
-    await expect(savePhotoOrAsk(PHOTO)).rejects.toBe(failure);
+  it('Not now, Escape, or Back leave the photo not saved', async () => {
+    const byButton = askToSavePhoto(PHOTO);
+    await settle();
+    dialogButton('Not now').click();
+    await expect(byButton).resolves.toBe(false);
+
+    const byEscape = askToSavePhoto(PHOTO);
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await expect(byEscape).resolves.toBe(false);
+
+    sharePhoto.mockResolvedValueOnce(SHARE_OUTCOME.DISMISSED);
+    const afterClosedSheet = askToSavePhoto(PHOTO);
+    await settle();
+    dialogButton('Send / share').click();
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Photo not saved yet'));
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await expect(afterClosedSheet).resolves.toBe(false);
+    expect(downloadPhoto).not.toHaveBeenCalled();
   });
 });

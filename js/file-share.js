@@ -67,6 +67,24 @@ async function downloadAndSettle(file) {
 }
 
 /**
+ * Downloads a file without offering the share sheet: on Android this is the
+ * only way a file reaches the phone's own storage.
+ *
+ * @param {File} file - The file to download. Its name is the suggested filename.
+ * @returns {Promise<SHARE_OUTCOME>} SHARE_OUTCOME.DOWNLOADED, once the download
+ *   counts as started (DOWNLOAD_SETTLE_MS after the link click).
+ * @throws {Error} When the browser cannot make a download link for the file.
+ * @remarks Call it inside a tap: iOS asks before a download that does not
+ * follow one.
+ * @example
+ * await downloadFileToDevice(new File([blob], 'Lake_S-1.jpg', { type: 'image/jpeg' }));
+ */
+export async function downloadFileToDevice(file) {
+  await downloadAndSettle(file);
+  return SHARE_OUTCOME.DOWNLOADED;
+}
+
+/**
  * Shares a file through the Web Share API, or downloads it when the browser
  * cannot share it.
  *

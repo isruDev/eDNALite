@@ -25,13 +25,29 @@ vi.mock('../../js/app.js', () => ({
 
 vi.mock('../../js/photo.js', () => ({
   capturePhoto: vi.fn(),
-  savePhotoToDevice: vi.fn(),
+  downloadPhoto: vi.fn(),
+  sharePhoto: vi.fn(),
 }));
 
 import { getSample, getProject, parseProject, updateSample, deleteSample } from '../../js/db.js';
 import { showView, showToast, confirmDialog, vibrate } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
-import { capturePhoto, savePhotoToDevice } from '../../js/photo.js';
+import { capturePhoto, downloadPhoto, sharePhoto } from '../../js/photo.js';
+
+/**
+ * Waits for the photo dialog and taps one of its buttons.
+ *
+ * @param {string} label - 'Save to phone', 'Send / share', or 'Not now'.
+ * @returns {Promise<void>} Resolves after the tap.
+ */
+async function tapPhotoChoice(label) {
+  let button;
+  await vi.waitFor(() => {
+    button = [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === label);
+    expect(button).toBeDefined();
+  });
+  button.click();
+}
 import { renderSampleDetail, renderSampleEdit } from '../../js/views/sample-detail.js';
 
 const MOCK_PROJECT = { id: 'proj-1', content: 'River Study\nSite\nCollector' };
@@ -94,7 +110,8 @@ beforeEach(() => {
   updateSample.mockResolvedValue(undefined);
   deleteSample.mockResolvedValue(undefined);
   capturePhoto.mockResolvedValue(null);
-  savePhotoToDevice.mockResolvedValue(undefined);
+  downloadPhoto.mockResolvedValue('downloaded');
+  sharePhoto.mockResolvedValue('shared');
 });
 
 describe('renderSampleDetail', () => {
@@ -206,62 +223,46 @@ describe('renderSampleDetail', () => {
     expect(addBtn).not.toBeNull();
   });
 
-  it('Add Photo saves the photo to the device and records its filename', async () => {
+  it('Add Photo asks how to save the photo; Save to phone downloads it and records its filename', async () => {
     const photo = new File(['data'], 'River_Study_S-001.jpg', { type: 'image/jpeg' });
     capturePhoto.mockResolvedValue(photo);
+    downloadPhoto.mockResolvedValue('downloaded');
     await renderSampleDetail('sample-1');
 
     document.getElementById('add-photo-detail-btn').click();
+    await tapPhotoChoice('Save to phone');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Photo added'));
 
     expect(capturePhoto).toHaveBeenCalledWith('River Study', 'S-001');
-    expect(savePhotoToDevice).toHaveBeenCalledWith(photo, { downloadIfRefused: false });
+    expect(downloadPhoto).toHaveBeenCalledWith(photo);
     expect(updateSample).toHaveBeenCalledWith('sample-1', { photoFilename: 'River_Study_S-001.jpg' });
   });
 
-  it('Retake Photo reports a photo that cannot be saved and leaves the record alone', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    getSample.mockResolvedValue({ ...MOCK_SAMPLE, photoFilename: 'old.jpg' });
-    capturePhoto.mockResolvedValue(new File(['data'], 'River_Study_S-001.jpg', { type: 'image/jpeg' }));
-    savePhotoToDevice.mockRejectedValue(new Error('share failed'));
-    await renderSampleDetail('sample-1');
-
-    document.getElementById('retake-photo-detail-btn').click();
-    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Photo not saved'), 'error'));
-
-    expect(showToast).not.toHaveBeenCalledWith(expect.stringMatching(/storage/i), 'error');
-    expect(updateSample).not.toHaveBeenCalled();
-    consoleError.mockRestore();
-  });
-
-  it('Retake Photo asks for a tap when the phone refuses the share, and Save photo records it', async () => {
+  it('Retake Photo: a closed share sheet is not a save; the choice stays until the photo is saved', async () => {
     getSample.mockResolvedValue({ ...MOCK_SAMPLE, photoFilename: 'old.jpg' });
     const photo = new File(['data'], 'River_Study_S-001.jpg', { type: 'image/jpeg' });
     capturePhoto.mockResolvedValue(photo);
-    savePhotoToDevice.mockResolvedValueOnce('refused').mockResolvedValueOnce('shared');
+    sharePhoto.mockResolvedValueOnce('dismissed').mockResolvedValueOnce('shared');
     await renderSampleDetail('sample-1');
 
     document.getElementById('retake-photo-detail-btn').click();
-    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')).not.toBeNull());
-    expect(document.getElementById('choice-dialog-title').textContent).toBe('Save the photo to this phone');
-    expect(document.querySelector('.choice-dialog-name').textContent).toBe('River_Study_S-001.jpg');
+    await tapPhotoChoice('Send / share');
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Photo not saved yet'));
     expect(updateSample).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
 
-    [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Save photo').click();
+    await tapPhotoChoice('Send / share');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Photo retaken'));
-
-    expect(savePhotoToDevice).toHaveBeenLastCalledWith(photo);
+    expect(sharePhoto).toHaveBeenCalledTimes(2);
     expect(updateSample).toHaveBeenCalledWith('sample-1', { photoFilename: 'River_Study_S-001.jpg' });
   });
 
   it('Not now leaves the record alone and says the photo was not saved, without blaming storage', async () => {
     capturePhoto.mockResolvedValue(new File(['data'], 'River_Study_S-001.jpg', { type: 'image/jpeg' }));
-    savePhotoToDevice.mockResolvedValue('refused');
     await renderSampleDetail('sample-1');
 
     document.getElementById('add-photo-detail-btn').click();
-    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')).not.toBeNull());
-    [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Not now').click();
+    await tapPhotoChoice('Not now');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
 
     const [message, type] = showToast.mock.calls[0];
@@ -270,17 +271,19 @@ describe('renderSampleDetail', () => {
     expect(message).not.toMatch(/storage/i);
     expect(type).toBe('warning');
     expect(updateSample).not.toHaveBeenCalled();
-    expect(savePhotoToDevice).toHaveBeenCalledTimes(1);
+    expect(downloadPhoto).not.toHaveBeenCalled();
+    expect(sharePhoto).not.toHaveBeenCalled();
   });
 
-  it('a photo that was shared but cannot be recorded blames storage', async () => {
+  it('a photo that was saved but cannot be recorded blames storage', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     capturePhoto.mockResolvedValue(new File(['data'], 'River_Study_S-001.jpg', { type: 'image/jpeg' }));
-    savePhotoToDevice.mockResolvedValue('shared');
+    sharePhoto.mockResolvedValue('shared');
     updateSample.mockRejectedValue(new Error('QuotaExceededError'));
     await renderSampleDetail('sample-1');
 
     document.getElementById('add-photo-detail-btn').click();
+    await tapPhotoChoice('Send / share');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/storage/), 'error'));
     consoleError.mockRestore();
   });

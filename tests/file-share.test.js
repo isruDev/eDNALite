@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { shareOrDownloadFile, DOWNLOAD_SETTLE_MS, SHARE_OUTCOME } from '../js/file-share.js';
+import { shareOrDownloadFile, downloadFileToDevice, DOWNLOAD_SETTLE_MS, SHARE_OUTCOME } from '../js/file-share.js';
 
 const FILE = new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' });
 
@@ -140,5 +140,22 @@ describe('shareOrDownloadFile', () => {
 
     await expect(shareOrDownloadFile(FILE)).rejects.toBe(failure);
     expect(downloads).toEqual([]);
+  });
+});
+
+describe('downloadFileToDevice', () => {
+  it('downloads without the share sheet and resolves once the download has had time to start', async () => {
+    const share = vi.fn();
+    vi.stubGlobal('navigator', { canShare: () => true, share });
+    let settled = false;
+
+    const done = downloadFileToDevice(FILE).then((outcome) => { settled = true; return outcome; });
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_SETTLE_MS - 1);
+    expect(downloads).toEqual([{ download: 'samples.csv', href: 'blob:mock-url', attached: true }]);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(done).resolves.toBe(SHARE_OUTCOME.DOWNLOADED);
+    expect(share).not.toHaveBeenCalled();
   });
 });

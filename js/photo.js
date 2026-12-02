@@ -1,6 +1,6 @@
-// Site photos: capture with the device camera and save to the device.
+// Site photos: capture with the device camera, then download or share them.
 import { sanitizeFilename, replaceUnsafeFilenameChars } from './util.js';
-import { shareOrDownloadFile } from './file-share.js';
+import { shareOrDownloadFile, downloadFileToDevice } from './file-share.js';
 import { pickFile } from './ui.js';
 
 /**
@@ -40,17 +40,34 @@ export async function capturePhoto(projectName, sampleId) {
 }
 
 /**
- * Saves a photo to the device: share sheet when available, otherwise a download.
+ * Saves a photo to the phone as a download (Downloads folder, or Files on iOS).
  *
  * @param {File} file - The photo file to save.
- * @param {{ downloadIfRefused?: boolean }} [options] - Passed to
- *   shareOrDownloadFile. Omit to download the photo when the share is refused.
- * @returns {Promise<import('./file-share.js').SHARE_OUTCOME>} What happened
- *   to the photo. Resolves when the share sheet closes or the download starts.
- * @throws {DOMException} Any share failure that shareOrDownloadFile does not handle.
+ * @returns {Promise<import('./file-share.js').SHARE_OUTCOME>} DOWNLOADED, once
+ *   the download counts as started.
+ * @throws {Error} When the browser cannot start the download.
+ * @remarks Call it inside a tap. The Android share sheet has no
+ * "save to this phone" target, so this is how a photo reaches the phone there.
  * @example
- * const outcome = await savePhotoToDevice(photo, { downloadIfRefused: false });
+ * await downloadPhoto(photo);
  */
-export async function savePhotoToDevice(file, options) {
-  return shareOrDownloadFile(file, options);
+export async function downloadPhoto(file) {
+  return downloadFileToDevice(file);
+}
+
+/**
+ * Opens the share sheet with a photo, so the user can send it to an app or a person.
+ *
+ * @param {File} file - The photo file to share.
+ * @returns {Promise<import('./file-share.js').SHARE_OUTCOME>} SHARED; DISMISSED
+ *   when the sheet was closed; REFUSED when the phone refused the share;
+ *   DOWNLOADED when the browser cannot share files and downloaded it instead.
+ * @throws {DOMException} Any share failure that shareOrDownloadFile does not handle.
+ * @remarks Call it inside a tap: iOS refuses a share that does not follow one.
+ * A refused share is not downloaded, so the caller can offer the download.
+ * @example
+ * const outcome = await sharePhoto(photo);
+ */
+export async function sharePhoto(file) {
+  return shareOrDownloadFile(file, { downloadIfRefused: false });
 }

@@ -7,7 +7,7 @@ import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField
 import { showView, showToast, vibrate, clearElement, formatDate } from '../ui.js';
 import { navigate } from '../app.js';
 import { capturePhoto } from '../photo.js';
-import { savePhotoOrAsk } from './file-handover.js';
+import { askToSavePhoto } from './file-handover.js';
 import { formatEditLogEntry } from '../edit-log.js';
 import { formatCoordinates, utcOffsetAt } from '../util.js';
 import { wireTwoTapConfirm } from './project-dashboard.js';
@@ -130,26 +130,19 @@ export async function renderSampleDetail(sampleId) {
   photoBtn.id = hasPhoto ? 'retake-photo-detail-btn' : 'add-photo-detail-btn';
   photoBtn.textContent = hasPhoto ? 'Retake Photo' : 'Add Photo';
   /**
-   * Takes a photo, saves it to the device (asking for a tap if the phone
-   * refuses the share), then records its file name on the sample.
+   * Takes a photo, asks how to save it (download or share sheet) until it is
+   * saved or the user taps Not now, then records its file name on the sample.
    *
    * @returns {Promise<void>} Resolves after the toast and re-render, or after
    *   the photo is cancelled or not saved.
+   * @remarks The record names a photo only once it is saved: a closed share
+   * sheet or Not now leaves the record as it was.
    */
   photoBtn.onclick = async () => {
     const file = await capturePhoto(title, sample.sampleId);
     if (!file) return;
-    const notSaved = `Photo not saved to this phone. Tap ${photoBtn.textContent} to try again.`;
-    let saved;
-    try {
-      saved = await savePhotoOrAsk(file);
-    } catch (err) {
-      showToast(notSaved, 'error');
-      console.error('Photo save error:', err);
-      return;
-    }
-    if (!saved) {
-      showToast(notSaved, 'warning');
+    if (!(await askToSavePhoto(file))) {
+      showToast(`Photo not saved to this phone. Tap ${photoBtn.textContent} to try again.`, 'warning');
       return;
     }
     try {

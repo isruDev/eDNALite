@@ -9,7 +9,7 @@ import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
 import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
 import { capturePhoto } from '../photo.js';
-import { savePhotoOrAsk } from './file-handover.js';
+import { askToSavePhoto } from './file-handover.js';
 import { formatCoordinates, utcOffsetAt } from '../util.js';
 
 /**
@@ -110,6 +110,23 @@ function renderStoredGpsValue(gpsEl, sample) {
 function removePhotoPrompt() {
   const prompt = document.getElementById('photo-prompt');
   if (prompt) prompt.remove();
+}
+
+/**
+ * Puts back the photo name a sample had before this save, after the user
+ * chose not to save the new photo: the record must not name a file that is
+ * on no phone.
+ *
+ * @param {string} id - UUID of the stored sample.
+ * @param {string|null} previousName - Photo filename the sample had before, or null.
+ * @returns {Promise<void>} Resolves when the name is put back, or the write failed (logged).
+ */
+async function forgetUnsavedPhoto(id, previousName) {
+  try {
+    await updateSample(id, { photoFilename: previousName });
+  } catch (err) {
+    console.error('Photo name reset error:', err);
+  }
 }
 
 /**
@@ -552,9 +569,10 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
         }
       }
 
+      let savedId = existingId;
       try {
         if (existingId) await updateSample(existingId, payload);
-        else await createSample(projectId, payload);
+        else savedId = (await createSample(projectId, payload)).id;
       } catch (err) {
         showToast('Sample not saved. Check the free storage on this device, then tap Save Sample again.', 'error');
         console.error('Sample save error:', err);
@@ -562,21 +580,15 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       }
       stopFormGpsUpdates();
 
-      let photoSaved = true;
-      if (currentPhoto) {
-        try {
-          photoSaved = await savePhotoOrAsk(currentPhoto);
-        } catch (err) {
-          photoSaved = false;
-          console.error('Photo save error:', err);
-        }
-      }
+      // The sample is stored; only now is the user asked about the photo.
+      const photoSaved = currentPhoto ? await askToSavePhoto(currentPhoto) : true;
+      if (!photoSaved) await forgetUnsavedPhoto(savedId, existing?.photoFilename ?? null);
 
       vibrate(50);
-      if (photoSaved) {
-        showToast('Sample saved');
+      if (!photoSaved) {
+        showToast('Sample saved. The photo was not saved to this phone: open the sample and take it again.', 'warning');
       } else {
-        showToast('Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.', 'warning');
+        showToast(currentPhoto ? 'Sample and photo saved' : 'Sample saved');
       }
       navigate(`#/project/${projectId}`);
       return true;
