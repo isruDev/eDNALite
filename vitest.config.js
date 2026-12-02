@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
-import { resolve } from 'path';
+import { packageFile } from './tests/support/package-file.js';
 
+// The app loads its UMD libraries from lib/ as script globals. Tests import the
+// same paths, which resolve to the npm packages those files are copied from.
 export default defineConfig({
   test: {
     environment: 'jsdom',
@@ -10,9 +12,9 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      { find: /.*\/lib\/html5-qrcode\.min\.js$/, replacement: resolve('./node_modules/html5-qrcode/esm/index.js') },
-      { find: /.*\/lib\/papaparse\.min\.js$/, replacement: resolve('./node_modules/papaparse/papaparse.min.js') },
-      { find: /.*\/lib\/sql-wasm\.js$/, replacement: resolve('./node_modules/sql.js/dist/sql-wasm.js') },
+      { find: /.*\/lib\/html5-qrcode\.min\.js$/, replacement: packageFile('html5-qrcode', 'esm/index.js') },
+      { find: /.*\/lib\/papaparse\.min\.js$/, replacement: packageFile('papaparse', 'papaparse.min.js') },
+      { find: /.*\/lib\/sql-wasm\.js$/, replacement: packageFile('sql.js', 'dist/sql-wasm.js') },
     ],
   },
 });

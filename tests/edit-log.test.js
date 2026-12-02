@@ -68,6 +68,15 @@ describe('formatEditLogEntry', () => {
     expect(formatEditLogEntry({ at: AT, field: 'ph', from: '7.6', to: '7.8' }, { ph: 'pH' }))
       .toBe(`${AT} pH: 7.6 -> 7.8`);
   });
+
+  it('shows the key itself for a field with no known label', () => {
+    expect(formatEditLogEntry({ at: AT, field: 'Old Field', from: 'a', to: 'b' }, { ph: 'pH' }))
+      .toBe(`${AT} Old Field: a -> b`);
+  });
+
+  it.each(['constructor', 'toString', '__proto__'])('shows a field named "%s" by its name', (name) => {
+    expect(formatEditLogEntry({ at: AT, field: name, from: 'a', to: 'b' })).toBe(`${AT} ${name}: a -> b`);
+  });
 });
 
 describe('formatEditLog with labels', () => {

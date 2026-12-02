@@ -1,4 +1,3 @@
-// js/template-share.js
 // Template files (share a project's fields with other collectors) and the
 // plain-text metadata summary for a methods section.
 import { BUILTIN_FIELDS } from './field-model.js';
@@ -13,7 +12,17 @@ const FIELD_TYPES = ['text', 'number', 'choice', 'checkbox'];
 const FIELD_STATUSES = ['required', 'qaqc', 'optional'];
 const TEMPLATE_IDS = ['aquatic', 'organismal', 'custom'];
 const OPTIONAL_STRING_PROPS = ['unit', 'dwc', 'mixs', 'description'];
+
+/**
+ * Keys that cannot be used as a property of sample.metadata: assigning to
+ * them changes the object itself instead of storing a value.
+ */
+const UNSTORABLE_KEYS = ['__proto__', 'constructor', 'prototype'];
+
+/** Most fields a template file may define. */
 const MAX_FIELDS = 500;
+
+/** Longest title, key, label, choice, or other text a template file may hold. */
 const MAX_TEXT_LENGTH = 1000;
 
 /**
@@ -73,7 +82,7 @@ function isText(value) {
  * @param {number} index - Zero-based field position (for the error message).
  * @param {Set<string>} seenKeys - Keys of the fields already accepted.
  * @returns {import('./field-model.js').FieldDef} A clean field definition.
- * @throws {TemplateFileError} If the field is malformed or its key repeats.
+ * @throws {TemplateFileError} If the field is malformed, or its key repeats or cannot be stored.
  */
 function parseField(raw, index, seenKeys) {
   /**
@@ -88,6 +97,7 @@ function parseField(raw, index, seenKeys) {
   if (typeof raw !== 'object' || raw === null) throw fail('is not a field');
   const f = /** @type {Record<string, unknown>} */ (raw);
   if (!isText(f.key)) throw fail('has no key');
+  if (UNSTORABLE_KEYS.includes(f.key)) throw fail('has a key the app cannot store');
   if (seenKeys.has(f.key)) throw fail(`repeats the key "${f.key}"`);
   if (!isText(f.label)) throw fail('has no label');
   if (!FIELD_TYPES.includes(/** @type {string} */ (f.type))) throw fail('has an unknown type');

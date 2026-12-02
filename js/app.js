@@ -1,4 +1,5 @@
-import { initDB } from './db.js';
+// Application entry point: start-up sequence and the hash router.
+import { initDB, requestPersistentStorage } from './db.js';
 import { showToast } from './ui.js';
 import { startGpsWatch } from './gps.js';
 import { initGpsPill } from './gps-pill.js';
@@ -10,104 +11,132 @@ import { applyTheme, applyScale } from './views/settings.js';
  */
 
 /**
- * Route table mapping regex patterns to route names and param extractors.
+ * One screen of the app.
  *
- * Each entry has:
- *   - pattern: regex that matches against the hash path (after stripping leading #)
- *   - route: string identifier used by view render functions
- *   - params: function that extracts named params from regex match groups
+ * @typedef {Object} Route
+ * @property {string} name - Route name returned by parseRoute().
+ * @property {RegExp} pattern - Matches the hash path (the hash without its leading #).
+ *   A named group becomes a route parameter.
+ * @property {() => Promise<Record<string, Function>>} load - Imports the view module.
+ * @property {(view: Record<string, Function>, params: Record<string, string>) => unknown} render -
+ *   Calls the view module's render function.
+ */
+
+/**
+ * The route table. The first entry (home) also renders for unknown hashes.
  *
- * @type {Array<{ pattern: RegExp, route: string, params: (match: RegExpMatchArray) => Record<string, string> }>}
+ * @type {ReadonlyArray<Route>}
  */
 const ROUTES = [
   {
-    pattern: /^(\/)?$/,
-    route: 'home',
-    params: () => ({}),
+    name: 'home',
+    pattern: /^\/?$/,
+    load: () => import('./views/home.js'),
+    render: (view) => view.renderHome(),
   },
   {
+    name: 'project-new',
     pattern: /^\/project\/new$/,
-    route: 'project-new',
-    params: () => ({}),
+    load: () => import('./views/project-form.js'),
+    render: (view) => view.renderProjectForm(),
   },
   {
-    pattern: /^\/project\/([^/]+)\/edit$/,
-    route: 'project-edit',
-    params: match => ({ id: match[1] }),
+    name: 'project-edit',
+    pattern: /^\/project\/(?<id>[^/]+)\/edit$/,
+    load: () => import('./views/project-form.js'),
+    render: (view, params) => view.renderProjectForm(params.id),
   },
   {
-    pattern: /^\/project\/([^/]+)\/scan$/,
-    route: 'project-scan',
-    params: match => ({ id: match[1] }),
+    name: 'project-scan',
+    pattern: /^\/project\/(?<id>[^/]+)\/scan$/,
+    load: () => import('./views/sample-entry.js'),
+    render: (view, params) => view.renderSampleEntry(params.id),
   },
   {
-    pattern: /^\/project\/([^/]+)$/,
-    route: 'project-dashboard',
-    params: match => ({ id: match[1] }),
+    name: 'project-dashboard',
+    pattern: /^\/project\/(?<id>[^/]+)$/,
+    load: () => import('./views/project-dashboard.js'),
+    render: (view, params) => view.renderProjectDashboard(params.id),
   },
   {
-    pattern: /^\/sample\/([^/]+)\/edit$/,
-    route: 'sample-edit',
-    params: match => ({ id: match[1] }),
+    name: 'sample-edit',
+    pattern: /^\/sample\/(?<id>[^/]+)\/edit$/,
+    load: () => import('./views/sample-detail.js'),
+    render: (view, params) => view.renderSampleEdit(params.id),
   },
   {
-    pattern: /^\/sample\/([^/]+)$/,
-    route: 'sample-detail',
-    params: match => ({ id: match[1] }),
+    name: 'sample-detail',
+    pattern: /^\/sample\/(?<id>[^/]+)$/,
+    load: () => import('./views/sample-detail.js'),
+    render: (view, params) => view.renderSampleDetail(params.id),
   },
   {
+    name: 'offline-ios',
     pattern: /^\/offline\/ios$/,
-    route: 'offline-ios',
-    params: () => ({}),
+    load: () => import('./views/offline-guide.js'),
+    render: (view) => view.renderOfflineGuide('ios'),
   },
   {
+    name: 'offline-android',
     pattern: /^\/offline\/android$/,
-    route: 'offline-android',
-    params: () => ({}),
+    load: () => import('./views/offline-guide.js'),
+    render: (view) => view.renderOfflineGuide('android'),
   },
   {
+    name: 'about',
     pattern: /^\/about$/,
-    route: 'about',
-    params: () => ({}),
+    load: () => import('./views/about.js'),
+    render: (view) => view.renderAbout(),
   },
   {
+    name: 'settings',
     pattern: /^\/settings$/,
-    route: 'settings',
-    params: () => ({}),
+    load: () => import('./views/settings.js'),
+    render: (view) => view.renderSettings(),
   },
   {
+    name: 'changelog',
     pattern: /^\/changelog$/,
-    route: 'changelog',
-    params: () => ({}),
+    load: () => import('./views/changelog.js'),
+    render: (view) => view.renderChangelog(),
   },
 ];
 
 /**
- * Parses a URL hash string into a route name and extracted parameters.
+ * Finds the route table entry for a URL hash.
  *
- * @param {string} hash - The full hash string (e.g., '#/project/abc-123/edit').
- * @returns {ParsedRoute} The matched route name and any extracted URL parameters.
- *   Returns { route: '404', params: {} } if no route matches.
- *
- * @example
- * parseRoute('#/project/abc-123') // { route: 'project-dashboard', params: { id: 'abc-123' } }
- * parseRoute('#/') // { route: 'home', params: {} }
+ * @param {string} hash - The full hash string, with or without its leading #.
+ * @returns {{ entry: Route, params: Record<string, string> }|null} The matching
+ *   entry and its parameters, or null when no route matches.
  */
-export function parseRoute(hash) {
+function matchRoute(hash) {
   const path = hash.replace(/^#/, '');
-
-  for (const { pattern, route, params } of ROUTES) {
-    const match = path.match(pattern);
-    if (match) {
-      return { route, params: params(match) };
-    }
+  for (const entry of ROUTES) {
+    const match = entry.pattern.exec(path);
+    if (match) return { entry, params: { ...match.groups } };
   }
-
-  return { route: '404', params: {} };
+  return null;
 }
 
 /**
- * Programmatically navigates to a hash-based route.
+ * Parses a URL hash into a route name and its parameters.
+ *
+ * @param {string} hash - The full hash string (e.g., '#/project/abc-123/edit').
+ * @returns {ParsedRoute} The matched route name and parameters, or
+ *   { route: '404', params: {} } when no route matches.
+ * @example
+ * parseRoute('#/project/abc-123'); // { route: 'project-dashboard', params: { id: 'abc-123' } }
+ * parseRoute('#/'); // { route: 'home', params: {} }
+ */
+export function parseRoute(hash) {
+  const matched = matchRoute(hash);
+  return matched
+    ? { route: matched.entry.name, params: matched.params }
+    : { route: '404', params: {} };
+}
+
+/**
+ * Navigates to a hash-based route.
  *
  * @param {string} hash - The target hash (e.g., '#/project/abc-123').
  * @returns {void}
@@ -119,129 +148,105 @@ export function navigate(hash) {
 }
 
 /**
- * Handles route changes triggered by hashchange events or direct calls.
- * Matches the current hash to a route and invokes the corresponding render function
- * via dynamic import. Missing view modules are handled gracefully.
+ * Renders the view for the current location hash. An unknown hash renders the
+ * home view.
  *
- * @returns {Promise<void>}
+ * @returns {Promise<void>} Resolves when the view has rendered or failed.
+ * @remarks Never rejects: a view that fails to load or render is logged and
+ * reported to the user as a toast.
  * @example
  * window.addEventListener('hashchange', onRouteChange);
  */
 export async function onRouteChange() {
-  const { route, params } = parseRoute(window.location.hash);
-
-  /** @type {Record<string, string>} Maps route names to their view module paths. */
-  const VIEW_MODULES = {
-    'home':               './views/home.js',
-    'project-new':        './views/project-form.js',
-    'project-edit':       './views/project-form.js',
-    'project-dashboard':  './views/project-dashboard.js',
-    'project-scan':       './views/sample-entry.js',
-    'sample-detail':      './views/sample-detail.js',
-    'sample-edit':        './views/sample-detail.js',
-    'offline-ios':        './views/offline-guide.js',
-    'offline-android':    './views/offline-guide.js',
-    'about':              './views/about.js',
-    'settings':           './views/settings.js',
-    'changelog':          './views/changelog.js',
-  };
-
-  const modulePath = VIEW_MODULES[route] ?? VIEW_MODULES['home'];
-
+  const { entry, params } = matchRoute(window.location.hash) ?? { entry: ROUTES[0], params: {} };
   try {
-    const mod = await import(/* @vite-ignore */ modulePath);
-
-    switch (route) {
-      case 'home':
-      default:
-        await mod.renderHome();
-        break;
-      case 'project-new':
-        await mod.renderProjectForm();
-        break;
-      case 'project-edit':
-        await mod.renderProjectForm(params.id);
-        break;
-      case 'project-dashboard':
-        await mod.renderProjectDashboard(params.id);
-        break;
-      case 'project-scan':
-        await mod.renderSampleEntry(params.id);
-        break;
-      case 'sample-detail':
-        await mod.renderSampleDetail(params.id);
-        break;
-      case 'sample-edit':
-        await mod.renderSampleEdit(params.id);
-        break;
-      case 'offline-ios':
-        await mod.renderOfflineGuide('ios');
-        break;
-      case 'offline-android':
-        await mod.renderOfflineGuide('android');
-        break;
-      case 'about':
-        await mod.renderAbout();
-        break;
-      case 'settings':
-        await mod.renderSettings();
-        break;
-      case 'changelog':
-        await mod.renderChangelog();
-        break;
-    }
+    await entry.render(await entry.load(), params);
   } catch (err) {
-    console.warn(`[router] Failed to load view for route "${route}":`, err.message);
-    showToast('Something went wrong loading this view.', 'error');
+    console.error(`[router] Could not render route "${entry.name}":`, err);
+    showToast('Could not open this screen. Reload the app and try again.', 'error');
   }
 }
 
 /**
- * Registers the service worker and wires up the hash-based router.
- * Called once on application startup.
+ * Registers the service worker that makes the app work offline.
  *
- * @returns {Promise<void>}
+ * @returns {Promise<void>} Resolves when registration succeeds or fails.
+ * @remarks Never rejects: without a service worker (unsupported browser or an
+ * insecure origin) the app still works while online.
+ */
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('./sw.js');
+  } catch (err) {
+    console.warn('Service worker registration failed:', err);
+  }
+}
+
+/**
+ * Opens the database and asks the browser not to evict it.
+ *
+ * @returns {Promise<void>} Resolves when the database is open or has failed to open.
+ * @remarks Never rejects: when the browser blocks storage the user is told
+ * that samples cannot be saved.
+ */
+async function openStorage() {
+  try {
+    await initDB();
+  } catch (err) {
+    console.error('Could not open the database:', err);
+    showToast(
+      'This browser is blocking storage, so samples cannot be saved. Leave private browsing, then reload.',
+      'error',
+    );
+    return;
+  }
+  // Not awaited: Firefox asks the user, and the app must not wait for the answer.
+  requestPersistentStorage();
+}
+
+/**
+ * Makes the whole header a "go home" tap target and wires the More button.
+ *
+ * @returns {void}
+ * @remarks The title text covers about half of the header height on a phone,
+ * so the header itself takes the tap. Taps on header buttons keep their own action.
+ */
+function wireHeader() {
+  const header = document.getElementById('app-header');
+  if (header) {
+    header.style.cursor = 'pointer';
+    header.addEventListener('click', (event) => {
+      if (event.target.closest('button')) return;
+      navigate('#/');
+    });
+  }
+  document.getElementById('more-btn')?.addEventListener('click', openMoreModal);
+}
+
+/**
+ * Starts the app: service worker, storage, saved display settings, GPS, the
+ * header, and the router. Called once when the page loads.
+ *
+ * @returns {Promise<void>} Resolves when the first view has rendered.
  * @example
  * await init();
  */
 export async function init() {
-  if ('serviceWorker' in navigator) {
-    try {
-      await navigator.serviceWorker.register('./sw.js');
-    } catch (err) {
-      console.warn('Service worker registration failed:', err);
-    }
-  }
-
-  await initDB();
+  await registerServiceWorker();
+  await openStorage();
   applyTheme();
   applyScale();
   startGpsWatch();
   initGpsPill();
-
-  // The whole header is the "go home" tap target, not just the h1 text (which
-  // covers about half of the header height on a phone). Taps on header
-  // buttons keep their own action.
-  const appHeader = document.getElementById('app-header');
-  if (appHeader) {
-    appHeader.style.cursor = 'pointer';
-    appHeader.addEventListener('click', (event) => {
-      if (event.target.closest('button')) return;
-      window.location.hash = '#/';
-    });
-  }
-
-  const moreBtn = document.getElementById('more-btn');
-  if (moreBtn) {
-    moreBtn.addEventListener('click', openMoreModal);
-  }
+  wireHeader();
 
   window.addEventListener('hashchange', onRouteChange);
   await onRouteChange();
 }
 
-// Auto-initialize only in a real browser context, not during test runs.
-// import.meta.env is Vite-only; in the browser it's undefined.
+// Start automatically in the browser. Vitest sets import.meta.env.MODE to
+// 'test'; in the browser import.meta.env is undefined.
 if (typeof import.meta.env === 'undefined' || import.meta.env.MODE !== 'test') {
   init();
 }

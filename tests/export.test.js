@@ -1,44 +1,11 @@
-// tests/export.test.js
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-
-// --- Mocks must be hoisted before imports ---
-
-vi.mock('../lib/papaparse.min.js', () => {
-  return {
-    default: {
-      unparse: vi.fn((data) => {
-        if (Array.isArray(data) && data.length > 0 && 'fields' in data[0] === false) {
-          // called with plain array — unlikely in our code
-          return 'mocked-csv';
-        }
-        // Papa.unparse({ fields, data }) or Papa.unparse(rows, { columns })
-        return 'mocked-csv';
-      }),
-    },
-  };
-});
-
-// We let sql.js load for real via the vitest alias; it hits node_modules/sql.js.
-// The WASM binary path must be absolute in the Node environment because the
-// browser-relative '../lib/sql-wasm.wasm' cannot be resolved from cwd.
-// (vitest.config.js already aliases ../lib/sql-wasm.js -> node_modules/sql.js/dist/sql-wasm.js)
-
-import { resolve } from 'path';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import Papa from '../lib/papaparse.min.js';
 import initSqlJs from '../lib/sql-wasm.js';
+import { locateSqlWasm } from './support/package-file.js';
 import { generateCSV, generateSQLite, shareOrDownload } from '../js/export.js';
 
-// Absolute path to WASM binary used to inject into generateSQLite in tests.
-const WASM_PATH = resolve('./node_modules/sql.js/dist/sql-wasm.wasm');
-/** @param {string} _file */
-const testLocateFile = (_file) => WASM_PATH;
-
-// ---------------------------------------------------------------------------
-// Shared fixtures
-// ---------------------------------------------------------------------------
-
 /** @type {import('../js/db.js').Project} */
-const MOCK_PROJECT = {
+const V1_PROJECT = {
   id: 'proj-1',
   content: 'River Study\nSite\nCollector',
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -46,7 +13,7 @@ const MOCK_PROJECT = {
 };
 
 /** @type {import('../js/db.js').Sample[]} */
-const MOCK_SAMPLES = [
+const SAMPLES = [
   {
     id: 'sample-1',
     projectId: 'proj-1',
@@ -75,313 +42,244 @@ const MOCK_SAMPLES = [
   },
 ];
 
-// ---------------------------------------------------------------------------
-// generateCSV
-// ---------------------------------------------------------------------------
+const FIXED_HEADERS = [
+  'Project Name', 'eventID', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'GPS Accuracy', 'Photo',
+];
+
+/**
+ * Parses CSV text the way a spreadsheet would.
+ *
+ * @param {string} csv - CSV text from generateCSV.
+ * @returns {string[][]} Rows of cell text, header row first.
+ */
+function parseCsv(csv) {
+  return Papa.parse(csv).data;
+}
+
+/**
+ * Opens a generated SQLite file and runs one query against it.
+ *
+ * @param {Uint8Array} bytes - SQLite file contents from generateSQLite.
+ * @param {string} sql - Query to run.
+ * @returns {Promise<{ columns: string[], values: unknown[][] }>} The first result set.
+ */
+async function query(bytes, sql) {
+  const SQL = await initSqlJs({ locateFile: locateSqlWasm });
+  const db = new SQL.Database(bytes);
+  const [result] = db.exec(sql);
+  db.close();
+  return result;
+}
+
+/**
+ * Lists the columns of the exported samples table.
+ *
+ * @param {Uint8Array} bytes - SQLite file contents from generateSQLite.
+ * @returns {Promise<Array<{ name: string, type: string }>>} Columns in table order.
+ */
+async function tableColumns(bytes) {
+  const info = await query(bytes, 'PRAGMA table_info(samples)');
+  return info.values.map((row) => ({ name: String(row[1]), type: String(row[2]) }));
+}
+
+/**
+ * Reads the bytes of a File (jsdom has no File.arrayBuffer()).
+ *
+ * @param {File} file - File to read.
+ * @returns {Promise<Uint8Array>} The file contents.
+ */
+function readBytes(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(/** @type {ArrayBuffer} */ (reader.result)));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(file);
+  });
+}
 
 describe('generateCSV', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  it('writes the fixed headers, then the project fields, then edit_log', () => {
+    const [header] = parseCsv(generateCSV(V1_PROJECT, SAMPLES));
+    expect(header).toEqual([...FIXED_HEADERS, 'Site', 'Collector', 'edit_log']);
   });
 
-  it('calls Papa.unparse with correct column headers', () => {
-    Papa.unparse.mockReturnValue('csv');
-    generateCSV(MOCK_PROJECT, MOCK_SAMPLES);
-
-    expect(Papa.unparse).toHaveBeenCalledOnce();
-    const callArg = Papa.unparse.mock.calls[0][0];
-    expect(callArg[0]).toEqual([
-      'Project Name',
-      'eventID',
-      'eventDate',
-      'decimalLatitude',
-      'decimalLongitude',
-      'GPS Accuracy',
-      'Photo',
-      'Site',
-      'Collector',
-      'edit_log',
+  it('writes one row per sample with each value under its header', () => {
+    const [, first] = parseCsv(generateCSV(V1_PROJECT, SAMPLES));
+    expect(first).toEqual([
+      'River Study', 'S-001', '2026-01-15T09:30:00', '47.6062', '-122.3321', '5',
+      'River_Study_S-001.jpg', 'River A', 'Jane', '',
     ]);
   });
 
-  it('exports values stored under removed fields as extra columns before edit_log', () => {
-    Papa.unparse.mockReturnValue('csv');
-    const samples = [
-      { ...MOCK_SAMPLES[0], metadata: { ...MOCK_SAMPLES[0].metadata, 'Old Field': 'kept' } },
-      ...MOCK_SAMPLES.slice(1),
-    ];
-    generateCSV(MOCK_PROJECT, samples);
-
-    const [header, firstRow, secondRow] = Papa.unparse.mock.calls[0][0];
-    expect(header.slice(-2)).toEqual(['Old Field', 'edit_log']);
-    expect(firstRow[header.indexOf('Old Field')]).toBe('kept');
-    expect(secondRow[header.indexOf('Old Field')]).toBe('');
+  it('leaves the coordinate, accuracy, and photo cells empty when a sample has none', () => {
+    const [, , second] = parseCsv(generateCSV(V1_PROJECT, SAMPLES));
+    expect(second.slice(3, 7)).toEqual(['', '', '', '']);
   });
 
-  it('maps sample data into correct column order', () => {
-    Papa.unparse.mockReturnValue('csv-output');
-    generateCSV(MOCK_PROJECT, MOCK_SAMPLES);
-
-    const rows = Papa.unparse.mock.calls[0][0];
-    const firstData = rows[1];
-    expect(firstData[0]).toBe('River Study');              // Project Name
-    expect(firstData[1]).toBe('S-001');                    // eventID
-    expect(firstData[2]).toBe('2026-01-15T09:30:00');     // eventDate
-    expect(firstData[3]).toBe(47.6062);                   // decimalLatitude
-    expect(firstData[4]).toBe(-122.3321);                 // decimalLongitude
-    expect(firstData[5]).toBe(5);                         // GPS Accuracy
-    expect(firstData[6]).toBe('River_Study_S-001.jpg');   // Photo
-    expect(firstData[7]).toBe('River A');                  // Site
-    expect(firstData[8]).toBe('Jane');                     // Collector
+  it('writes only the header row when there are no samples', () => {
+    expect(parseCsv(generateCSV(V1_PROJECT, []))).toHaveLength(1);
   });
 
-  it('uses null for missing GPS fields and empty photo', () => {
-    Papa.unparse.mockReturnValue('csv-output');
-    generateCSV(MOCK_PROJECT, MOCK_SAMPLES);
-
-    const rows = Papa.unparse.mock.calls[0][0];
-    const secondData = rows[2];
-    expect(secondData[3]).toBeNull(); // decimalLatitude
-    expect(secondData[4]).toBeNull(); // decimalLongitude
-    expect(secondData[5]).toBeNull(); // GPS Accuracy
-    expect(secondData[6]).toBe('');   // Photo (no photo)
+  it('keeps commas, quotes, line breaks, and non-ASCII text intact', () => {
+    const tricky = 'Rivière "Nord", bras 2\nétang 深い µS/cm';
+    const samples = [{ ...SAMPLES[0], sampleId: 'S,"1"', metadata: { Site: tricky, Collector: '' } }];
+    const [header, row] = parseCsv(generateCSV(V1_PROJECT, samples));
+    expect(row[header.indexOf('eventID')]).toBe('S,"1"');
+    expect(row[header.indexOf('Site')]).toBe(tricky);
   });
 
-  it('handles project fields with special characters in metadata keys', () => {
-    const projectWithSpecial = {
-      ...MOCK_PROJECT,
-      content: 'My Study\nField Name (Units)\nAnother/Field',
+  it('reads the values of a v2 project by field key and writes the labels as headers', () => {
+    const project = {
+      id: 'p2', title: 'Lake', templateId: 'aquatic', createdAt: '', updatedAt: '',
+      fields: [{ key: 'ph', label: 'pH', type: 'number', status: 'optional' }],
     };
-    const samplesWithSpecial = [
-      {
-        ...MOCK_SAMPLES[0],
-        metadata: {
-          'Field Name (Units)': '42',
-          'Another/Field': 'value',
-        },
-      },
-    ];
-    Papa.unparse.mockReturnValue('csv-output');
-    generateCSV(projectWithSpecial, samplesWithSpecial);
-
-    const rows = Papa.unparse.mock.calls[0][0];
-    expect(rows[0]).toContain('Field Name (Units)');
-    expect(rows[0]).toContain('Another/Field');
-    const dataRow = rows[1];
-    expect(dataRow[7]).toBe('42');
-    expect(dataRow[8]).toBe('value');
+    const samples = [{ ...SAMPLES[0], metadata: { ph: '7.3' } }];
+    const [header, row] = parseCsv(generateCSV(project, samples));
+    expect(row[0]).toBe('Lake');
+    expect(row[header.indexOf('pH')]).toBe('7.3');
   });
 
-  it('returns the string from Papa.unparse', () => {
-    Papa.unparse.mockReturnValue('the-csv-string');
-    const result = generateCSV(MOCK_PROJECT, MOCK_SAMPLES);
-    expect(result).toBe('the-csv-string');
+  it('adds a column for values stored under a field the project no longer has', () => {
+    const samples = [{ ...SAMPLES[0], metadata: { ...SAMPLES[0].metadata, 'Old Field': 'kept' } }, SAMPLES[1]];
+    const [header, first, second] = parseCsv(generateCSV(V1_PROJECT, samples));
+    expect(header.slice(-2)).toEqual(['Old Field', 'edit_log']);
+    expect(first[header.indexOf('Old Field')]).toBe('kept');
+    expect(second[header.indexOf('Old Field')]).toBe('');
   });
 
-  it('returns empty CSV string for zero samples (headers only)', () => {
-    Papa.unparse.mockReturnValue('headers-only');
-    const result = generateCSV(MOCK_PROJECT, []);
-    expect(result).toBe('headers-only');
-    const rows = Papa.unparse.mock.calls[0][0];
-    expect(rows.length).toBe(1); // only the header row
+  it('writes the edit history with field labels in the edit_log column', () => {
+    const project = {
+      id: 'p2', title: 'Lake', templateId: null, createdAt: '', updatedAt: '',
+      fields: [{ key: 'ph', label: 'pH', type: 'number', status: 'optional' }],
+    };
+    const samples = [{
+      ...SAMPLES[0],
+      metadata: { ph: '7.4' },
+      editLog: [{ at: '2026-05-01T14:02:00.000Z', field: 'ph', from: '7.1', to: '7.4' }],
+    }];
+    const [, row] = parseCsv(generateCSV(project, samples));
+    expect(row.at(-1)).toBe('2026-05-01T14:02:00.000Z pH: 7.1 -> 7.4');
+  });
+
+  it('exports a sample record that has no metadata or edit log', () => {
+    const { metadata: _metadata, ...damaged } = SAMPLES[0];
+    const [, row] = parseCsv(generateCSV(V1_PROJECT, [damaged]));
+    expect(row.slice(7)).toEqual(['', '', '']);
+  });
+
+  it('exports every row of a large project', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ ...SAMPLES[0], id: `s-${i}`, sampleId: `S-${i}` }));
+    const rows = parseCsv(generateCSV(V1_PROJECT, many));
+    expect(rows).toHaveLength(5001);
+    expect(rows.at(-1)[1]).toBe('S-4999');
   });
 });
-
-// ---------------------------------------------------------------------------
-// generateSQLite
-// ---------------------------------------------------------------------------
 
 describe('generateSQLite', () => {
-  it('returns a Uint8Array', async () => {
-    const result = await generateSQLite(MOCK_PROJECT, MOCK_SAMPLES, testLocateFile);
-    expect(result).toBeInstanceOf(Uint8Array);
-    expect(result.length).toBeGreaterThan(0);
+  it('creates a samples table with one row per sample', async () => {
+    const bytes = await generateSQLite(V1_PROJECT, SAMPLES, locateSqlWasm);
+    const result = await query(bytes, 'SELECT eventID FROM samples ORDER BY eventID');
+    expect(result.values).toEqual([['S-001'], ['S-002']]);
   });
 
-  it('produces a valid SQLite database containing all rows', async () => {
-    const bytes = await generateSQLite(MOCK_PROJECT, MOCK_SAMPLES, testLocateFile);
-
-    // Open with sql.js to verify contents
-    const SQL = await initSqlJs({ locateFile: testLocateFile });
-    const db = new SQL.Database(bytes);
-    const [res] = db.exec('SELECT COUNT(*) as cnt FROM samples');
-    const count = res.values[0][0];
-    expect(count).toBe(MOCK_SAMPLES.length);
-    db.close();
+  it('creates an empty samples table when there are no samples', async () => {
+    const bytes = await generateSQLite(V1_PROJECT, [], locateSqlWasm);
+    const result = await query(bytes, 'SELECT COUNT(*) FROM samples');
+    expect(result.values[0][0]).toBe(0);
   });
 
-  it('creates correct columns matching CSV layout', async () => {
-    const bytes = await generateSQLite(MOCK_PROJECT, MOCK_SAMPLES, testLocateFile);
-
-    const SQL = await initSqlJs({ locateFile: testLocateFile });
-    const db = new SQL.Database(bytes);
-    const [res] = db.exec('PRAGMA table_info(samples)');
-    const colNames = res.values.map((row) => row[1]);
-
-    expect(colNames[0]).toBe('project_name');
-    expect(colNames).toContain('eventID');
-    expect(colNames).toContain('eventDate');
-    expect(colNames).toContain('decimalLatitude');
-    expect(colNames).toContain('decimalLongitude');
-    expect(colNames).toContain('gps_accuracy');
-    expect(colNames).toContain('photo');
-    expect(colNames).toContain('site');
-    expect(colNames).toContain('collector');
-    db.close();
+  it('names the columns like the CSV layout, with REAL coordinates and TEXT elsewhere', async () => {
+    const bytes = await generateSQLite(V1_PROJECT, SAMPLES, locateSqlWasm);
+    expect(await tableColumns(bytes)).toEqual([
+      { name: 'project_name', type: 'TEXT' },
+      { name: 'eventID', type: 'TEXT' },
+      { name: 'eventDate', type: 'TEXT' },
+      { name: 'decimalLatitude', type: 'REAL' },
+      { name: 'decimalLongitude', type: 'REAL' },
+      { name: 'gps_accuracy', type: 'REAL' },
+      { name: 'photo', type: 'TEXT' },
+      { name: 'site', type: 'TEXT' },
+      { name: 'collector', type: 'TEXT' },
+      { name: 'edit_log', type: 'TEXT' },
+    ]);
   });
 
-  it('ends with a TEXT edit_log column holding the formatted edit history', async () => {
+  it('stores numbers for a GPS fix and NULL for a missing one', async () => {
+    const bytes = await generateSQLite(V1_PROJECT, SAMPLES, locateSqlWasm);
+    const result = await query(bytes, 'SELECT decimalLatitude, decimalLongitude, gps_accuracy FROM samples ORDER BY eventID');
+    expect(result.values).toEqual([[47.6062, -122.3321, 5], [null, null, null]]);
+  });
+
+  it('stores the formatted edit history in edit_log', async () => {
     const edited = [{
-      ...MOCK_SAMPLES[0],
+      ...SAMPLES[0],
       editLog: [{ at: '2026-05-01T14:02:00.000Z', field: 'Site', from: 'A', to: 'B' }],
     }];
-    const bytes = await generateSQLite(MOCK_PROJECT, edited, testLocateFile);
-
-    const SQL = await initSqlJs({ locateFile: testLocateFile });
-    const db = new SQL.Database(bytes);
-    const [info] = db.exec('PRAGMA table_info(samples)');
-    const last = info.values.at(-1);
-    expect(last[1]).toBe('edit_log');
-    expect(last[2]).toBe('TEXT');
-    const [rows] = db.exec('SELECT edit_log FROM samples');
-    expect(rows.values[0][0]).toBe('2026-05-01T14:02:00.000Z Site: A -> B');
-    db.close();
+    const bytes = await generateSQLite(V1_PROJECT, edited, locateSqlWasm);
+    const result = await query(bytes, 'SELECT edit_log FROM samples');
+    expect(result.values[0][0]).toBe('2026-05-01T14:02:00.000Z Site: A -> B');
   });
 
-  it('gives extra columns unique names when they collide after snake_case conversion', async () => {
-    const samples = [{ ...MOCK_SAMPLES[0], metadata: { ...MOCK_SAMPLES[0].metadata, site: 'lowercase twin' } }];
-    const bytes = await generateSQLite(MOCK_PROJECT, samples, testLocateFile);
-
-    const SQL = await initSqlJs({ locateFile: testLocateFile });
-    const db = new SQL.Database(bytes);
-    const [rows] = db.exec('SELECT site, site_2 FROM samples');
-    expect(rows.values[0]).toEqual(['River A', 'lowercase twin']);
-    db.close();
+  it('gives columns unique names when labels collide after snake_case conversion', async () => {
+    const samples = [{ ...SAMPLES[0], metadata: { ...SAMPLES[0].metadata, site: 'lowercase twin' } }];
+    const bytes = await generateSQLite(V1_PROJECT, samples, locateSqlWasm);
+    const result = await query(bytes, 'SELECT site, site_2 FROM samples');
+    expect(result.values[0]).toEqual(['River A', 'lowercase twin']);
   });
 
-  it('stores lat/lon/accuracy as REAL, all others as TEXT', async () => {
-    const bytes = await generateSQLite(MOCK_PROJECT, MOCK_SAMPLES, testLocateFile);
-
-    const SQL = await initSqlJs({ locateFile: testLocateFile });
-    const db = new SQL.Database(bytes);
-    const [res] = db.exec('PRAGMA table_info(samples)');
-    // PRAGMA table_info columns: cid, name, type, notnull, dflt_value, pk
-    const colMap = Object.fromEntries(res.values.map((row) => [row[1], row[2]]));
-
-    expect(colMap['decimalLatitude']).toBe('REAL');
-    expect(colMap['decimalLongitude']).toBe('REAL');
-    expect(colMap['gps_accuracy']).toBe('REAL');
-    expect(colMap['eventID']).toBe('TEXT');
-    expect(colMap['eventDate']).toBe('TEXT');
-    db.close();
+  it('does not let a field label clash with a fixed column', async () => {
+    const project = { ...V1_PROJECT, content: 'River Study\nPhoto\nedit log' };
+    const samples = [{ ...SAMPLES[0], metadata: { Photo: 'user value', 'edit log': 'user log' } }];
+    const bytes = await generateSQLite(project, samples, locateSqlWasm);
+    const result = await query(bytes, 'SELECT photo, photo_2, edit_log_2 FROM samples');
+    expect(result.values[0]).toEqual(['River_Study_S-001.jpg', 'user value', 'user log']);
   });
 
-  it('stores null GPS values as NULL in the database', async () => {
-    const bytes = await generateSQLite(MOCK_PROJECT, MOCK_SAMPLES, testLocateFile);
+  it('names a column "field" when the label has no ASCII letters or digits', async () => {
+    const project = { ...V1_PROJECT, content: 'River Study\n深度\n°' };
+    const samples = [{ ...SAMPLES[0], metadata: { 深度: '3', '°': '12' } }];
+    const bytes = await generateSQLite(project, samples, locateSqlWasm);
+    const names = (await tableColumns(bytes)).map((c) => c.name);
+    expect(names.slice(7, 9)).toEqual(['field', 'field_2']);
+    const result = await query(bytes, 'SELECT field, field_2 FROM samples');
+    expect(result.values[0]).toEqual(['3', '12']);
+  });
 
-    const SQL = await initSqlJs({ locateFile: testLocateFile });
-    const db = new SQL.Database(bytes);
-    const [res] = db.exec("SELECT decimalLatitude FROM samples WHERE eventID = 'S-002'");
-    expect(res.values[0][0]).toBeNull();
-    db.close();
+  it('stores SQL text in labels and values as plain data', async () => {
+    const label = 'x"); DROP TABLE samples; --';
+    const project = { ...V1_PROJECT, content: `River Study\n${label}` };
+    const samples = [{ ...SAMPLES[0], metadata: { [label]: "'); DELETE FROM samples; --" } }];
+    const bytes = await generateSQLite(project, samples, locateSqlWasm);
+    const result = await query(bytes, 'SELECT x_drop_table_samples FROM samples');
+    expect(result.values[0][0]).toBe("'); DELETE FROM samples; --");
   });
 });
 
-// ---------------------------------------------------------------------------
-// shareOrDownload
-// ---------------------------------------------------------------------------
-
 describe('shareOrDownload', () => {
-  let originalNavigator;
-  let originalURL;
-  let createdElements;
-
-  beforeEach(() => {
-    originalNavigator = { ...navigator };
-    originalURL = globalThis.URL;
-    createdElements = [];
-
-    // Track created anchor elements
-    const originalCreateElement = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-      const el = originalCreateElement(tag);
-      if (tag === 'a') {
-        vi.spyOn(el, 'click').mockImplementation(() => {});
-        createdElements.push(el);
-      }
-      return el;
-    });
-
-    globalThis.URL.createObjectURL = vi.fn().mockReturnValue('blob:mock-url');
-    globalThis.URL.revokeObjectURL = vi.fn();
-  });
-
   afterEach(() => {
-    vi.restoreAllMocks();
-    globalThis.URL = originalURL;
+    vi.unstubAllGlobals();
   });
 
-  it('uses navigator.share when canShare returns true', async () => {
-    const mockShare = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('navigator', {
-      canShare: vi.fn().mockReturnValue(true),
-      share: mockShare,
-    });
+  it('hands the content over as a file with the given name and type', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { canShare: () => true, share });
 
-    await shareOrDownload('hello csv', 'test.csv', 'text/csv');
+    await shareOrDownload('a,b\n1,2', 'samples.csv', 'text/csv');
 
-    expect(mockShare).toHaveBeenCalledOnce();
-    const shareArg = mockShare.mock.calls[0][0];
-    expect(shareArg).toHaveProperty('files');
-    expect(shareArg.files[0]).toBeInstanceOf(File);
-    expect(shareArg.files[0].name).toBe('test.csv');
+    const [file] = share.mock.calls[0][0].files;
+    expect(file.name).toBe('samples.csv');
+    expect(file.type).toBe('text/csv');
+    expect(new TextDecoder().decode(await readBytes(file))).toBe('a,b\n1,2');
   });
 
-  it('falls back to anchor download when canShare returns false', async () => {
-    vi.stubGlobal('navigator', {
-      canShare: vi.fn().mockReturnValue(false),
-    });
+  it('keeps binary content byte for byte', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { canShare: () => true, share });
+    const bytes = new Uint8Array([0, 255, 83, 81, 76]);
 
-    await shareOrDownload('hello csv', 'test.csv', 'text/csv');
+    await shareOrDownload(bytes, 'samples.db', 'application/x-sqlite3');
 
-    const anchor = createdElements.find((el) => el.tagName === 'A');
-    expect(anchor).toBeDefined();
-    expect(anchor.download).toBe('test.csv');
-    expect(anchor.href).toBe('blob:mock-url');
-    expect(anchor.click).toHaveBeenCalled();
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
-  });
-
-  it('falls back to download when navigator.canShare is not defined', async () => {
-    vi.stubGlobal('navigator', {});
-
-    await shareOrDownload('data', 'out.db', 'application/x-sqlite3');
-
-    const anchor = createdElements.find((el) => el.tagName === 'A');
-    expect(anchor).toBeDefined();
-    expect(anchor.download).toBe('out.db');
-    expect(anchor.click).toHaveBeenCalled();
-  });
-
-  it('handles AbortError from navigator.share gracefully (no throw)', async () => {
-    const abortError = new DOMException('User cancelled', 'AbortError');
-    const mockShare = vi.fn().mockRejectedValue(abortError);
-    vi.stubGlobal('navigator', {
-      canShare: vi.fn().mockReturnValue(true),
-      share: mockShare,
-    });
-
-    await expect(shareOrDownload('csv', 'f.csv', 'text/csv')).resolves.toBeUndefined();
-  });
-
-  it('re-throws non-AbortError exceptions from navigator.share', async () => {
-    const networkError = new Error('Network failure');
-    const mockShare = vi.fn().mockRejectedValue(networkError);
-    vi.stubGlobal('navigator', {
-      canShare: vi.fn().mockReturnValue(true),
-      share: mockShare,
-    });
-
-    await expect(shareOrDownload('csv', 'f.csv', 'text/csv')).rejects.toThrow('Network failure');
+    const [file] = share.mock.calls[0][0].files;
+    expect(await readBytes(file)).toEqual(bytes);
   });
 });

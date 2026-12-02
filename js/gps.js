@@ -1,4 +1,3 @@
-// js/gps.js
 // One continuous high-accuracy GPS watch for the whole app, with listeners.
 
 /** @typedef {'waiting'|'locking'|'locked'|'error'} GpsState */
@@ -51,13 +50,45 @@ function clearFix(state) {
 }
 
 /**
- * Notifies all registered listeners with the current GPS status.
+ * Calls every listener with its own copy of the current status.
  *
  * @returns {void}
+ * @remarks A listener that throws is logged and skipped, so one broken screen
+ * cannot stop the GPS pill or the entry form from updating.
  */
 function notifyListeners() {
-  const snapshot = { ...currentStatus };
-  listeners.forEach((fn) => fn(snapshot));
+  for (const listener of listeners) {
+    try {
+      listener({ ...currentStatus });
+    } catch (err) {
+      console.error('GPS listener failed:', err);
+    }
+  }
+}
+
+/**
+ * Stores a fix reported by the browser and notifies listeners.
+ *
+ * @param {GeolocationPosition} position - Fix from watchPosition.
+ * @returns {void}
+ */
+function handlePosition(position) {
+  const { latitude, longitude, accuracy } = position.coords;
+  currentStatus = { latitude, longitude, accuracy, state: stateFromAccuracy(accuracy) };
+  notifyListeners();
+}
+
+/**
+ * Discards the fix after a geolocation failure and notifies listeners.
+ *
+ * @returns {void}
+ * @remarks Runs for a denied permission and for a lost signal alike. The fix
+ * is dropped in both cases so a sample is never saved with coordinates the
+ * device can no longer confirm.
+ */
+function handleError() {
+  clearFix('error');
+  notifyListeners();
 }
 
 /**
@@ -87,26 +118,14 @@ export function startGpsWatch() {
   if (watchId !== null) return;
 
   if (!navigator.geolocation) {
-    clearFix('error');
-    notifyListeners();
+    handleError();
     return;
   }
 
   watchId = navigator.geolocation.watchPosition(
-    (position) => {
-      currentStatus = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-        state: stateFromAccuracy(position.coords.accuracy),
-      };
-      notifyListeners();
-    },
-    () => {
-      clearFix('error');
-      notifyListeners();
-    },
-    { enableHighAccuracy: true, maximumAge: 0 }
+    handlePosition,
+    handleError,
+    { enableHighAccuracy: true, maximumAge: 0 },
   );
 }
 

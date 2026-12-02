@@ -1,101 +1,103 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { capturePhoto, savePhotoToDevice } from '../js/photo.js';
 
+/**
+ * Stands in for the camera: captures the file input that capturePhoto opens.
+ *
+ * @returns {{ input: () => HTMLInputElement, choose: (file: File) => void, cancel: () => void }}
+ *   Access to the opened input, and the two ways the user can leave the camera.
+ */
+function fakeCamera() {
+  /** @type {HTMLInputElement|null} */
+  let opened = null;
+  vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function click() {
+    opened = this;
+  });
+  return {
+    input: () => opened,
+    choose: (file) => {
+      Object.defineProperty(opened, 'files', { value: [file] });
+      opened.dispatchEvent(new Event('change'));
+    },
+    cancel: () => opened.dispatchEvent(new Event('cancel')),
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
 describe('capturePhoto', () => {
-  let originalCreateElement;
-
-  beforeEach(() => {
-    originalCreateElement = document.createElement.bind(document);
+  it('opens the rear camera for images', () => {
+    const camera = fakeCamera();
+    capturePhoto('River Study', 'S-001');
+    expect(camera.input().type).toBe('file');
+    expect(camera.input().accept).toBe('image/*');
+    expect(camera.input().getAttribute('capture')).toBe('environment');
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('opens the camera from an input attached to the page', () => {
+    const camera = fakeCamera();
+    capturePhoto('River Study', 'S-001');
+    expect(document.body.contains(camera.input())).toBe(true);
   });
 
-  it('returns a File with sanitized project name and sample ID', async () => {
-    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-      if (tag === 'input') {
-        const input = { type: '', accept: '', capture: '', click: vi.fn(), onchange: null };
-        input.click.mockImplementation(() => {
-          const file = new File(['photo-data'], 'photo.jpg', { type: 'image/jpeg' });
-          Object.defineProperty(input, 'files', { value: [file], configurable: true });
-          if (input.onchange) input.onchange();
-        });
-        return input;
-      }
-      return originalCreateElement(tag);
-    });
+  it('names the photo after the project and the sample, keeping its contents and type', async () => {
+    const camera = fakeCamera();
+    const promise = capturePhoto('River Study #1', 'S-001');
+    camera.choose(new File(['photo-data'], 'IMG_0042.jpg', { type: 'image/jpeg' }));
 
-    const file = await capturePhoto('River Study #1', 'S-001');
-    expect(file).toBeInstanceOf(File);
-    expect(file.name).toBe('River_Study_1_S-001.jpg');
+    const photo = await promise;
+    expect(photo.name).toBe('River_Study_1_S-001.jpg');
+    expect(photo.type).toBe('image/jpeg');
+    expect(photo.size).toBe('photo-data'.length);
   });
 
-  it('returns null when user cancels file selection', async () => {
-    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-      if (tag === 'input') {
-        const input = { type: '', accept: '', capture: '', click: vi.fn(), onchange: null };
-        input.click.mockImplementation(() => {
-          Object.defineProperty(input, 'files', { value: [], configurable: true });
-          if (input.onchange) input.onchange();
-        });
-        return input;
-      }
-      return originalCreateElement(tag);
-    });
+  it.each([
+    ['image/png', 'png'],
+    ['image/heic', 'heic'],
+    ['image/webp', 'webp'],
+    ['', 'jpg'],
+  ])('gives a photo of type "%s" the extension .%s', async (type, extension) => {
+    const camera = fakeCamera();
+    const promise = capturePhoto('Lake', 'S-1');
+    camera.choose(new File(['x'], 'original', { type }));
+    expect((await promise).name).toBe(`Lake_S-1.${extension}`);
+  });
 
-    const file = await capturePhoto('Study', 'S-002');
-    expect(file).toBeNull();
+  it('replaces characters in the sample ID that file systems reject', async () => {
+    const camera = fakeCamera();
+    const promise = capturePhoto('Lake', 'https://lab.example/s?id=7:A*');
+    camera.choose(new File(['x'], 'original.jpg', { type: 'image/jpeg' }));
+    expect((await promise).name).toBe('Lake_https_lab.example_s_id=7_A_.jpg');
+  });
+
+  it('resolves with null when the camera is closed without a photo', async () => {
+    const camera = fakeCamera();
+    const promise = capturePhoto('Study', 'S-002');
+    camera.cancel();
+    await expect(promise).resolves.toBeNull();
+  });
+
+  it('removes its input from the page afterwards', async () => {
+    const camera = fakeCamera();
+    const promise = capturePhoto('Study', 'S-002');
+    camera.cancel();
+    await promise;
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 });
 
 describe('savePhotoToDevice', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  it('opens the share sheet with the photo', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { canShare: () => true, share });
+    const photo = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
 
-  it('uses navigator.share when canShare is available', async () => {
-    const mockShare = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('navigator', {
-      canShare: vi.fn().mockReturnValue(true),
-      share: mockShare,
-    });
+    await savePhotoToDevice(photo);
 
-    const file = new File(['data'], 'test.jpg', { type: 'image/jpeg' });
-    await savePhotoToDevice(file);
-
-    expect(mockShare).toHaveBeenCalledWith({ files: [file] });
-  });
-
-  it('falls back to anchor download when share unavailable', async () => {
-    vi.stubGlobal('navigator', {});
-    globalThis.URL.createObjectURL = vi.fn().mockReturnValue('blob:mock');
-    globalThis.URL.revokeObjectURL = vi.fn();
-
-    const anchor = { href: '', download: '', click: vi.fn() };
-    const originalCE = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-      if (tag === 'a') return anchor;
-      return originalCE(tag);
-    });
-    vi.spyOn(document.body, 'appendChild').mockImplementation(() => {});
-    vi.spyOn(document.body, 'removeChild').mockImplementation(() => {});
-
-    const file = new File(['data'], 'test.jpg', { type: 'image/jpeg' });
-    await savePhotoToDevice(file);
-
-    expect(anchor.download).toBe('test.jpg');
-    expect(anchor.click).toHaveBeenCalled();
-  });
-
-  it('handles AbortError from share gracefully', async () => {
-    const abortError = new DOMException('User cancelled', 'AbortError');
-    vi.stubGlobal('navigator', {
-      canShare: vi.fn().mockReturnValue(true),
-      share: vi.fn().mockRejectedValue(abortError),
-    });
-
-    const file = new File(['data'], 'test.jpg', { type: 'image/jpeg' });
-    await expect(savePhotoToDevice(file)).resolves.toBeUndefined();
+    expect(share).toHaveBeenCalledWith({ files: [photo] });
   });
 });

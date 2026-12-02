@@ -1,19 +1,36 @@
-// js/util.js
 // Text formatting shared across modules: filenames and coordinates.
 
 /**
- * Sanitizes a string for use as a filename by replacing non-alphanumeric
- * characters with underscores and collapsing consecutive underscores.
+ * Reduces a title to letters, digits, and underscores for use in a filename.
  *
- * @param {string} name - Raw string to sanitize.
- * @returns {string} Filename-safe version of the input.
+ * @param {string} name - Raw text, for example a project title.
+ * @returns {string} The text with every run of other characters replaced by one
+ *   underscore and no underscore at either end. '' when no letter or digit is left.
+ * @remarks Letters and digits of every script are kept, so a non-English
+ * title stays readable.
  * @example
- * sanitizeFilename('River Study #1 (2026)'); // "River_Study_1_2026"
+ * sanitizeFilename('River Study #1 (2026)'); // 'River_Study_1_2026'
+ * sanitizeFilename('Rivière Étude'); // 'Rivière_Étude'
  */
 export function sanitizeFilename(name) {
   return name
-    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '_')
     .replace(/^_|_$/g, '');
+}
+
+/**
+ * Replaces the characters that file systems reject, keeping the rest of the text.
+ *
+ * @param {string} text - Raw text, for example a scanned sample ID.
+ * @returns {string} The text with every run of \ / : * ? " < > | and control
+ *   characters replaced by one underscore.
+ * @remarks Gentler than sanitizeFilename: hyphens, dots, and spaces survive, so
+ * a sample ID stays recognizable in a photo filename.
+ * @example
+ * replaceUnsafeFilenameChars('S-001/A'); // 'S-001_A'
+ */
+export function replaceUnsafeFilenameChars(text) {
+  return text.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_');
 }
 
 /**

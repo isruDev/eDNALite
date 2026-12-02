@@ -1,4 +1,3 @@
-// js/scanner.js
 // Camera barcode scanner, wrapping html5-qrcode.
 // The library is a UMD script: index.html loads it as a global, tests import it.
 let Html5Qrcode;
@@ -26,7 +25,7 @@ if (typeof window !== 'undefined' && window.Html5Qrcode) {
  * Starts the camera and scans for a QR code or barcode.
  *
  * @param {string} containerId - id of the element that shows the camera feed.
- * @param {(decodedText: string) => void} onSuccess - Called with the decoded text. The scanner stops after one decode.
+ * @param {(decodedText: string) => void} onSuccess - Called once, with the first decoded text. The scanner then stops.
  * @param {(message: string) => void} onError - Called with a user-facing message when the camera cannot start.
  * @returns {Promise<Scanner>} The scanner instance, to pass to stopScanner().
  * @remarks Uses the rear camera at 10 fps with a 250x250 scan box. Camera
@@ -48,13 +47,19 @@ export async function startScanner(containerId, onSuccess, onError) {
     ],
   });
 
+  let decoded = false;
+
   /**
-   * Reports the decoded text, then stops the camera.
+   * Reports the first decoded text, then stops the camera.
    *
    * @param {string} decodedText - Text read from the code.
-   * @returns {Promise<void>}
+   * @returns {Promise<void>} Resolves when the camera has stopped.
+   * @remarks The library keeps decoding frames until the camera has stopped,
+   * so later calls are ignored.
    */
   const handleSuccess = async (decodedText) => {
+    if (decoded) return;
+    decoded = true;
     onSuccess(decodedText);
     await stopScanner(scanner);
   };

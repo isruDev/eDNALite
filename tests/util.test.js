@@ -1,34 +1,54 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeFilename, formatCoordinates } from '../js/util.js';
+import { sanitizeFilename, replaceUnsafeFilenameChars, formatCoordinates } from '../js/util.js';
 
 describe('sanitizeFilename', () => {
-  it('replaces spaces with underscores', () => {
-    expect(sanitizeFilename('River Study')).toBe('River_Study');
+  it.each([
+    ['River Study', 'River_Study'],
+    ['Study #1 (2026)', 'Study_1_2026'],
+    ['a---b   c', 'a_b_c'],
+    ['  hello!  ', 'hello'],
+    ['River ABC', 'River_ABC'],
+    ['../../etc/passwd', 'etc_passwd'],
+    ['', ''],
+    ['!!!', ''],
+  ])('turns "%s" into "%s"', (input, expected) => {
+    expect(sanitizeFilename(input)).toBe(expected);
   });
 
-  it('replaces non-alphanumeric chars with underscores', () => {
-    expect(sanitizeFilename('Study #1 (2026)')).toBe('Study_1_2026');
+  it.each([
+    ['Rivière Étude', 'Rivière_Étude'],
+    ['河川調査 2026', '河川調査_2026'],
+    ['Søndre Strømfjord', 'Søndre_Strømfjord'],
+    ['Café pond', 'Café_pond'],
+  ])('keeps the letters of "%s"', (input, expected) => {
+    expect(sanitizeFilename(input)).toBe(expected);
   });
 
-  it('collapses consecutive underscores', () => {
-    expect(sanitizeFilename('a---b   c')).toBe('a_b_c');
+  it('drops symbols and emoji', () => {
+    expect(sanitizeFilename('Lake \u{1F41F} survey ± 5')).toBe('Lake_survey_5');
+  });
+});
+
+describe('replaceUnsafeFilenameChars', () => {
+  it('keeps hyphens, dots, spaces, and non-ASCII letters', () => {
+    expect(replaceUnsafeFilenameChars('S-001.A Étang')).toBe('S-001.A Étang');
   });
 
-  it('trims leading and trailing underscores', () => {
-    expect(sanitizeFilename('  hello!  ')).toBe('hello');
+  it('replaces path separators, reserved characters, and control characters', () => {
+    expect(replaceUnsafeFilenameChars('a/b\\c:d*e?f"g<h>i|j\u0000k\nl')).toBe('a_b_c_d_e_f_g_h_i_j_k_l');
   });
 
-  it('preserves case', () => {
-    expect(sanitizeFilename('River ABC')).toBe('River_ABC');
-  });
-
-  it('returns empty string for empty input', () => {
-    expect(sanitizeFilename('')).toBe('');
+  it('replaces a run of unsafe characters with a single underscore', () => {
+    expect(replaceUnsafeFilenameChars('https://x')).toBe('https_x');
   });
 });
 
 describe('formatCoordinates', () => {
   it('shows 6 decimal places and the accuracy as a whole number of meters', () => {
     expect(formatCoordinates(44.5653, -76.3247, 5.6)).toBe('Lat: 44.565300, Lon: -76.324700 (±6m)');
+  });
+
+  it('formats the equator, the antimeridian, and sub-meter accuracy', () => {
+    expect(formatCoordinates(0, -180, 0.4)).toBe('Lat: 0.000000, Lon: -180.000000 (±0m)');
   });
 });

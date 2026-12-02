@@ -1,4 +1,3 @@
-// js/edit-log.js
 // Non-destructive audit trail for sample edits: diffing and formatting.
 
 /**
@@ -83,9 +82,21 @@ export function diffSample(existing, updates, at) {
  * // '2026-05-01T14:02:00.000Z GPS Accuracy: 30 -> 6'
  */
 export function formatEditLogEntry(entry, labels = {}) {
-  const show = (v) => (v === '' ? '(empty)' : v);
-  const label = labels[entry.field] ?? LABELS[entry.field] ?? entry.field;
-  return `${entry.at} ${label}: ${show(entry.from)} -> ${show(entry.to)}`;
+  const label = ownValue(labels, entry.field) ?? ownValue(LABELS, entry.field) ?? entry.field;
+  return `${entry.at} ${label}: ${entry.from || '(empty)'} -> ${entry.to || '(empty)'}`;
+}
+
+/**
+ * Reads a property an object defines itself, ignoring inherited ones.
+ *
+ * @param {Record<string, string>} map - Object used as a lookup table.
+ * @param {string} key - Property name.
+ * @returns {string|undefined} The value, or undefined when the object has no such own property.
+ * @remarks Field names come from users, and names such as "constructor" exist
+ * on every object as inherited properties.
+ */
+function ownValue(map, key) {
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
 
 /**

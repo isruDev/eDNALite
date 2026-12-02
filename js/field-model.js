@@ -1,4 +1,3 @@
-// js/field-model.js
 // Metadata field definitions: the v2 project schema and v1 compatibility.
 import { parseProject } from './db.js';
 
@@ -94,13 +93,15 @@ export function createCustomField(label, type = 'text') {
  * @param {FieldDef[]} fields - Project fields.
  * @param {Record<string, string>} metadata - Values keyed by field key.
  * @returns {string[]} Labels of fields that block saving, in field order. Empty when complete.
+ * @remarks A value is blank when it is missing or only whitespace. A checkbox
+ * counts as checked only when its value is the string 'true'.
  * @example
  * missingRequired([{ key: 'a', label: 'A', type: 'text', status: 'required' }], { a: '' }); // ['A']
  */
 export function missingRequired(fields, metadata) {
   return fields
     .filter((f) => {
-      const value = (metadata[f.key] ?? '').trim();
+      const value = String(metadata[f.key] ?? '').trim();
       if (f.status === 'qaqc') return value !== 'true';
       if (f.status === 'required') return f.type === 'checkbox' ? value !== 'true' : value === '';
       return false;

@@ -23,6 +23,24 @@ describe('projectSchema', () => {
   });
 });
 
+describe('projectSchema with damaged records', () => {
+  it('returns an empty schema for a record with neither content nor fields', () => {
+    expect(projectSchema({})).toEqual({ title: '', templateId: null, fields: [] });
+  });
+
+  it('returns an empty title and no template for a v2 record that lacks them', () => {
+    expect(projectSchema({ fields: [] })).toEqual({ title: '', templateId: null, fields: [] });
+  });
+
+  it('keeps non-ASCII v1 field names as keys and labels', () => {
+    const { fields } = projectSchema({ content: 'Étude\nProfondeur (m)\n[checkbox]Témoin utilisé ?' });
+    expect(fields.map((f) => [f.key, f.label, f.type])).toEqual([
+      ['Profondeur (m)', 'Profondeur (m)', 'text'],
+      ['Témoin utilisé ?', 'Témoin utilisé ?', 'checkbox'],
+    ]);
+  });
+});
+
 describe('createCustomField', () => {
   it('creates an optional text field with a stable generated key', () => {
     const field = createCustomField('Water Colour');
@@ -49,6 +67,21 @@ describe('missingRequired', () => {
   it('lists required fields left blank and QA/QC boxes left unchecked', () => {
     expect(missingRequired(fields, { samplers: '  ', ph: '', qaqc_gloves_used: 'false' }))
       .toEqual(['Sampler(s)', 'QA/QC: Sterile Gloves Worn?']);
+  });
+
+  it('treats a field with no stored value as blank', () => {
+    expect(missingRequired(fields, {})).toEqual(['Sampler(s)', 'QA/QC: Sterile Gloves Worn?']);
+  });
+
+  it('requires a required checkbox to be checked', () => {
+    const consent = [{ key: 'permit', label: 'Permit Checked?', type: 'checkbox', status: 'required' }];
+    expect(missingRequired(consent, { permit: 'false' })).toEqual(['Permit Checked?']);
+    expect(missingRequired(consent, { permit: 'true' })).toEqual([]);
+  });
+
+  it('accepts a value that was stored as a number', () => {
+    const depth = [{ key: 'depth', label: 'Depth', type: 'number', status: 'required' }];
+    expect(missingRequired(depth, { depth: 0 })).toEqual([]);
   });
 
   it('returns an empty list when every required value is present', () => {

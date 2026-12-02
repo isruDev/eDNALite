@@ -1,3 +1,4 @@
+// IndexedDB storage for projects and samples. The only data layer of the app.
 import { openDB } from 'idb';
 import { diffSample } from './edit-log.js';
 
@@ -5,24 +6,46 @@ import { diffSample } from './edit-log.js';
  * A project record. v1 records carry `content`; v2 records carry `title`,
  * `templateId`, and `fields`. Read either through projectSchema() in field-model.js.
  *
- * @typedef {{ id: string, content?: string, title?: string, templateId?: string|null, fields?: import('./field-model.js').FieldDef[], createdAt: string, updatedAt: string }} Project
+ * @typedef {Object} Project
+ * @property {string} id - UUID.
+ * @property {string} [content] - v1 only: title line followed by one field per line.
+ * @property {string} [title] - v2 only: project title.
+ * @property {string|null} [templateId] - v2 only: preset the project started from.
+ * @property {import('./field-model.js').FieldDef[]} [fields] - v2 only: metadata fields.
+ * @property {string} createdAt - ISO 8601 UTC timestamp.
+ * @property {string} updatedAt - ISO 8601 UTC timestamp.
  */
 
 /**
+ * The values a caller supplies to create a sample.
+ *
+ * @typedef {Object} NewSample
+ * @property {string} sampleId - Identifier scanned from the label or typed by the user.
+ * @property {string} scannedAt - Sampling time as entered in the form (local time, no UTC offset).
+ * @property {number|null} [latitude] - Decimal degrees (WGS84), or null without a GPS fix.
+ * @property {number|null} [longitude] - Decimal degrees (WGS84), or null without a GPS fix.
+ * @property {number|null} [gpsAccuracy] - Horizontal accuracy in meters, or null without a GPS fix.
+ * @property {Record<string, string>} [metadata] - Values keyed by field key.
+ * @property {string|null} [photoFilename] - Filename of the site photo saved to the device.
+ */
+
+/**
+ * A stored sample record.
+ *
  * @typedef {Object} Sample
- * @property {string} id
- * @property {string} projectId
- * @property {string} sampleId
- * @property {string} scannedAt
- * @property {number|null} latitude
- * @property {number|null} longitude
- * @property {number|null} gpsAccuracy
- * @property {Record<string, string>} metadata
+ * @property {string} id - UUID.
+ * @property {string} projectId - UUID of the parent project.
+ * @property {string} sampleId - Identifier scanned from the label or typed by the user.
+ * @property {string} scannedAt - Sampling time as entered in the form (local time, no UTC offset).
+ * @property {number|null} latitude - Decimal degrees (WGS84), or null without a GPS fix.
+ * @property {number|null} longitude - Decimal degrees (WGS84), or null without a GPS fix.
+ * @property {number|null} gpsAccuracy - Horizontal accuracy in meters, or null without a GPS fix.
+ * @property {Record<string, string>} metadata - Values keyed by field key.
  * @property {string|null} photoFilename - Filename of the site photo saved to the device, or null.
  * @property {import('./edit-log.js').EditLogEntry[]} [editLog] - Append-only history of edits.
- *   Missing on samples saved before edit logs existed; treated as [].
- * @property {string} createdAt
- * @property {string} updatedAt
+ *   Samples without one are treated as having an empty history.
+ * @property {string} createdAt - ISO 8601 UTC timestamp.
+ * @property {string} updatedAt - ISO 8601 UTC timestamp.
  */
 
 /** @typedef {{ title: string, fields: Array<{ name: string, type: 'text' | 'checkbox' }> }} ParsedProject */
@@ -31,14 +54,21 @@ const DB_NAME = 'edna-logger';
 const DB_VERSION = 1;
 
 /**
- * Opens (or creates) the IndexedDB database, running schema migrations as needed.
+ * The app's connection to DB_NAME, opened on first use.
  *
- * @param {string} [name=DB_NAME] - Database name. Override in tests to ensure isolation.
- * @returns {Promise<import('idb').IDBPDatabase>} The opened database instance.
- * @example
- * const db = await initDB();
+ * @type {Promise<import('idb').IDBPDatabase>|null}
  */
-export async function initDB(name = DB_NAME) {
+let appConnection = null;
+
+/**
+ * Opens a database, creating the object stores when it is new.
+ *
+ * @param {string} name - Database name.
+ * @param {() => void} [onTerminated] - Called when the browser closes the connection.
+ * @returns {Promise<import('idb').IDBPDatabase>} The open database.
+ * @throws {DOMException} If the browser blocks IndexedDB (for example a private window).
+ */
+function open(name, onTerminated) {
   return openDB(name, DB_VERSION, {
     upgrade(db) {
       if (!db.objectStoreNames.contains('projects')) {
@@ -49,47 +79,105 @@ export async function initDB(name = DB_NAME) {
         sampleStore.createIndex('projectId', 'projectId', { unique: false });
       }
     },
+    terminated: onTerminated,
   });
 }
 
 /**
- * Parses a project content string into a structured object.
+ * Forgets the app connection so the next call opens a new one.
  *
- * The content format is a newline-delimited string where the first non-empty
- * line is the title and subsequent non-empty lines are metadata field names.
+ * @returns {void}
+ */
+function forgetAppConnection() {
+  appConnection = null;
+}
+
+/**
+ * Opens the database, creating the object stores when it is new.
  *
- * @param {string} content - Raw content string from the projects store.
- * @returns {ParsedProject} Parsed title and fields array, both trimmed of whitespace.
+ * @param {string} [name] - Database name. Tests pass a unique name for isolation.
+ * @returns {Promise<import('idb').IDBPDatabase>} With no name: the app's database
+ *   connection, shared by every call. With a name: a new connection the caller closes.
+ * @throws {DOMException} If the browser blocks IndexedDB (for example a private window).
+ * @remarks The shared connection is reopened on the next call when opening
+ * fails or the browser closes it.
+ * @example
+ * const db = await initDB();
+ */
+export function initDB(name) {
+  if (name !== undefined) return open(name);
+  if (!appConnection) {
+    appConnection = open(DB_NAME, forgetAppConnection);
+    appConnection.catch(forgetAppConnection);
+  }
+  return appConnection;
+}
+
+/**
+ * Asks the browser to keep the app's data when the device runs low on storage.
+ *
+ * @returns {Promise<boolean>} True when storage is persistent. False when the
+ *   browser refuses, has no Storage API, or the request fails.
+ * @remarks Without this, browsers may evict IndexedDB data of sites that have
+ * not been opened for a while. Safari grants it mainly to apps added to the
+ * Home Screen; Firefox asks the user.
+ * @example
+ * if (!(await requestPersistentStorage())) console.warn('Browser may evict stored samples.');
+ */
+export async function requestPersistentStorage() {
+  if (typeof navigator.storage?.persist !== 'function') return false;
+  try {
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Builds a comparator that sorts records by a timestamp string, newest first.
+ *
+ * @param {'updatedAt'|'scannedAt'} key - Record property holding the timestamp.
+ * @returns {(a: Record<string, unknown>, b: Record<string, unknown>) => number} Comparator for
+ *   Array.prototype.sort. Records without the property sort last.
+ */
+function newestFirst(key) {
+  return (a, b) => {
+    const left = String(a[key] ?? '');
+    const right = String(b[key] ?? '');
+    if (left === right) return 0;
+    return left < right ? 1 : -1;
+  };
+}
+
+/**
+ * Parses a v1 project content string.
+ *
+ * @param {string} content - Newline-separated text: the first non-empty line is
+ *   the title, each later non-empty line is a field name. A `[checkbox]` prefix
+ *   marks a checkbox field.
+ * @returns {ParsedProject} Title and fields, trimmed of whitespace.
  * @example
  * parseProject('River\nSite\n[checkbox]Blank?');
  * // { title: 'River', fields: [{ name: 'Site', type: 'text' }, { name: 'Blank?', type: 'checkbox' }] }
  */
 export function parseProject(content) {
-  const lines = content
+  const [title = '', ...fieldLines] = content
     .split('\n')
-    .map(line => line.trim())
-    .filter(line => line.length > 0);
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 
-  if (lines.length === 0) {
-    return { title: '', fields: [] };
-  }
-
-  const [title, ...rawFields] = lines;
-  const fields = rawFields.map(line => {
-    if (line.startsWith('[checkbox]')) {
-      return { name: line.slice('[checkbox]'.length), type: 'checkbox' };
-    }
-    return { name: line, type: 'text' };
-  });
+  const fields = fieldLines.map((line) => (line.startsWith('[checkbox]')
+    ? { name: line.slice('[checkbox]'.length), type: /** @type {const} */ ('checkbox') }
+    : { name: line, type: /** @type {const} */ ('text') }));
   return { title, fields };
 }
 
 /**
- * Creates a new project record and persists it to the database.
+ * Creates a project in the v1 format (content string).
  *
- * @param {string} content - Newline-delimited project content (title + fields).
- * @param {import('idb').IDBPDatabase} [db] - Open database instance. If omitted, opens a new connection.
- * @returns {Promise<Project>} The newly created project record.
+ * @param {string} content - Title line followed by one field per line (see parseProject).
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<Project>} The new project record.
  * @example
  * const project = await createProject('River Survey\nSite\npH');
  */
@@ -107,10 +195,10 @@ export async function createProject(content, db) {
 }
 
 /**
- * Creates a project stored in the v2 schema format (title + field definitions).
+ * Creates a project in the v2 format (title and field definitions).
  *
- * @param {{ title: string, templateId: string|null, fields: import('./field-model.js').FieldDef[] }} schema - Project schema.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
+ * @param {import('./field-model.js').ProjectSchema} schema - Project schema.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<Project>} The new project record.
  * @example
  * await createProjectFromSchema({ title: 'Lake', templateId: 'aquatic', fields: PRESETS.aquatic.fields });
@@ -134,23 +222,24 @@ export async function createProjectFromSchema(schema, db) {
  * Replaces a project's title and field definitions, writing the v2 format.
  *
  * @param {string} id - The project UUID.
- * @param {{ title: string, templateId: string|null, fields: import('./field-model.js').FieldDef[] }} schema - New schema.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
+ * @param {import('./field-model.js').ProjectSchema} schema - New schema.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<Project>} The updated project record.
  * @throws {Error} If no project exists with the given id.
- * @remarks Converts v1 projects in place: the legacy content string is
- * dropped. Field keys are kept by the caller, so samples stay attached and a
- * label change never moves or loses stored values.
+ * @remarks A v1 project loses its content string and becomes a v2 project.
+ * Samples are not touched: the caller keeps each field's key, so stored values
+ * stay attached when a label changes.
  * @example
  * await updateProjectSchema(project.id, { ...projectSchema(project), title: 'New Title' });
  */
 export async function updateProjectSchema(id, schema, db) {
   const conn = db ?? await initDB();
-  const existing = await conn.get('projects', id);
+  const tx = conn.transaction('projects', 'readwrite');
+  const existing = await tx.store.get(id);
   if (!existing) {
     throw new Error(`Project not found: ${id}`);
   }
-  const { content: _legacy, ...rest } = existing;
+  const { content: _v1Content, ...rest } = existing;
   const updated = {
     ...rest,
     title: schema.title,
@@ -158,29 +247,30 @@ export async function updateProjectSchema(id, schema, db) {
     fields: schema.fields,
     updatedAt: new Date().toISOString(),
   };
-  await conn.put('projects', updated);
+  await tx.store.put(updated);
+  await tx.done;
   return updated;
 }
 
 /**
- * Retrieves all projects from the database, sorted by updatedAt descending.
+ * Retrieves all projects, most recently updated first.
  *
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
- * @returns {Promise<Project[]>} All project records, newest first.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<Project[]>} All project records.
  * @example
- * const projects = await getAllProjects(); // newest first
+ * const projects = await getAllProjects();
  */
 export async function getAllProjects(db) {
   const conn = db ?? await initDB();
   const all = await conn.getAll('projects');
-  return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return all.sort(newestFirst('updatedAt'));
 }
 
 /**
  * Retrieves a single project by its ID.
  *
  * @param {string} id - The project UUID.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<Project|undefined>} The project, or undefined if not found.
  * @example
  * const project = await getProject('abc-123'); // undefined when missing
@@ -191,45 +281,40 @@ export async function getProject(id, db) {
 }
 
 /**
- * Deletes a project and all of its associated samples in a single transaction.
+ * Deletes a project and all of its samples in a single transaction.
  *
  * @param {string} id - The project UUID to delete.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<void>}
  * @throws {Error} If no project exists with the given id.
- * @remarks The existence check occurs outside the transaction, so there is a
- * theoretical TOCTOU window between the get and the delete. This is acceptable
- * for a single-user offline PWA where concurrent writes cannot occur.
  * @example
  * await deleteProject(project.id);
  */
 export async function deleteProject(id, db) {
   const conn = db ?? await initDB();
-  const existing = await conn.get('projects', id);
-  if (!existing) {
-    throw new Error(`Project not found: ${id}`);
-  }
   const tx = conn.transaction(['projects', 'samples'], 'readwrite');
   const projectStore = tx.objectStore('projects');
   const sampleStore = tx.objectStore('samples');
-  const sampleIndex = sampleStore.index('projectId');
 
-  const sampleKeys = await sampleIndex.getAllKeys(id);
-  const deleteOps = [
+  if (!(await projectStore.get(id))) {
+    throw new Error(`Project not found: ${id}`);
+  }
+  const sampleKeys = await sampleStore.index('projectId').getAllKeys(id);
+  await Promise.all([
     projectStore.delete(id),
-    ...sampleKeys.map(key => sampleStore.delete(key)),
-  ];
-  await Promise.all(deleteOps);
-  await tx.done;
+    ...sampleKeys.map((key) => sampleStore.delete(key)),
+    tx.done,
+  ]);
 }
 
 /**
- * Creates a new sample record and persists it to the database.
+ * Creates a sample with an empty edit log.
  *
  * @param {string} projectId - UUID of the parent project.
- * @param {{ sampleId: string, scannedAt: string, latitude: number|null, longitude: number|null, gpsAccuracy: number|null, metadata: Record<string, string>, photoFilename?: string|null }} sampleData - Sample data payload. photoFilename defaults to null when omitted.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
- * @returns {Promise<Sample>} The newly created sample record.
+ * @param {NewSample} sampleData - Values of the new sample. Coordinates,
+ *   accuracy, and photoFilename default to null, metadata to {}.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<Sample>} The new sample record.
  * @example
  * await createSample(project.id, { sampleId: 'S-001', scannedAt: '2026-03-17T10:00',
  *   latitude: null, longitude: null, gpsAccuracy: null, metadata: {} });
@@ -256,25 +341,25 @@ export async function createSample(projectId, sampleData, db) {
 }
 
 /**
- * Retrieves all samples belonging to a project, sorted by scannedAt descending.
+ * Retrieves all samples of a project, latest sampling time first.
  *
  * @param {string} projectId - UUID of the parent project.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
- * @returns {Promise<Sample[]>} All samples for the project, newest first.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<Sample[]>} The project's samples. Empty for an unknown project.
  * @example
- * const samples = await getSamplesByProject(project.id); // newest first
+ * const samples = await getSamplesByProject(project.id);
  */
 export async function getSamplesByProject(projectId, db) {
   const conn = db ?? await initDB();
   const all = await conn.getAllFromIndex('samples', 'projectId', projectId);
-  return all.sort((a, b) => b.scannedAt.localeCompare(a.scannedAt));
+  return all.sort(newestFirst('scannedAt'));
 }
 
 /**
  * Retrieves a single sample by its UUID.
  *
  * @param {string} id - The sample UUID.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<Sample|undefined>} The sample, or undefined if not found.
  * @example
  * const sample = await getSample('def-456'); // undefined when missing
@@ -285,23 +370,25 @@ export async function getSample(id, db) {
 }
 
 /**
- * Merges updates into an existing sample record and refreshes updatedAt.
+ * Merges updates into a sample and records every changed value in its edit log.
  *
  * @param {string} id - The sample UUID to update.
- * @param {Partial<Sample>} updates - Fields to merge into the existing record.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
+ * @param {Partial<Sample>} updates - Properties to change. id, projectId,
+ *   createdAt, and editLog are ignored.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<Sample>} The updated sample record.
  * @throws {Error} If no sample exists with the given id.
- * @remarks Every changed value is appended to editLog (old and new value), so
- * edits never destroy the original entry. Metadata is merged key by key, so
- * values stored under keys absent from the update (for example a renamed
- * field) are kept.
+ * @remarks Properties absent from `updates` keep their value, so the sampling
+ * time changes only when `updates.scannedAt` is set. Metadata is merged key by
+ * key: values under keys absent from `updates.metadata` (for example a removed
+ * field) are kept. The read and the write share one transaction.
  * @example
  * await updateSample(sample.id, { metadata: { ph: '7.4' } }); // appends to sample.editLog
  */
 export async function updateSample(id, updates, db) {
   const conn = db ?? await initDB();
-  const existing = await conn.get('samples', id);
+  const tx = conn.transaction('samples', 'readwrite');
+  const existing = await tx.store.get(id);
   if (!existing) {
     throw new Error(`Sample not found: ${id}`);
   }
@@ -313,9 +400,11 @@ export async function updateSample(id, updates, db) {
     editLog: [...(existing.editLog ?? []), ...diffSample(existing, updates, now)],
     id: existing.id,
     projectId: existing.projectId,
+    createdAt: existing.createdAt,
     updatedAt: now,
   };
-  await conn.put('samples', updated);
+  await tx.store.put(updated);
+  await tx.done;
   return updated;
 }
 
@@ -323,7 +412,7 @@ export async function updateSample(id, updates, db) {
  * Deletes a single sample by its UUID.
  *
  * @param {string} id - The sample UUID to delete.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<void>}
  * @throws {Error} If no sample exists with the given id.
  * @example
@@ -331,27 +420,26 @@ export async function updateSample(id, updates, db) {
  */
 export async function deleteSample(id, db) {
   const conn = db ?? await initDB();
-  const existing = await conn.get('samples', id);
-  if (!existing) {
+  const tx = conn.transaction('samples', 'readwrite');
+  if (!(await tx.store.get(id))) {
     throw new Error(`Sample not found: ${id}`);
   }
-  await conn.delete('samples', id);
+  await tx.store.delete(id);
+  await tx.done;
 }
 
 /**
- * Finds a sample within a project by its QR-code-derived sampleId string.
- *
- * Used for duplicate detection when scanning QR codes.
+ * Finds the sample of a project that carries a given sample ID.
  *
  * @param {string} projectId - UUID of the parent project.
- * @param {string} sampleId - The sampleId string to search for.
- * @param {import('idb').IDBPDatabase} [db] - Open database instance.
- * @returns {Promise<Sample|undefined>} The matching sample, or undefined if not found.
+ * @param {string} sampleId - Sample ID to look for. Compared exactly, case-sensitive.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<Sample|undefined>} The matching sample, or undefined if there is none.
  * @example
  * const duplicate = await getSampleBySampleId(project.id, 'S-001');
  */
 export async function getSampleBySampleId(projectId, sampleId, db) {
   const conn = db ?? await initDB();
   const samples = await conn.getAllFromIndex('samples', 'projectId', projectId);
-  return samples.find(s => s.sampleId === sampleId);
+  return samples.find((s) => s.sampleId === sampleId);
 }

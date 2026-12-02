@@ -1,15 +1,19 @@
+// GPS status pill in the app header: accuracy while locking, a short
+// confirmation once locked, and a warning when there is no GPS.
 import { onGpsChange, GPS_COARSE_THRESHOLD_M } from './gps.js';
+
+/** How long the pill stays visible after the fix locks, in milliseconds. */
+const LOCKED_VISIBLE_MS = 3000;
 
 /** @type {HTMLElement|null} */
 let pillEl = null;
 
-/** @type {number|null} */
+/** @type {ReturnType<typeof setTimeout>|null} */
 let fadeTimeout = null;
 
 /**
- * Initializes the GPS status pill and injects it into the DOM.
- * Subscribes to GPS status changes to update the pill display.
- * Safe to call multiple times -- only creates one pill.
+ * Adds the GPS status pill to the app header and keeps it in step with the
+ * GPS status. A second call does nothing.
  *
  * @returns {void}
  * @example
@@ -64,7 +68,7 @@ function updatePill(status) {
       valueEl.textContent = `${Math.round(status.accuracy)}m`;
       fadeTimeout = setTimeout(() => {
         pillEl.classList.add('gps-pill-hidden');
-      }, 3000);
+      }, LOCKED_VISIBLE_MS);
       break;
     case 'error':
       pillEl.classList.add('gps-error');

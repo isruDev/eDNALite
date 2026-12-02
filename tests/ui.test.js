@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  $,
-  $$,
   createElement,
   clearElement,
   showView,
@@ -12,10 +10,11 @@ import {
   pickFile,
 } from '../js/ui.js';
 
-// ---------------------------------------------------------------------------
-// DOM setup helpers
-// ---------------------------------------------------------------------------
-
+/**
+ * Builds the page skeleton the helpers work on: three views and the toast container.
+ *
+ * @returns {void}
+ */
 function setupDOM() {
   document.body.innerHTML = `
     <div id="app">
@@ -35,10 +34,6 @@ afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
 });
-
-// ---------------------------------------------------------------------------
-// createElement
-// ---------------------------------------------------------------------------
 
 describe('createElement', () => {
   it('creates an element with the given tag', () => {
@@ -77,10 +72,6 @@ describe('createElement', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// clearElement
-// ---------------------------------------------------------------------------
-
 describe('clearElement', () => {
   it('removes all child nodes', () => {
     const el = document.createElement('div');
@@ -89,10 +80,6 @@ describe('clearElement', () => {
     expect(el.children.length).toBe(0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// showView
-// ---------------------------------------------------------------------------
 
 describe('showView', () => {
   it('adds active class to the target view', () => {
@@ -115,10 +102,6 @@ describe('showView', () => {
     expect(activeViews[0].getAttribute('data-view')).toBe('project-dashboard');
   });
 });
-
-// ---------------------------------------------------------------------------
-// showToast
-// ---------------------------------------------------------------------------
 
 describe('showToast', () => {
   it('creates a toast element in #toast-container', () => {
@@ -158,31 +141,27 @@ describe('showToast', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// formatDate
-// ---------------------------------------------------------------------------
-
 describe('formatDate', () => {
-  it('returns a human-readable date string', () => {
-    const result = formatDate('2026-03-17T14:30:00.000Z');
-    expect(typeof result).toBe('string');
-    expect(result.length).toBeGreaterThan(0);
+  it('formats a local date-time as month, day, year, and 12-hour time', () => {
+    expect(formatDate('2026-03-17T14:30')).toBe('Mar 17, 2026, 2:30 PM');
   });
 
-  it('includes the year in the output', () => {
-    const result = formatDate('2026-03-17T14:30:00.000Z');
-    expect(result).toContain('2026');
+  it('formats midnight on New Year without shifting the day', () => {
+    expect(formatDate('2026-01-01T00:00')).toBe('Jan 1, 2026, 12:00 AM');
   });
 
-  it('returns a fallback for invalid input', () => {
-    const result = formatDate('not-a-date');
-    expect(typeof result).toBe('string');
+  it('converts a UTC timestamp to the device time zone', () => {
+    const local = new Date('2026-03-17T14:30:00.000Z');
+    const expected = new Intl.DateTimeFormat('en-US', {
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    }).format(local);
+    expect(formatDate('2026-03-17T14:30:00.000Z')).toBe(expected);
+  });
+
+  it.each(['not-a-date', '', undefined, null])('returns "Invalid date" for %s', (input) => {
+    expect(formatDate(input)).toBe('Invalid date');
   });
 });
-
-// ---------------------------------------------------------------------------
-// vibrate
-// ---------------------------------------------------------------------------
 
 describe('vibrate', () => {
   it('calls navigator.vibrate when available', () => {
@@ -203,10 +182,6 @@ describe('vibrate', () => {
     expect(() => vibrate(50)).not.toThrow();
   });
 });
-
-// ---------------------------------------------------------------------------
-// confirmDialog
-// ---------------------------------------------------------------------------
 
 describe('confirmDialog', () => {
   it('resolves true when window.confirm returns true', async () => {
@@ -252,6 +227,34 @@ describe('pickFile', () => {
     Object.defineProperty(cap.input(), 'files', { value: [file] });
     cap.input().dispatchEvent(new Event('change'));
     await expect(promise).resolves.toBe(file);
+  });
+
+  it('asks for the camera when a capture mode is given', () => {
+    const cap = captureInput();
+    pickFile('image/*', { capture: 'environment' });
+    expect(cap.input().getAttribute('capture')).toBe('environment');
+  });
+
+  it('does not ask for the camera by default', () => {
+    const cap = captureInput();
+    pickFile('.json');
+    expect(cap.input().hasAttribute('capture')).toBe(false);
+  });
+
+  it('attaches the input to the page while the picker is open and removes it afterwards', async () => {
+    const cap = captureInput();
+    const promise = pickFile('.json');
+    expect(document.body.contains(cap.input())).toBe(true);
+    cap.input().dispatchEvent(new Event('cancel'));
+    await promise;
+    expect(document.body.contains(cap.input())).toBe(false);
+  });
+
+  it('resolves with null when the change event carries no file', async () => {
+    const cap = captureInput();
+    const promise = pickFile('.json');
+    cap.input().dispatchEvent(new Event('change'));
+    await expect(promise).resolves.toBeNull();
   });
 
   it('resolves with null when the picker is cancelled', async () => {

@@ -1,11 +1,11 @@
-// js/ui.js
 // Small DOM helpers shared by the views: elements, views, toasts, dialogs.
 
 /**
  * Creates a DOM element with the given tag, attributes, and children.
  *
  * @param {string} tag - HTML tag name (e.g., 'div', 'button').
- * @param {Record<string, string>} [attrs={}] - Attribute key-value pairs. Use 'className' for class.
+ * @param {Record<string, string>} [attrs={}] - Attributes to set. 'className' sets the class and
+ *   'textContent' sets the text; every other key is set with setAttribute.
  * @param {string|Array<Element|null|undefined>} [children=''] - String sets textContent; array appends child elements (null/undefined entries are skipped).
  * @returns {HTMLElement} The constructed element.
  * @example
@@ -94,15 +94,15 @@ export function showToast(message, type = 'success') {
 /**
  * Formats an ISO 8601 date string into a human-readable locale string.
  *
- * @param {string} isoString - An ISO 8601 date string.
- * @returns {string} Formatted date string (e.g., "Mar 17, 2026, 2:30 PM"), or
- *   "Invalid date" if the input cannot be parsed.
+ * @param {string} isoString - An ISO 8601 date string. Without a UTC offset it is read as local time.
+ * @returns {string} The date in US English in the device time zone (e.g.,
+ *   "Mar 17, 2026, 2:30 PM"), or "Invalid date" when the input is not a parsable string.
  * @example
  * formatDate('2026-03-17T14:30'); // 'Mar 17, 2026, 2:30 PM'
  */
 export function formatDate(isoString) {
-  const date = new Date(isoString);
-  if (isNaN(date.getTime())) {
+  const date = typeof isoString === 'string' ? new Date(isoString) : null;
+  if (!date || isNaN(date.getTime())) {
     return 'Invalid date';
   }
   return new Intl.DateTimeFormat('en-US', {
@@ -145,20 +145,24 @@ export function confirmDialog(message) {
  * Opens the system file picker and waits for the user's choice.
  *
  * @param {string} accept - Allowed file types, in the input `accept` format (e.g. '.json,application/json').
+ * @param {{ capture?: 'environment'|'user' }} [options={}] - `capture` opens the rear
+ *   or front camera instead of the file list, on devices that have one.
  * @returns {Promise<File|null>} The chosen file, or null when the picker is cancelled.
  * @remarks Call it directly from a tap handler, before any await: browsers
  * open the picker only during a user gesture. The hidden input is attached to
  * the page because some iOS versions ignore clicks on detached inputs.
- * Browsers that do not fire 'cancel' leave the promise pending after a cancel.
+ * Browsers that do not fire 'cancel' (Safari before 16.4) leave the promise
+ * pending after a cancel.
  * @example
  * const file = await pickFile('.json');
  * if (file) console.log(await file.text());
  */
-export function pickFile(accept) {
+export function pickFile(accept, options = {}) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
+    if (options.capture) input.setAttribute('capture', options.capture);
     input.hidden = true;
 
     /**

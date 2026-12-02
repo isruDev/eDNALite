@@ -1,4 +1,13 @@
+// Service worker: precaches the whole app so it runs offline, and serves it cache-first.
+// A changed file reaches installed clients only when CACHE_NAME changes (npm run hotfix).
+
 const CACHE_NAME = 'ednalite-v35';
+
+/**
+ * Name prefixes of this app's caches, current and earlier. Cache Storage is
+ * shared by every app on the origin, so only these caches are ever deleted.
+ */
+const OWN_CACHE_PREFIXES = ['ednalite-v', 'edna-logger-v'];
 
 const PRECACHE_ASSETS = [
   './',
@@ -43,57 +52,48 @@ const PRECACHE_ASSETS = [
 ];
 
 /**
- * Handles the service worker install event.
- *
- * Opens the versioned cache and precaches all assets listed in PRECACHE_ASSETS.
- * The install is held pending until all assets are cached (waitUntil).
+ * Install: precache every asset, then activate without waiting for open pages to close.
  *
  * @param {ExtendableEvent} event - The install lifecycle event.
  * @returns {void}
+ * @remarks Assets are fetched with cache: 'reload' so the browser's HTTP cache
+ * cannot hand an outdated file to a new version. If any asset fails, the
+ * install fails and the previous version stays in charge.
  */
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
 /**
- * Handles the service worker activate event.
- *
- * Deletes all caches whose name does not match CACHE_NAME to remove
- * stale assets from previous versions.
+ * Activate: delete the caches of earlier versions, then take control of open pages.
  *
  * @param {ExtendableEvent} event - The activate lifecycle event.
  * @returns {void}
  */
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keyList) =>
-      Promise.all(
-        keyList
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    )
+    caches.keys()
+      .then((names) => Promise.all(
+        names
+          .filter((name) => name !== CACHE_NAME && OWN_CACHE_PREFIXES.some((prefix) => name.startsWith(prefix)))
+          .map((name) => caches.delete(name))
+      ))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 /**
- * Handles fetch events using a cache-first strategy.
+ * Fetch: answer same-origin GET requests from the cache, falling back to the network.
  *
- * Checks the cache for a matching response. On a cache hit the cached
- * response is returned immediately. On a cache miss the request is fetched
- * from the network, the response clone is stored in the cache for future
- * requests, and the live response is returned. If both the cache and network
- * are unavailable the browser's default error handling takes over.
- *
- * Only same-origin GET requests are intercepted. Non-GET requests and
- * requests to other sites (the changelog's GitHub API call) go straight to
- * the network and are never cached, so they always return current data.
- *
- * @param {FetchEvent} event - The fetch lifecycle event.
+ * @param {FetchEvent} event - The fetch event.
  * @returns {void}
+ * @remarks A file fetched from the network is added to the cache when the
+ * response is 200. Non-GET requests and requests to other sites (the
+ * changelog's GitHub API call) are left to the browser and never cached.
  */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
@@ -106,13 +106,14 @@ self.addEventListener('fetch', (event) => {
 
       try {
         const response = await fetch(event.request);
-        if (response && response.status === 200) {
-          cache.put(event.request, response.clone());
+        if (response.status === 200) {
+          // A full cache must not fail the request: the response is still usable.
+          event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
         }
         return response;
       } catch {
-        // Network unavailable and asset not in cache. Every file the app
-        // loads is precached, so offline use does not reach this path.
+        // Offline and not cached. Every file the app loads is precached, so
+        // only requests for files outside PRECACHE_ASSETS end here.
         return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
       }
     })
