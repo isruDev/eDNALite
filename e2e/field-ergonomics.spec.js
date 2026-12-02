@@ -13,23 +13,23 @@ const MIN_EDIT_DELETE_GAP = 150;
  */
 async function createProjectWithSample(page, title) {
   await page.goto('/');
-  await page.waitForSelector('#new-project-btn', { state: 'visible' });
+  await expect(page.locator('#new-project-btn').first()).toBeVisible();
   await page.click('#new-project-btn');
   await page.fill('#project-title-input', title);
   await page.click('#add-field-btn');
   await page.locator('#field-list input[type="text"]').first().fill('Site Name');
   await page.click('#save-project-btn');
-  await page.waitForSelector('#scan-btn', { state: 'visible' });
+  await expect(page.locator('#scan-btn').first()).toBeVisible();
 
   await page.click('#scan-btn');
   await page.click('#manual-entry-btn');
   await page.fill('#manual-sample-id', 'ERGO-001');
   await page.click('#scanner-container .btn-primary');
   await page.click('#skip-photo-btn');
-  await page.waitForSelector('#sample-form', { state: 'visible' });
+  await expect(page.locator('#sample-form').first()).toBeVisible();
   await page.locator('#metadata-fields input[type="text"]').first().fill('North Bank');
   await page.click('#sample-form button[type="submit"]');
-  await page.waitForSelector('.sample-card', { state: 'visible' });
+  await expect(page.locator('.sample-card').first()).toBeVisible();
 }
 
 /**
@@ -81,7 +81,7 @@ test.describe('Edit and Delete are far apart (#12)', () => {
   test('sample detail: Edit above the sample data, Delete below it', async ({ page }) => {
     await createProjectWithSample(page, 'Ergo Detail');
     await page.click('.sample-card');
-    await page.waitForSelector('#sample-detail-content .detail-row', { state: 'visible' });
+    await expect(page.locator('#sample-detail-content .detail-row').first()).toBeVisible();
 
     const edit = page.locator('#edit-sample-btn');
     const content = page.locator('#sample-detail-content');
@@ -112,7 +112,7 @@ test.describe('Field-ready sizing (#14)', () => {
       expect(await sizeProblems(page)).toEqual([]);
 
       await page.click('.sample-card');
-      await page.waitForSelector('#sample-detail-content .detail-row', { state: 'visible' });
+      await expect(page.locator('#sample-detail-content .detail-row').first()).toBeVisible();
       expect(await sizeProblems(page)).toEqual([]);
 
       const noHorizontalScroll = await page.evaluate(
@@ -125,7 +125,7 @@ test.describe('Field-ready sizing (#14)', () => {
   test('choosing Dark in settings gets the same text size as system dark mode', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/');
-    await page.waitForSelector('#new-project-btn', { state: 'visible' });
+    await expect(page.locator('#new-project-btn').first()).toBeVisible();
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     expect(await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)))
       .toBeGreaterThanOrEqual(18);

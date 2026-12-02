@@ -1,12 +1,10 @@
-import { test, expect } from './helpers.js';
+import { test, expect, stubShare, recordClipboard, copiedText } from './helpers.js';
 
 test.describe('Template sharing (#9)', () => {
-  test('share a template file, import it as a new project, copy the summary', async ({ page, context }) => {
+  test('share a template file, import it as a new project, copy the summary', async ({ page }) => {
     // Force the download fallback so the test can capture the file.
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
-    });
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await stubShare(page, 'download');
+    await recordClipboard(page);
 
     await page.goto('/');
     await page.click('#new-project-btn');
@@ -14,7 +12,7 @@ test.describe('Template sharing (#9)', () => {
     await page.click('#preset-picker [data-preset="aquatic"]');
     await page.click('#preset-fields [data-key="turbidity"]');
     await page.click('#save-project-btn');
-    await page.waitForSelector('#dashboard-title');
+    await expect(page.locator('#dashboard-title').first()).toBeVisible();
     await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(16);
 
     const downloadPromise = page.waitForEvent('download');
@@ -25,7 +23,7 @@ test.describe('Template sharing (#9)', () => {
 
     await page.click('#copy-summary-btn');
     await expect(page.locator('#toast-container')).toContainText('Summary copied');
-    const summary = await page.evaluate(() => navigator.clipboard.readText());
+    const summary = await copiedText(page);
     expect(summary).toContain('Sample metadata were recorded in the field with eDNALite.');
     expect(summary).toContain('Conductivity (µS/cm');
     expect(summary).not.toContain('Turbidity');

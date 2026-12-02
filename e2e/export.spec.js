@@ -5,7 +5,7 @@ import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
   openApp, createProject, openEntryForm, fillFields, saveSample, openSampleDetail,
   stubShare, sharedFiles, captureDownload, exportAs, parseCsv, readSqliteTable,
-  readStore, toast, openFromMore,
+  readStore, toast, openFromMore, recordClipboard, copiedText,
 } from './helpers.js';
 
 const FIX = { latitude: 44.5667, longitude: -76.3167, accuracy: 8 };
@@ -14,7 +14,7 @@ test.use({
   viewport: PHONE_VIEWPORT,
   timezoneId: 'America/Toronto',
   locale: 'en-US',
-  permissions: ['geolocation', 'clipboard-read', 'clipboard-write'],
+  permissions: ['geolocation'],
   geolocation: FIX,
 });
 
@@ -217,6 +217,7 @@ test.describe('Share sheet', () => {
 test.describe('Template files and summary', () => {
   test('share a template, import it as a new project with the same field keys, copy the summary', async ({ page }) => {
     await stubShare(page, 'download');
+    await recordClipboard(page);
     await openApp(page);
     await createProject(page, {
       title: 'Bog Tissue',
@@ -233,7 +234,7 @@ test.describe('Template files and summary', () => {
 
     await page.click('#copy-summary-btn');
     await expect(toast(page, 'Summary copied')).toBeVisible();
-    const summary = await page.evaluate(() => navigator.clipboard.readText());
+    const summary = await copiedText(page);
     expect(summary).toContain('Sample metadata were recorded in the field with eDNALite.');
     expect(summary).toContain('Sample ID (DwC materialSampleID; MIxS samp_name)');
     expect(summary).toContain('Weather, Voucher Photographed.');

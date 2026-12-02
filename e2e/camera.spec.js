@@ -10,10 +10,19 @@ import {
 // asks for /favicon.ico, which the app does not ship.
 test.use({
   viewport: PHONE_VIEWPORT,
-  channel: 'chromium',
-  launchOptions: { args: ['--use-fake-device-for-media-stream'] },
+  channel: [async ({ browserName }, use) => use(browserName === 'chromium' ? 'chromium' : undefined), { scope: 'worker' }],
+  launchOptions: [
+    async ({ browserName }, use) => use(browserName === 'chromium' ? { args: ['--use-fake-device-for-media-stream'] } : {}),
+    { scope: 'worker' },
+  ],
   allowedConsoleErrors: /favicon\.ico/,
 });
+
+// Playwright's WebKit has no camera API at all (navigator.mediaDevices is
+// undefined), so only the "Camera unavailable" fallback can run there; it is
+// covered by text-inset.spec.js and themes.spec.js. Denied and granted camera
+// states on iOS are covered by the iOS Simulator and on-device test plans.
+test.skip(({ browserName }) => browserName !== 'chromium', 'Camera permission states need Chromium\'s fake capture device');
 
 /**
  * Reads the state of the camera track that feeds the scanner viewfinder.

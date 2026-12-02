@@ -37,7 +37,8 @@ test.describe('Geolocation denied', () => {
   test('the sample still saves, with empty coordinates everywhere', async ({ page }) => {
     await stubShare(page, 'download');
     await openApp(page);
-    expect(await page.evaluate(async () => (await navigator.permissions.query({ name: 'geolocation' })).state))
+    // WebKit cannot report this permission; there the "No GPS" pill below is the proof.
+    expect(await page.evaluate(() => navigator.permissions.query({ name: 'geolocation' }).then((s) => s.state, () => 'unsupported')))
       .not.toBe('granted');
     await expect(page.locator('#gps-pill')).toHaveClass(/gps-error/);
     await expect(page.locator('#gps-pill')).toHaveText('No GPS');
