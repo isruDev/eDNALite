@@ -33,8 +33,6 @@ test('index.html carries the iOS home screen tags', async ({ page }) => {
 });
 
 test('home screen icons are PNG images of the declared size', async ({ page, request }) => {
-  // App bug: icons/icon-192.png, icons/icon-512.png and icons/apple-touch-icon.png are SVG text saved with a .png name.
-  test.fail(true, 'The icon files are SVG placeholders; iOS and Android cannot use them as home screen icons');
   await page.goto('/');
   const manifestUrl = new URL(await page.locator('link[rel="manifest"]').getAttribute('href'), page.url());
   const manifest = await (await request.get(manifestUrl.href)).json();
