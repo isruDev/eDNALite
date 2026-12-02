@@ -97,6 +97,9 @@ export function showToast(message, type = 'success') {
  * @param {string} isoString - An ISO 8601 date string. Without a UTC offset it is read as local time.
  * @returns {string} The date in US English in the device time zone (e.g.,
  *   "Mar 17, 2026, 2:30 PM"), or "Invalid date" when the input is not a parsable string.
+ * @remarks Date and time are formatted apart and joined with ", ". A single
+ * combined formatter joins them with " at " in Safari (Apple's locale data)
+ * and with ", " in Chrome, so the same sample would read differently per phone.
  * @example
  * formatDate('2026-03-17T14:30'); // 'Mar 17, 2026, 2:30 PM'
  */
@@ -105,13 +108,9 @@ export function formatDate(isoString) {
   if (!date || isNaN(date.getTime())) {
     return 'Invalid date';
   }
-  return new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date);
+  const datePart = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const timePart = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${datePart.format(date)}, ${timePart.format(date)}`;
 }
 
 /**

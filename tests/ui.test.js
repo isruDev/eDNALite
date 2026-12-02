@@ -158,6 +158,30 @@ describe('formatDate', () => {
     expect(formatDate('2026-03-17T14:30:00.000Z')).toBe(expected);
   });
 
+  it('joins date and time with a comma on an engine whose combined format says "at" (Safari)', () => {
+    const RealDateTimeFormat = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+      /**
+       * Stands in for Apple's ICU data, which joins a combined date and time with " at ".
+       *
+       * @param {string} locale - BCP 47 locale tag.
+       * @param {Intl.DateTimeFormatOptions} [options={}] - Formatter options.
+       * @returns {{ format: (date: Date) => string }} A formatter.
+       */
+      function appleDateTimeFormat(locale, options = {}) {
+        if (!(options.year && options.hour)) return new RealDateTimeFormat(locale, options);
+        const datePart = new RealDateTimeFormat(locale, { year: options.year, month: options.month, day: options.day });
+        const timePart = new RealDateTimeFormat(locale, { hour: options.hour, minute: options.minute });
+        return { format: (date) => `${datePart.format(date)} at ${timePart.format(date)}` };
+      },
+    );
+    try {
+      expect(formatDate('2026-05-01T14:02')).toBe('May 1, 2026, 2:02 PM');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it.each(['not-a-date', '', undefined, null])('returns "Invalid date" for %s', (input) => {
     expect(formatDate(input)).toBe('Invalid date');
   });
