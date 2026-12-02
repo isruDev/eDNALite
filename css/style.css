@@ -1147,6 +1147,15 @@ button.empty-state:active,
   border-radius: var(--radius-md);
 }
 
+/* "Waiting for camera permission..." while the browser's prompt is open.
+   Same light text on the black box in light and dark themes. */
+.scanner-status {
+  padding: var(--spacing-md) var(--spacing-sm);
+  text-align: center;
+  font-size: 1rem;
+  color: #f2f2f2;
+}
+
 #manual-entry-btn {
   width: 100%;
 }
