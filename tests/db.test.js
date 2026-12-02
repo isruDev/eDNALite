@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   parseProject,
   initDB,
@@ -14,11 +14,8 @@ import {
   updateSample,
   deleteSample,
   getSampleBySampleId,
+  requestPersistentStorage,
 } from '../js/db.js';
-
-// ---------------------------------------------------------------------------
-// parseProject (synchronous -- no DB required)
-// ---------------------------------------------------------------------------
 
 describe('parseProject', () => {
   it('extracts title from first line', () => {
@@ -86,10 +83,6 @@ describe('parseProject', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// DB helpers
-// ---------------------------------------------------------------------------
-
 /**
  * Returns a unique DB name per test to ensure isolation.
  *
@@ -99,14 +92,11 @@ function uniqueDbName() {
   return `edna-test-${crypto.randomUUID()}`;
 }
 
-// ---------------------------------------------------------------------------
-// initDB + createProject + getProject + getAllProjects
-// ---------------------------------------------------------------------------
-
 describe('initDB + project CRUD (read)', () => {
-  it('opens the database without error', async () => {
+  it('creates the projects and samples stores, with samples indexed by project', async () => {
     const db = await initDB(uniqueDbName());
-    expect(db).toBeDefined();
+    expect([...db.objectStoreNames]).toEqual(['projects', 'samples']);
+    expect([...db.transaction('samples').store.indexNames]).toEqual(['projectId']);
     db.close();
   });
 
@@ -157,10 +147,6 @@ describe('initDB + project CRUD (read)', () => {
     db.close();
   });
 });
-
-// ---------------------------------------------------------------------------
-// deleteProject
-// ---------------------------------------------------------------------------
 
 describe('v2 project schema storage', () => {
   const FIELDS = [
@@ -247,10 +233,6 @@ describe('deleteProject', () => {
     db.close();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Sample CRUD
-// ---------------------------------------------------------------------------
 
 describe('sample CRUD', () => {
   it('createSample returns a sample with id, projectId, and timestamps', async () => {
@@ -466,10 +448,6 @@ describe('sample CRUD', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// getSampleBySampleId
-// ---------------------------------------------------------------------------
-
 describe('getSampleBySampleId', () => {
   it('finds a sample by sampleId within a project', async () => {
     const db = await initDB(uniqueDbName());
@@ -505,5 +483,124 @@ describe('getSampleBySampleId', () => {
     const result = await getSampleBySampleId(p2.id, 'SHARED-ID', db);
     expect(result).toBeUndefined();
     db.close();
+  });
+});
+
+describe('records damaged outside the app', () => {
+  it('getAllProjects lists a project that has no updatedAt, after the dated ones', async () => {
+    const db = await initDB(uniqueDbName());
+    const dated = await createProject('Dated', db);
+    await db.put('projects', { id: 'damaged', content: 'Damaged' });
+    expect((await getAllProjects(db)).map((p) => p.id)).toEqual([dated.id, 'damaged']);
+    db.close();
+  });
+
+  it('getSamplesByProject lists a sample that has no scannedAt, after the dated ones', async () => {
+    const db = await initDB(uniqueDbName());
+    const project = await createProject('Survey', db);
+    const dated = await createSample(project.id, {
+      sampleId: 'S-1', scannedAt: '2026-03-17T10:00', latitude: null, longitude: null, gpsAccuracy: null, metadata: {},
+    }, db);
+    await db.put('samples', { id: 'damaged', projectId: project.id, sampleId: 'S-2' });
+    expect((await getSamplesByProject(project.id, db)).map((s) => s.id)).toEqual([dated.id, 'damaged']);
+    db.close();
+  });
+
+  it('updateSample repairs a sample that has no metadata object', async () => {
+    const db = await initDB(uniqueDbName());
+    await db.put('samples', { id: 'damaged', projectId: 'p', sampleId: 'S-2', scannedAt: '2026-03-17T10:00' });
+    const updated = await updateSample('damaged', { metadata: { pH: '7' } }, db);
+    expect(updated.metadata).toEqual({ pH: '7' });
+    expect(updated.editLog.map((e) => [e.field, e.from, e.to])).toEqual([['pH', '', '7']]);
+    db.close();
+  });
+});
+
+describe('updateSample identity and sampling time', () => {
+  it('never changes the id, the project, or the creation time', async () => {
+    const db = await initDB(uniqueDbName());
+    const project = await createProject('Survey', db);
+    const sample = await createSample(project.id, {
+      sampleId: 'S-1', scannedAt: '2026-03-17T10:00', latitude: null, longitude: null, gpsAccuracy: null, metadata: {},
+    }, db);
+    await updateSample(sample.id, { id: 'other', projectId: 'other', createdAt: '1999-01-01T00:00:00.000Z' }, db);
+    const stored = await getSample(sample.id, db);
+    expect([stored.id, stored.projectId, stored.createdAt]).toEqual([sample.id, project.id, sample.createdAt]);
+    expect(await getSample('other', db)).toBeUndefined();
+    db.close();
+  });
+
+  it('keeps the original sampling time when the update does not set one', async () => {
+    const db = await initDB(uniqueDbName());
+    const project = await createProject('Survey', db);
+    const sample = await createSample(project.id, {
+      sampleId: 'S-1', scannedAt: '2026-03-17T10:00', latitude: null, longitude: null, gpsAccuracy: null, metadata: {},
+    }, db);
+    await updateSample(sample.id, { latitude: 44.5, longitude: -76.3, gpsAccuracy: 6 }, db);
+    const stored = await getSample(sample.id, db);
+    expect(stored.scannedAt).toBe('2026-03-17T10:00');
+    expect(stored.editLog.map((e) => e.field)).toEqual(['latitude', 'longitude', 'gpsAccuracy']);
+    db.close();
+  });
+});
+
+describe('deleteProject scope', () => {
+  it('leaves the samples of other projects in place', async () => {
+    const db = await initDB(uniqueDbName());
+    const doomed = await createProject('Doomed', db);
+    const kept = await createProject('Kept', db);
+    const data = { scannedAt: '2026-03-17T10:00', latitude: null, longitude: null, gpsAccuracy: null, metadata: {} };
+    await createSample(doomed.id, { sampleId: 'D-1', ...data }, db);
+    await createSample(kept.id, { sampleId: 'K-1', ...data }, db);
+    await deleteProject(doomed.id, db);
+    expect((await getSamplesByProject(kept.id, db)).map((s) => s.sampleId)).toEqual(['K-1']);
+    db.close();
+  });
+});
+
+describe('getSampleBySampleId with non-ASCII ids', () => {
+  it('matches the exact text of the scanned code', async () => {
+    const db = await initDB(uniqueDbName());
+    const project = await createProject('Survey', db);
+    await createSample(project.id, {
+      sampleId: 'Étang-№7/α', scannedAt: '2026-03-17T10:00', latitude: null, longitude: null, gpsAccuracy: null, metadata: {},
+    }, db);
+    expect((await getSampleBySampleId(project.id, 'Étang-№7/α', db))?.sampleId).toBe('Étang-№7/α');
+    expect(await getSampleBySampleId(project.id, 'Etang-№7/α', db)).toBeUndefined();
+    db.close();
+  });
+});
+
+describe('the default connection', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is opened once and shared by calls that pass no database', async () => {
+    const open = vi.spyOn(indexedDB, 'open');
+    const project = await createProject('Shared');
+    expect((await getProject(project.id))?.content).toBe('Shared');
+    await getAllProjects();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(await initDB()).toBe(await initDB());
+  });
+});
+
+describe('requestPersistentStorage', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reports whether the browser granted persistent storage', async () => {
+    vi.stubGlobal('navigator', { storage: { persist: vi.fn().mockResolvedValue(true) } });
+    expect(await requestPersistentStorage()).toBe(true);
+    vi.stubGlobal('navigator', { storage: { persist: vi.fn().mockResolvedValue(false) } });
+    expect(await requestPersistentStorage()).toBe(false);
+  });
+
+  it('reports false when the browser has no Storage API', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await requestPersistentStorage()).toBe(false);
+  });
+
+  it('reports false when the request fails', async () => {
+    vi.stubGlobal('navigator', { storage: { persist: vi.fn().mockRejectedValue(new Error('blocked')) } });
+    expect(await requestPersistentStorage()).toBe(false);
   });
 });
