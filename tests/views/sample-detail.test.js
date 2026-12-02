@@ -407,4 +407,30 @@ describe('renderSampleEdit', () => {
     document.querySelector('[data-view="sample-edit"] .btn-back').click();
     expect(navigate).toHaveBeenCalledWith('#/sample/sample-1');
   });
+
+  it('blocks saving when the date and time were cleared', async () => {
+    await renderSampleEdit('sample-1');
+    document.getElementById('edit-sample-datetime').value = '';
+
+    document.getElementById('edit-sample-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(updateSample).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('date and time'), 'error');
+  });
+
+  it('saves once when Save Changes is tapped twice', async () => {
+    let finishSave;
+    updateSample.mockReturnValue(new Promise((resolve) => { finishSave = resolve; }));
+    await renderSampleEdit('sample-1');
+    const form = document.getElementById('edit-sample-form');
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    finishSave();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(updateSample).toHaveBeenCalledTimes(1);
+  });
 });

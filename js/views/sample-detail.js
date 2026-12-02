@@ -1,7 +1,7 @@
 // js/views/sample-detail.js
 import { getSample, getProject, updateSample, deleteSample } from '../db.js';
-import { projectSchema, missingRequired } from '../field-model.js';
-import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage } from './metadata-inputs.js';
+import { projectSchema } from '../field-model.js';
+import { renderMetadataInputs, readSampleForm, submitOnce } from './metadata-inputs.js';
 import { showView, showToast, vibrate, clearElement, formatDate } from '../ui.js';
 import { navigate } from '../app.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
@@ -227,36 +227,37 @@ export async function renderSampleEdit(sampleId) {
   editView.querySelector('.btn-back').onclick = () =>
     navigate(`#/sample/${sampleId}`);
 
-  document.getElementById('edit-sample-form').onsubmit = async (e) => {
+  const datetimeInput = document.getElementById('edit-sample-datetime');
+  const form = document.getElementById('edit-sample-form');
+  const saveBtn = form.querySelector('button[type="submit"]');
+  saveBtn.disabled = false;
+
+  form.onsubmit = (e) => {
     e.preventDefault();
+    return submitOnce(saveBtn, async () => {
+      const values = readSampleForm(metaContainer, fields, datetimeInput);
+      if (!values) return false;
 
-    const scannedAt = document.getElementById('edit-sample-datetime').value;
-    const metadata = readMetadataInputs(metaContainer);
-    const missing = missingRequired(fields, metadata);
-    flagMissing(metaContainer, fields, missing);
-    if (missing.length > 0) {
-      showToast(missingMessage(missing), 'error');
-      return;
-    }
+      try {
+        await updateSample(sampleId, {
+          sampleId: sample.sampleId,
+          scannedAt: values.scannedAt,
+          latitude: sample.latitude,
+          longitude: sample.longitude,
+          gpsAccuracy: sample.gpsAccuracy,
+          metadata: values.metadata,
+        });
+      } catch (err) {
+        showToast('Changes not saved. Check the free storage on this device, then tap Save Changes again.', 'error');
+        console.error('Sample update error:', err);
+        return false;
+      }
 
-    try {
-      await updateSample(sampleId, {
-        sampleId: sample.sampleId,
-        scannedAt,
-        latitude: sample.latitude,
-        longitude: sample.longitude,
-        gpsAccuracy: sample.gpsAccuracy,
-        metadata,
-      });
-    } catch (err) {
-      showToast('Changes not saved. Check the free storage on this device, then tap Save Changes again.', 'error');
-      console.error('Sample update error:', err);
-      return;
-    }
-
-    vibrate(50);
-    showToast('Sample updated');
-    navigate(`#/sample/${sampleId}`);
+      vibrate(50);
+      showToast('Sample updated');
+      navigate(`#/sample/${sampleId}`);
+      return true;
+    });
   };
 
   showView('sample-edit');

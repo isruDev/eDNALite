@@ -1,7 +1,9 @@
 // js/views/sample-entry.js
+// Scan view: read a sample ID (camera or typed), offer a site photo, then
+// record the sample's date, GPS fix, and metadata.
 import { getProject, getSample, getSampleBySampleId, createSample, updateSample } from '../db.js';
-import { projectSchema, missingRequired } from '../field-model.js';
-import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage } from './metadata-inputs.js';
+import { projectSchema } from '../field-model.js';
+import { renderMetadataInputs, readSampleForm, submitOnce } from './metadata-inputs.js';
 import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
 import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
@@ -18,6 +20,14 @@ import { formatCoordinates } from '../util.js';
 let unsubscribeFormGps = null;
 
 /**
+ * Cleanup for the visit to the scan view that is in progress, or null when
+ * there is none.
+ *
+ * @type {(() => Promise<void>)|null}
+ */
+let endVisit = null;
+
+/**
  * Stops the entry form's live GPS updates, if any are active.
  *
  * @returns {void}
@@ -27,6 +37,19 @@ function stopFormGpsUpdates() {
     unsubscribeFormGps();
     unsubscribeFormGps = null;
   }
+}
+
+/**
+ * Ends the visit in progress: stops the camera and the form's GPS updates and
+ * removes the photo prompt. Does nothing when no visit is in progress.
+ *
+ * @returns {Promise<void>} Resolves when the camera is released.
+ */
+async function leaveEntryView() {
+  if (!endVisit) return;
+  const end = endVisit;
+  endVisit = null;
+  await end();
 }
 
 /**
@@ -62,9 +85,7 @@ function renderGpsValue(gpsEl, position, emptyReason = 'unavailable') {
  *
  * @returns {void}
  * @remarks The prompt is appended to the view container, which stays in the
- * page between visits, so it must be removed when the user leaves the view
- * and again when the view is rendered (the browser's back gesture runs no
- * handler of this view).
+ * page between visits.
  */
 function removePhotoPrompt() {
   const prompt = document.getElementById('photo-prompt');
@@ -78,8 +99,56 @@ function removePhotoPrompt() {
  * @returns {string} Formatted datetime string suitable for datetime-local input value.
  */
 function toDatetimeLocalValue(date) {
+  /**
+   * Pads a date part to two digits.
+   *
+   * @param {number} n - Month, day, hour, or minute.
+   * @returns {string} Two-digit string.
+   */
   const pad = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * Replaces the camera viewfinder with a form for typing the sample ID.
+ *
+ * @param {HTMLElement} readerEl - The #qr-reader element.
+ * @param {(sampleId: string) => void} onSampleId - Called with the trimmed ID. Blank input is ignored.
+ * @returns {void}
+ * @remarks A form, so the keyboard Go key submits like the Submit button.
+ * Autocorrect, autocapitalize, and autofill are off: they change typed IDs.
+ */
+function renderManualIdForm(readerEl, onSampleId) {
+  readerEl.innerHTML = '';
+
+  const form = document.createElement('form');
+  form.className = 'manual-id-form';
+  form.noValidate = true;
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'manual-sample-id';
+  input.placeholder = 'Enter Sample ID';
+  input.setAttribute('aria-label', 'Sample ID');
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('autocorrect', 'off');
+  input.setAttribute('autocapitalize', 'off');
+  input.setAttribute('spellcheck', 'false');
+  input.setAttribute('enterkeyhint', 'go');
+
+  const submitBtn = document.createElement('button');
+  submitBtn.type = 'submit';
+  submitBtn.className = 'btn-primary';
+  submitBtn.textContent = 'Submit';
+
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const sampleId = input.value.trim();
+    if (sampleId) onSampleId(sampleId);
+  };
+
+  form.append(input, submitBtn);
+  readerEl.appendChild(form);
 }
 
 /**
@@ -87,15 +156,18 @@ function toDatetimeLocalValue(date) {
  *
  * Presents the camera viewfinder and a manual entry fallback. On successful
  * scan or manual entry, shows a photo prompt then transitions to the metadata form.
- * A photo prompt left by an earlier visit is removed, and Back removes the
- * prompt before leaving.
  *
  * @param {string} projectId - The ID of the project receiving the sample.
  * @returns {Promise<void>}
+ * @remarks The camera, the form's GPS listener, and the photo prompt are
+ * released on every way out: the Back button, Cancel, a save, and any route
+ * change (the system back button or back gesture runs no handler of this view).
  * @example
  * await renderSampleEntry('abc-123');
  */
 export async function renderSampleEntry(projectId) {
+  await leaveEntryView();
+
   const project = await getProject(projectId);
   if (!project) {
     showToast('Project not found', 'error');
@@ -107,17 +179,21 @@ export async function renderSampleEntry(projectId) {
   showView('sample-entry');
 
   const scannerContainer = document.getElementById('scanner-container');
-  if (scannerContainer) scannerContainer.style.display = '';
-  const sampleForm = document.getElementById('sample-form');
-  if (sampleForm) sampleForm.style.display = 'none';
-  const qrReader = document.getElementById('qr-reader');
-  if (qrReader) qrReader.innerHTML = '';
+  scannerContainer.style.display = '';
+  document.getElementById('sample-form').style.display = 'none';
+  const readerEl = document.getElementById('qr-reader');
+  readerEl.innerHTML = '';
   removePhotoPrompt();
 
+  /** @type {import('../scanner.js').Scanner|null} */
   let scannerInstance = null;
-  // Set once the user picks manual entry or leaves, so a camera that finishes
-  // starting afterwards is stopped and its error text cannot overwrite the input.
+  // True once the camera is no longer wanted (manual entry, an accepted ID,
+  // or leaving): a camera that finishes starting afterwards is stopped, and
+  // its error text does not overwrite the manual input.
   let scannerUnwanted = false;
+  // True once a sample ID is accepted: the camera reports the same code on
+  // every frame until it stops, and Submit can be tapped twice.
+  let sampleIdAccepted = false;
 
   /**
    * Stops the camera scanner if it is running.
@@ -133,62 +209,56 @@ export async function renderSampleEntry(projectId) {
   };
 
   /**
-   * Takes a scanned or typed sample ID: stops the camera and shows the photo prompt.
+   * Takes the first scanned or typed sample ID: stops the camera and shows
+   * the photo prompt. Later calls in the same visit are ignored.
    *
    * @param {string} sampleId - The sample identifier.
    * @returns {Promise<void>}
    */
   const handleSampleId = async (sampleId) => {
+    if (sampleIdAccepted) return;
+    sampleIdAccepted = true;
     scannerUnwanted = true;
     await releaseScanner();
-    document.getElementById('scanner-container').style.display = 'none';
-    await showPhotoPrompt(projectId, title, sampleId, fields);
+    scannerContainer.style.display = 'none';
+    showPhotoPrompt(projectId, title, sampleId, fields);
   };
+
+  /**
+   * Ends this visit when the route changes.
+   *
+   * @returns {void}
+   */
+  const onRouteChange = () => { leaveEntryView(); };
+
+  endVisit = async () => {
+    window.removeEventListener('hashchange', onRouteChange);
+    scannerUnwanted = true;
+    sampleIdAccepted = true;
+    stopFormGpsUpdates();
+    removePhotoPrompt();
+    await releaseScanner();
+  };
+  window.addEventListener('hashchange', onRouteChange);
 
   // Handlers are attached before the scanner starts: starting (or failing to
   // start) the camera can take seconds, and manual entry must work meanwhile.
   document.querySelector('[data-view="sample-entry"] .btn-back').onclick = async () => {
-    scannerUnwanted = true;
-    stopFormGpsUpdates();
-    removePhotoPrompt();
-    await releaseScanner();
+    await leaveEntryView();
     navigate(`#/project/${projectId}`);
   };
 
   document.getElementById('manual-entry-btn').onclick = () => {
     scannerUnwanted = true;
     releaseScanner();
-    const readerEl = document.getElementById('qr-reader');
-    readerEl.innerHTML = '';
-
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.id = 'manual-sample-id';
-    input.placeholder = 'Enter Sample ID';
-    input.setAttribute('aria-label', 'Sample ID');
-
-    const submitBtn = document.createElement('button');
-    submitBtn.type = 'button';
-    submitBtn.className = 'btn-primary';
-    submitBtn.textContent = 'Submit';
-    submitBtn.onclick = async () => {
-      const val = input.value.trim();
-      if (val) {
-        handleSampleId(val);
-      }
-    };
-
-    readerEl.appendChild(input);
-    readerEl.appendChild(submitBtn);
+    renderManualIdForm(readerEl, handleSampleId);
   };
 
   const started = await startScanner(
     'qr-reader',
-    (decodedText) => handleSampleId(decodedText),
+    handleSampleId,
     (errMsg) => {
-      if (scannerUnwanted) return;
-      const msgEl = document.getElementById('qr-reader');
-      if (msgEl) msgEl.textContent = errMsg;
+      if (!scannerUnwanted) readerEl.textContent = errMsg;
     }
   );
 
@@ -206,9 +276,9 @@ export async function renderSampleEntry(projectId) {
  * @param {string} projectTitle - The parsed project title.
  * @param {string} sampleId - The scanned sample identifier.
  * @param {import('../field-model.js').FieldDef[]} fields - Project metadata fields.
- * @returns {Promise<void>}
+ * @returns {void}
  */
-async function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
+function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
   const container = document.querySelector('[data-view="sample-entry"]');
 
   const prompt = document.createElement('div');
@@ -228,20 +298,20 @@ async function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
    *
    * @param {File|null} file - The captured photo file, or null if skipped.
    * @returns {Promise<void>}
+   * @remarks Does nothing when the prompt is already gone (the user left the
+   * view while the camera app was open).
    */
   const proceedToForm = async (file) => {
+    if (!prompt.isConnected) return;
     prompt.remove();
     await renderEntryForm(projectId, fields, sampleId, undefined, file, projectTitle);
   };
 
-  document.getElementById('take-photo-btn').onclick = async () => {
-    const file = await capturePhoto(projectTitle, sampleId);
-    await proceedToForm(file);
+  prompt.querySelector('#take-photo-btn').onclick = async () => {
+    await proceedToForm(await capturePhoto(projectTitle, sampleId));
   };
 
-  document.getElementById('skip-photo-btn').onclick = async () => {
-    await proceedToForm(null);
-  };
+  prompt.querySelector('#skip-photo-btn').onclick = () => proceedToForm(null);
 }
 
 /**
@@ -314,7 +384,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   renderMetadataInputs(metaContainer, fields, existing?.metadata ?? {});
 
   // The photo section is a sibling of #metadata-fields, so rendering the
-  // fields does not replace it. Remove the one from the previous sample.
+  // fields does not replace the section of the previous sample.
   const previousSection = document.getElementById('photo-section');
   if (previousSection) previousSection.remove();
 
@@ -324,63 +394,72 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   photoSection.className = 'form-field';
 
   /**
+   * Builds a secondary button for the photo section.
+   *
+   * @param {string} text - Button label.
+   * @param {string} [id] - Element id.
+   * @returns {HTMLButtonElement} The button.
+   */
+  const photoButton = (text, id) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary';
+    btn.textContent = text;
+    if (id) btn.id = id;
+    return btn;
+  };
+
+  /**
+   * Opens the camera and, when a picture is taken, makes it the form's photo.
+   *
+   * @returns {Promise<void>}
+   */
+  const takePhoto = async () => {
+    const file = await capturePhoto(projectTitle, sampleId);
+    if (file) {
+      currentPhoto = file;
+      renderPhotoSection();
+    }
+  };
+
+  /**
    * Renders the photo section content based on current photo state.
    *
    * @returns {void}
    */
   function renderPhotoSection() {
     photoSection.innerHTML = '';
-    if (currentPhoto) {
-      const label = document.createElement('label');
-      label.textContent = 'Site Photo';
-      const info = document.createElement('p');
-      info.className = 'readonly-value';
-      info.textContent = currentPhoto.name;
-      const btnRow = document.createElement('div');
-      btnRow.className = 'photo-btn-row';
-
-      const retakeBtn = document.createElement('button');
-      retakeBtn.type = 'button';
-      retakeBtn.className = 'btn-secondary';
-      retakeBtn.textContent = 'Retake Photo';
-      retakeBtn.id = 'retake-photo-btn';
-      retakeBtn.onclick = async () => {
-        const file = await capturePhoto(projectTitle, sampleId);
-        if (file) {
-          currentPhoto = file;
-          renderPhotoSection();
-        }
-      };
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.className = 'btn-secondary';
-      removeBtn.textContent = 'Remove';
-      removeBtn.onclick = () => {
-        currentPhoto = null;
-        renderPhotoSection();
-      };
-
-      btnRow.appendChild(retakeBtn);
-      btnRow.appendChild(removeBtn);
-      photoSection.appendChild(label);
-      photoSection.appendChild(info);
-      photoSection.appendChild(btnRow);
-    } else {
-      const addBtn = document.createElement('button');
-      addBtn.type = 'button';
-      addBtn.className = 'btn-secondary';
-      addBtn.textContent = 'Add Photo';
-      addBtn.id = 'add-photo-btn';
-      addBtn.onclick = async () => {
-        const file = await capturePhoto(projectTitle, sampleId);
-        if (file) {
-          currentPhoto = file;
-          renderPhotoSection();
-        }
-      };
+    if (!currentPhoto) {
+      photoSection.removeAttribute('role');
+      photoSection.removeAttribute('aria-labelledby');
+      const addBtn = photoButton('Add Photo', 'add-photo-btn');
+      addBtn.onclick = takePhoto;
       photoSection.appendChild(addBtn);
+      return;
     }
+
+    photoSection.setAttribute('role', 'group');
+    photoSection.setAttribute('aria-labelledby', 'photo-section-label');
+    const label = document.createElement('span');
+    label.id = 'photo-section-label';
+    label.className = 'field-label';
+    label.textContent = 'Site Photo';
+    const info = document.createElement('p');
+    info.className = 'readonly-value';
+    info.textContent = currentPhoto.name;
+
+    const retakeBtn = photoButton('Retake Photo', 'retake-photo-btn');
+    retakeBtn.onclick = takePhoto;
+    const removeBtn = photoButton('Remove');
+    removeBtn.onclick = () => {
+      currentPhoto = null;
+      renderPhotoSection();
+    };
+    const btnRow = document.createElement('div');
+    btnRow.className = 'photo-btn-row';
+    btnRow.append(retakeBtn, removeBtn);
+
+    photoSection.append(label, info, btnRow);
   }
 
   renderPhotoSection();
@@ -391,65 +470,65 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
     navigate(`#/project/${projectId}`);
   };
 
-  form.onsubmit = async (e) => {
+  const saveBtn = form.querySelector('button[type="submit"]');
+  saveBtn.disabled = false;
+
+  form.onsubmit = (e) => {
     e.preventDefault();
+    return submitOnce(saveBtn, async () => {
+      const values = readSampleForm(metaContainer, fields, datetimeInput);
+      if (!values) return false;
 
-    const scannedAt = document.getElementById('sample-datetime').value;
-    const metadata = readMetadataInputs(metaContainer);
-    const missing = missingRequired(fields, metadata);
-    flagMissing(metaContainer, fields, missing);
-    if (missing.length > 0) {
-      showToast(missingMessage(missing), 'error');
-      return;
-    }
-    const payload = {
-      sampleId,
-      scannedAt,
-      latitude: position ? position.latitude : null,
-      longitude: position ? position.longitude : null,
-      gpsAccuracy: position ? position.accuracy : null,
-      metadata,
-      photoFilename: currentPhoto ? currentPhoto.name : null,
-    };
+      const payload = {
+        sampleId,
+        scannedAt: values.scannedAt,
+        latitude: position ? position.latitude : null,
+        longitude: position ? position.longitude : null,
+        gpsAccuracy: position ? position.accuracy : null,
+        metadata: values.metadata,
+        photoFilename: currentPhoto ? currentPhoto.name : null,
+      };
 
-    if (existingId) {
-      // This form never loads the existing photo, so "no photo" here means
-      // "no new photo": keep whatever filename the sample already has.
-      if (!currentPhoto) delete payload.photoFilename;
-      // No fix on this form means "no new coordinates": keep the stored ones.
-      if (!position) {
-        delete payload.latitude;
-        delete payload.longitude;
-        delete payload.gpsAccuracy;
+      if (existingId) {
+        // This form never loads the existing photo, so "no photo" here means
+        // "no new photo": keep whatever filename the sample already has.
+        if (!currentPhoto) delete payload.photoFilename;
+        // No fix on this form means "no new coordinates": keep the stored ones.
+        if (!position) {
+          delete payload.latitude;
+          delete payload.longitude;
+          delete payload.gpsAccuracy;
+        }
       }
-    }
 
-    try {
-      if (existingId) await updateSample(existingId, payload);
-      else await createSample(projectId, payload);
-    } catch (err) {
-      showToast('Sample not saved. Check the free storage on this device, then tap Save Sample again.', 'error');
-      console.error('Sample save error:', err);
-      return;
-    }
-    stopFormGpsUpdates();
-
-    let photoSaved = true;
-    if (currentPhoto) {
       try {
-        await savePhotoToDevice(currentPhoto);
+        if (existingId) await updateSample(existingId, payload);
+        else await createSample(projectId, payload);
       } catch (err) {
-        photoSaved = false;
-        console.error('Photo save error:', err);
+        showToast('Sample not saved. Check the free storage on this device, then tap Save Sample again.', 'error');
+        console.error('Sample save error:', err);
+        return false;
       }
-    }
+      stopFormGpsUpdates();
 
-    vibrate(50);
-    if (photoSaved) {
-      showToast('Sample saved');
-    } else {
-      showToast('Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.', 'warning');
-    }
-    navigate(`#/project/${projectId}`);
+      let photoSaved = true;
+      if (currentPhoto) {
+        try {
+          await savePhotoToDevice(currentPhoto);
+        } catch (err) {
+          photoSaved = false;
+          console.error('Photo save error:', err);
+        }
+      }
+
+      vibrate(50);
+      if (photoSaved) {
+        showToast('Sample saved');
+      } else {
+        showToast('Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.', 'warning');
+      }
+      navigate(`#/project/${projectId}`);
+      return true;
+    });
   };
 }

@@ -67,6 +67,17 @@ const MOCK_PROJECT = {
 };
 const MOCK_PARSED = { title: 'River Study', fields: [{ name: 'Site', type: 'text' }, { name: 'Collector', type: 'text' }, { name: 'Weather', type: 'text' }] };
 
+/**
+ * Submits the manual sample ID form the way a tap on Submit or the keyboard
+ * Go key does.
+ *
+ * @returns {void}
+ */
+function submitManualId() {
+  document.getElementById('manual-sample-id').form
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+}
+
 function buildDOM() {
   document.body.innerHTML = `
     <div data-view="sample-entry" class="view">
@@ -188,10 +199,141 @@ describe('renderSampleEntry', () => {
     expect(document.getElementById('manual-sample-id').getAttribute('aria-label')).toBe('Sample ID');
   });
 
-  it('shows the entry form when manual entry button is clicked', async () => {
+  it('a typed sample ID is trimmed and opens the photo prompt', async () => {
     await renderSampleEntry('proj-1');
     document.getElementById('manual-entry-btn').click();
+    document.getElementById('manual-sample-id').value = '  S-200  ';
+    submitManualId();
     await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.getElementById('photo-prompt')).not.toBeNull();
+    expect(document.getElementById('scanner-container').style.display).toBe('none');
+  });
+
+  it('a blank sample ID is not accepted', async () => {
+    await renderSampleEntry('proj-1');
+    document.getElementById('manual-entry-btn').click();
+    document.getElementById('manual-sample-id').value = '   ';
+    submitManualId();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.getElementById('photo-prompt')).toBeNull();
+    expect(document.getElementById('manual-sample-id')).not.toBeNull();
+  });
+
+  it('the keyboard Go key submits the typed sample ID', async () => {
+    await renderSampleEntry('proj-1');
+    document.getElementById('manual-entry-btn').click();
+    const input = document.getElementById('manual-sample-id');
+
+    expect(input.form).not.toBeNull();
+    expect(input.form.querySelector('button[type="submit"]')).not.toBeNull();
+    expect(input.getAttribute('enterkeyhint')).toBe('go');
+  });
+
+  it('the sample ID input does not autocorrect, autocapitalize, or autofill', async () => {
+    await renderSampleEntry('proj-1');
+    document.getElementById('manual-entry-btn').click();
+    const input = document.getElementById('manual-sample-id');
+
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('autocapitalize')).toBe('off');
+    expect(input.getAttribute('autocomplete')).toBe('off');
+    expect(input.getAttribute('spellcheck')).toBe('false');
+  });
+
+  it('tapping Submit twice shows one photo prompt', async () => {
+    await renderSampleEntry('proj-1');
+    document.getElementById('manual-entry-btn').click();
+    document.getElementById('manual-sample-id').value = 'S-200';
+    const form = document.getElementById('manual-sample-id').form;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.querySelectorAll('.photo-prompt')).toHaveLength(1);
+  });
+
+  it('a code decoded on several camera frames shows one photo prompt', async () => {
+    await renderSampleEntry('proj-1');
+    const onSuccess = startScanner.mock.calls[0][1];
+    onSuccess('S-100');
+    onSuccess('S-100');
+    onSuccess('S-100');
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.querySelectorAll('.photo-prompt')).toHaveLength(1);
+  });
+});
+
+describe('leaving the scan view without the Back button', () => {
+  /**
+   * Simulates the system back button or back gesture: the hash changes and no
+   * handler of this view runs.
+   *
+   * @returns {Promise<void>} Resolves after pending cleanup has run.
+   */
+  async function systemBack() {
+    window.dispatchEvent(new Event('hashchange'));
+    await new Promise((r) => setTimeout(r, 0));
+  }
+
+  it('stops the camera', async () => {
+    const instance = { getState: () => 2 };
+    startScanner.mockResolvedValue(instance);
+    await renderSampleEntry('proj-1');
+
+    await systemBack();
+
+    expect(stopScanner).toHaveBeenCalledWith(instance);
+  });
+
+  it('stops a camera that is still starting', async () => {
+    let finishStart;
+    const instance = { getState: () => 2 };
+    startScanner.mockImplementation(() => new Promise((resolve) => { finishStart = () => resolve(instance); }));
+    const rendering = renderSampleEntry('proj-1');
+    await new Promise((r) => setTimeout(r, 0));
+
+    await systemBack();
+    finishStart();
+    await rendering;
+
+    expect(stopScanner).toHaveBeenCalledWith(instance);
+  });
+
+  it('removes the photo prompt', async () => {
+    await renderSampleEntry('proj-1');
+    await startScanner.mock.calls[0][1]('S-100');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.getElementById('photo-prompt')).not.toBeNull();
+
+    await systemBack();
+
+    expect(document.getElementById('photo-prompt')).toBeNull();
+  });
+
+  it('stops the form listening to GPS', async () => {
+    await renderSampleEntry('proj-1');
+    await startScanner.mock.calls[0][1]('S-100');
+    await new Promise((r) => setTimeout(r, 0));
+    document.getElementById('skip-photo-btn').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onGpsChange).toHaveBeenCalledTimes(1);
+
+    await systemBack();
+
+    expect(gpsUnsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('cleans up once: a later route change does not stop the camera again', async () => {
+    await renderSampleEntry('proj-1');
+    await systemBack();
+    stopScanner.mockClear();
+
+    await systemBack();
+
+    expect(stopScanner).not.toHaveBeenCalled();
   });
 });
 
@@ -662,12 +804,8 @@ describe('renderEntryForm', () => {
   });
 
   it('does not leak duplicate #photo-section nodes when rendered multiple times', async () => {
-    // Regression: sample-entry.js appended photoSection as a sibling of
-    // #metadata-fields via metaContainer.after(), but clearElement() only wiped
-    // the contents of #metadata-fields, leaving the prior photo section behind
-    // on re-entry. Each re-render stacked another #photo-section and another
-    // Add Photo button in the DOM. Fixed by removing any existing photo section
-    // before inserting the new one.
+    // The photo section is a sibling of #metadata-fields, so clearing the
+    // fields does not remove it.
     getCurrentPosition.mockResolvedValue(null);
     await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
     await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-101');
@@ -678,5 +816,58 @@ describe('renderEntryForm', () => {
 
     const addPhotoButtons = document.querySelectorAll('#add-photo-btn');
     expect(addPhotoButtons).toHaveLength(1);
+  });
+
+  it('saves one sample when Save Sample is tapped twice', async () => {
+    let finishSave;
+    createSample.mockReturnValue(new Promise((resolve) => { finishSave = () => resolve({ id: 'new-s1' }); }));
+    await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
+    const form = document.getElementById('sample-form');
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(form.querySelector('button[type="submit"]').disabled).toBe(true);
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    finishSave();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(createSample).toHaveBeenCalledTimes(1);
+  });
+
+  it('Save Sample works again after a failed save', async () => {
+    createSample.mockRejectedValueOnce(new Error('QuotaExceededError'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
+    const form = document.getElementById('sample-form');
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(form.querySelector('button[type="submit"]').disabled).toBe(false);
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(createSample).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
+  });
+
+  it('blocks saving when the date and time were cleared', async () => {
+    await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
+    document.getElementById('sample-datetime').value = '';
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(createSample).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('date and time'), 'error');
+  });
+
+  it('names the read-only photo filename for screen readers', async () => {
+    const file = new File(['data'], 'River_Study_S-100.jpg', { type: 'image/jpeg' });
+    await renderEntryForm('proj-1', [], 'S-100', undefined, file);
+    const section = document.getElementById('photo-section');
+
+    expect(section.querySelector('label')).toBeNull();
+    expect(section.getAttribute('role')).toBe('group');
+    expect(document.getElementById(section.getAttribute('aria-labelledby')).textContent).toBe('Site Photo');
   });
 });

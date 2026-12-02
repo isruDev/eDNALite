@@ -1111,6 +1111,24 @@ button.empty-state:active,
   width: 100%;
 }
 
+/* Typed sample ID: input above a full-width Submit. Colors are theme tokens,
+   so the input reads on the black scanner box in light and dark. */
+.manual-id-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.manual-id-form input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
 /* ---------- Modal / export dialog ---------- */
 .modal-overlay {
   position: fixed;

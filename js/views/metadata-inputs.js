@@ -1,5 +1,8 @@
 // js/views/metadata-inputs.js
-// Shared metadata form controls for the sample entry and sample edit views.
+// Shared by the sample entry and sample edit forms: metadata controls,
+// validation before a save, and the latch that stops a double save.
+import { missingRequired } from '../field-model.js';
+import { showToast } from '../ui.js';
 
 /**
  * Builds the label for a field, with a required marker for required and QA/QC fields.
@@ -147,4 +150,62 @@ export function flagMissing(container, fields, missingLabels) {
 export function missingMessage(missingLabels) {
   if (missingLabels.length <= 2) return `Fill in before saving: ${missingLabels.join(', ')}`;
   return `Fill in ${missingLabels.length} required fields (marked in red)`;
+}
+
+/**
+ * Reads a sample form and reports what blocks saving.
+ *
+ * @param {HTMLElement} container - Element previously filled by renderMetadataInputs.
+ * @param {import('../field-model.js').FieldDef[]} fields - Fields in the container.
+ * @param {HTMLInputElement} datetimeInput - The form's datetime-local input.
+ * @returns {{ scannedAt: string, metadata: Record<string, string> }|null} The values to
+ *   save, or null when the save is blocked (an error toast says why).
+ * @remarks The date and time can be empty: the iOS and Android pickers have a
+ * Clear button. Missing fields are highlighted on every call.
+ * @example
+ * const values = readSampleForm(container, fields, document.getElementById('sample-datetime'));
+ * if (values) await createSample(projectId, { sampleId, ...values });
+ */
+export function readSampleForm(container, fields, datetimeInput) {
+  const scannedAt = datetimeInput.value;
+  const metadata = readMetadataInputs(container);
+  const missing = missingRequired(fields, metadata);
+  flagMissing(container, fields, missing);
+  if (!scannedAt) {
+    showToast('Set the date and time before saving.', 'error');
+    return null;
+  }
+  if (missing.length > 0) {
+    showToast(missingMessage(missing), 'error');
+    return null;
+  }
+  return { scannedAt, metadata };
+}
+
+/**
+ * Runs a save with its button disabled, and ignores calls made while the
+ * button is disabled.
+ *
+ * @param {HTMLButtonElement} button - The form's submit button.
+ * @param {() => Promise<boolean|void>} save - The save. Resolve true when the
+ *   form is finished (the view is about to change).
+ * @returns {Promise<void>} Resolves when the save settles or the call is ignored.
+ * @remarks A second tap on a slow device otherwise stores the record twice.
+ * The button stays disabled after a finished save, so a tap that lands before
+ * the next view shows is ignored too; the form enables it on its next render.
+ * @example
+ * form.onsubmit = (e) => {
+ *   e.preventDefault();
+ *   return submitOnce(saveBtn, async () => { await createSample(projectId, payload); return true; });
+ * };
+ */
+export async function submitOnce(button, save) {
+  if (button.disabled) return;
+  button.disabled = true;
+  let finished = false;
+  try {
+    finished = (await save()) === true;
+  } finally {
+    if (!finished) button.disabled = false;
+  }
 }
