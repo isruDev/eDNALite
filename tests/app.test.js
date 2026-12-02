@@ -23,6 +23,7 @@ vi.mock('../js/views/about.js', () => ({ renderAbout: vi.fn() }));
 vi.mock('../js/views/changelog.js', () => ({ renderChangelog: vi.fn() }));
 vi.mock('../js/sw-update.js', () => ({ watchForUpdates: vi.fn() }));
 vi.mock('../js/unsaved-input.js', () => ({ trackTypedInput: vi.fn() }));
+vi.mock('../js/views/unsaved-guard.js', () => ({ allowRouteChange: vi.fn() }));
 
 import { parseRoute, navigate, onRouteChange, init } from '../js/app.js';
 import { initDB, requestPersistentStorage } from '../js/db.js';
@@ -40,12 +41,14 @@ import { renderAbout } from '../js/views/about.js';
 import { renderChangelog } from '../js/views/changelog.js';
 import { watchForUpdates } from '../js/sw-update.js';
 import { trackTypedInput } from '../js/unsaved-input.js';
+import { allowRouteChange } from '../js/views/unsaved-guard.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
   initDB.mockResolvedValue({});
   requestPersistentStorage.mockResolvedValue(true);
   window.location.hash = '';
+  allowRouteChange.mockResolvedValue(true);
 });
 
 describe('parseRoute', () => {
@@ -105,6 +108,14 @@ describe('onRouteChange', () => {
     await onRouteChange();
     expect(render).toHaveBeenCalledTimes(1);
     expect(render).toHaveBeenCalledWith(...args);
+  });
+
+  it('does not render the new route when the user keeps editing a half-filled form', async () => {
+    allowRouteChange.mockResolvedValue(false);
+    window.location.hash = '#/project/p1';
+    await onRouteChange();
+    expect(allowRouteChange).toHaveBeenCalledTimes(1);
+    expect(renderProjectDashboard).not.toHaveBeenCalled();
   });
 
   it('renders the home view for an unknown route', async () => {

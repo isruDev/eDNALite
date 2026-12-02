@@ -7,6 +7,7 @@ import { openMoreModal } from './views/more-modal.js';
 import { applyTheme, applyScale } from './views/settings.js';
 import { watchForUpdates } from './sw-update.js';
 import { trackTypedInput } from './unsaved-input.js';
+import { allowRouteChange } from './views/unsaved-guard.js';
 
 /**
  * @typedef {{ route: string, params: Record<string, string> }} ParsedRoute
@@ -155,11 +156,13 @@ export function navigate(hash) {
  *
  * @returns {Promise<void>} Resolves when the view has rendered or failed.
  * @remarks Never rejects: a view that fails to load or render is logged and
- * reported to the user as a toast.
+ * reported to the user as a toast. A half-filled form is not left silently:
+ * allowRouteChange asks first, and Keep editing reopens the form instead.
  * @example
  * window.addEventListener('hashchange', onRouteChange);
  */
 export async function onRouteChange() {
+  if (!(await allowRouteChange())) return;
   const { entry, params } = matchRoute(window.location.hash) ?? { entry: ROUTES[0], params: {} };
   try {
     await entry.render(await entry.load(), params);
