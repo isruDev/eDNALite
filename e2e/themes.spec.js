@@ -2,7 +2,7 @@
 // Every key screen renders in light and dark, from the system setting and from the app setting.
 import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
-  openApp, beginSample, fillFields, saveSample, openSampleDetail, openFromMore,
+  openApp, beginSample, fillFields, saveSample, openSampleDetail, openFromMore, settleStyles,
 } from './helpers.js';
 
 test.use({ viewport: PHONE_VIEWPORT });
@@ -120,6 +120,7 @@ async function inspectKeyScreens(page) {
    * @returns {Promise<void>}
    */
   const inspect = async (screen) => {
+    await settleStyles(page);
     results.push({ screen, ...(await inspectTheme(page)) });
   };
 
@@ -233,6 +234,15 @@ for (const { name, system, setting, dark } of THEME_CASES) {
         for (const line of lowContrast) if (!unreadable.has(line)) unreadable.set(line, screen);
       }
       expect([...unreadable].map(([line, screen]) => `${line} (first seen: ${screen})`)).toEqual([]);
+    });
+
+    test('the More button keeps 4.5:1 contrast while hovered', async ({ page }) => {
+      // App bug: light-theme --color-header-btn-hover-bg gives white text 4.18:1 (css/style.css:26 and its [data-theme="light"] copy).
+      test.fail(!dark, 'More button hover background is too light in the light theme');
+      await openApp(page);
+      await page.hover('#more-btn');
+      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+      expect((await inspectTheme(page)).lowContrast).toEqual([]);
     });
   });
 }
