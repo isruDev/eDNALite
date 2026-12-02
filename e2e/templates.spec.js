@@ -14,7 +14,7 @@ test.describe('Metadata templates (#6 #7)', () => {
     await expect(page.locator('#preset-fields [aria-pressed="true"]')).toHaveCount(16);
     await page.click('#save-project-btn');
 
-    await page.waitForSelector('#dashboard-title');
+    await expect(page.locator('#dashboard-title').first()).toBeVisible();
     await expect(page.locator('#dashboard-fields .field-tag')).toHaveCount(16);
     await expect(page.locator('#dashboard-fields')).not.toContainText('Turbidity');
 
@@ -23,7 +23,7 @@ test.describe('Metadata templates (#6 #7)', () => {
     await page.fill('#manual-sample-id', 'TPL-001');
     await page.click('#scanner-container .btn-primary');
     await page.click('#skip-photo-btn');
-    await page.waitForSelector('#sample-form', { state: 'visible' });
+    await expect(page.locator('#sample-form').first()).toBeVisible();
 
     await expect(page.locator('select[data-field="sample_type"]')).toBeVisible();
     await expect(page.locator('[data-field="volume_filtered_ml"]')).toHaveAttribute('inputmode', 'decimal');
@@ -45,7 +45,7 @@ test.describe('Metadata templates (#6 #7)', () => {
     }
     await page.click('#sample-form button[type="submit"]');
 
-    await page.waitForSelector('.sample-card');
+    await expect(page.locator('.sample-card').first()).toBeVisible();
     await page.click('.sample-card');
     await expect(page.locator('#sample-detail-content')).toContainText('Lake Opinicon');
     await expect(page.locator('#sample-detail-content')).toContainText('Sterivex');
@@ -62,7 +62,7 @@ test.describe('Metadata templates (#6 #7)', () => {
     await page.click('#preset-picker [data-preset="organismal"]');
     await page.click('#preset-fields [data-key="sex"]');
     await page.click('#save-project-btn');
-    await page.waitForSelector('#dashboard-title');
+    await expect(page.locator('#dashboard-title').first()).toBeVisible();
 
     await page.click('#edit-project-btn');
     await expect(page.locator('#preset-picker')).toBeHidden();

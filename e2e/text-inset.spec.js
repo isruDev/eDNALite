@@ -91,7 +91,7 @@ test('text keeps at least 8px from the edge of bordered or filled boxes', async 
   const found = [];
 
   await page.goto('/');
-  await page.waitForSelector('#new-project-btn');
+  await expect(page.locator('#new-project-btn').first()).toBeVisible();
   found.push(...await crampedText(page));
 
   await page.click('#new-project-btn');
@@ -102,10 +102,11 @@ test('text keeps at least 8px from the edge of bordered or filled boxes', async 
   found.push(...await crampedText(page));
   await page.click('#save-project-btn');
 
-  await page.waitForSelector('#scan-btn');
+  await expect(page.locator('#scan-btn').first()).toBeVisible();
   found.push(...await crampedText(page));
 
   await page.click('#more-btn');
+  await expect(page.locator('.more-modal')).toBeVisible();
   found.push(...await crampedText(page));
   await page.click('.more-modal-close');
 
@@ -115,10 +116,10 @@ test('text keeps at least 8px from the edge of bordered or filled boxes', async 
   await page.click('#manual-entry-btn');
   await page.fill('#manual-sample-id', 'INS-001');
   await page.click('#scanner-container .btn-primary');
-  await page.waitForSelector('#skip-photo-btn');
+  await expect(page.locator('#skip-photo-btn').first()).toBeVisible();
   found.push(...await crampedText(page));
   await page.click('#skip-photo-btn');
-  await page.waitForSelector('#sample-form', { state: 'visible' });
+  await expect(page.locator('#sample-form').first()).toBeVisible();
   found.push(...await crampedText(page));
 
   expect([...new Set(found)]).toEqual([]);
