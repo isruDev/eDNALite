@@ -132,6 +132,39 @@ describe('index.html markup', () => {
   });
 });
 
+describe('app icons', () => {
+  const ROOT = join(__dirname, '..', '..');
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
+  const PNG_SIGNATURE = '89504e470d0a1a0a';
+
+  /**
+   * Reads the pixel size from a PNG file's header.
+   *
+   * @param {string} relativePath - Path from the repo root, as written in the manifest.
+   * @returns {{ isPng: boolean, size: string }} Whether the file starts with the
+   *   PNG signature, and its "WIDTHxHEIGHT".
+   */
+  function pngInfo(relativePath) {
+    const bytes = readFileSync(join(ROOT, relativePath));
+    return {
+      isPng: bytes.subarray(0, 8).toString('hex') === PNG_SIGNATURE,
+      size: `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`,
+    };
+  }
+
+  it.each(manifest.icons.map((icon) => [icon.src, icon.sizes, icon.purpose]))(
+    'manifest icon %s is a %s PNG (%s)',
+    (src, sizes) => {
+      expect(pngInfo(src)).toEqual({ isPng: true, size: sizes });
+    },
+  );
+
+  it('the iOS home screen icon is a 180x180 PNG', () => {
+    const href = PAGE.querySelector('link[rel="apple-touch-icon"]').getAttribute('href');
+    expect(pngInfo(href)).toEqual({ isPng: true, size: '180x180' });
+  });
+});
+
 describe('every view renders on the real index.html', () => {
   beforeEach(() => {
     document.body.innerHTML = PAGE.body.innerHTML;
