@@ -90,8 +90,8 @@ function buildDOM() {
         <button class="btn-secondary" id="manual-entry-btn">Enter ID Manually</button>
       </div>
       <form id="sample-form" style="display:none">
-        <div class="form-field">
-          <label>Sample ID</label>
+        <div class="form-field" role="group" aria-labelledby="sample-id-label">
+          <span class="field-label" id="sample-id-label">Sample ID</span>
           <p id="display-sample-id" class="readonly-value"></p>
         </div>
         <div class="form-field">
@@ -103,7 +103,7 @@ function buildDOM() {
         </div>
         <div class="form-field" id="gps-display">
           <div class="field-label-row">
-            <label>GPS Location</label>
+            <span class="field-label">GPS Location</span>
             <button type="button" class="btn-inline" id="retake-gps-btn">Retake GPS</button>
           </div>
           <p id="gps-value"></p>

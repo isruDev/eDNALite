@@ -66,8 +66,8 @@ function buildDetailDOM() {
         <h1>Edit Sample</h1>
       </header>
       <form id="edit-sample-form">
-        <div class="form-field">
-          <label>Sample ID</label>
+        <div class="form-field" role="group" aria-labelledby="sample-id-label">
+          <span class="field-label" id="sample-id-label">Sample ID</span>
           <p id="edit-display-sample-id" class="readonly-value"></p>
         </div>
         <div class="form-field">
@@ -75,7 +75,7 @@ function buildDetailDOM() {
           <input type="datetime-local" id="edit-sample-datetime">
         </div>
         <div class="form-field" id="edit-gps-display">
-          <label>GPS Location</label>
+          <span class="field-label">GPS Location</span>
           <p id="edit-gps-value"></p>
         </div>
         <div id="edit-metadata-fields"></div>
