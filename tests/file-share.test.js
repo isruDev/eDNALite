@@ -63,21 +63,14 @@ describe('shareOrDownloadFile', () => {
     expect(downloads).toEqual([]);
   });
 
-  it('downloads the file when the browser refuses to open the share sheet', async () => {
-    const share = vi.fn().mockRejectedValue(new DOMException('No user gesture', 'NotAllowedError'));
-    vi.stubGlobal('navigator', { canShare: () => true, share });
+  it.each([
+    ['the browser refuses to open the share sheet', new DOMException('No user gesture', 'NotAllowedError')],
+    ['the share target fails', new DOMException('Share target failed', 'DataError')],
+    ['the failure is not a DOMException', new Error('Network failure')],
+  ])('rejects, without downloading, when %s', async (_case, failure) => {
+    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockRejectedValue(failure) });
 
-    await shareOrDownloadFile(FILE);
-
-    expect(downloads).toHaveLength(1);
-    expect(downloads[0].download).toBe('samples.csv');
-  });
-
-  it('rejects with any other share failure', async () => {
-    const share = vi.fn().mockRejectedValue(new DOMException('Share target failed', 'DataError'));
-    vi.stubGlobal('navigator', { canShare: () => true, share });
-
-    await expect(shareOrDownloadFile(FILE)).rejects.toThrow('Share target failed');
+    await expect(shareOrDownloadFile(FILE)).rejects.toBe(failure);
     expect(downloads).toEqual([]);
   });
 });

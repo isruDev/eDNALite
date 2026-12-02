@@ -31,10 +31,10 @@ function downloadFile(file) {
  *
  * @param {File} file - The file to hand over. Its name is the suggested filename.
  * @returns {Promise<void>} Resolves when the share sheet closes or the download starts.
- * @throws {DOMException} Any navigator.share failure other than AbortError and NotAllowedError.
- * @remarks Closing the share sheet (AbortError) counts as done. A refused share
- * (NotAllowedError) falls back to a download: Safari refuses when the tap that
- * started the export is no longer "recent", which happens after a slow export.
+ * @throws {DOMException} Any navigator.share failure other than the user closing the share sheet.
+ * @remarks Closing the share sheet (AbortError) counts as done, not as an
+ * error. A share the browser refuses (NotAllowedError) is thrown, so the
+ * caller can tell the user the file was not saved.
  * @example
  * await shareOrDownloadFile(new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' }));
  */
@@ -42,11 +42,10 @@ export async function shareOrDownloadFile(file) {
   if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
-      return;
     } catch (err) {
-      if (err?.name === 'AbortError') return;
-      if (err?.name !== 'NotAllowedError') throw err;
+      if (err?.name !== 'AbortError') throw err;
     }
+    return;
   }
   downloadFile(file);
 }
