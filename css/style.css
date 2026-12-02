@@ -389,8 +389,13 @@ a {
 }
 
 /* ---------- Cards ---------- */
+/* Cards are links. The long-press link menu is off: it covers the list and
+   offers "open in browser", which leaves the installed app. */
 .project-card,
 .sample-card {
+  display: block;
+  color: var(--color-text);
+  -webkit-touch-callout: none;
   background: var(--color-background);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

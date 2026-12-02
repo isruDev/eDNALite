@@ -244,10 +244,11 @@ describe('renderProjectDashboard', () => {
     consoleError.mockRestore();
   });
 
-  it('clicking sample card navigates to sample detail', async () => {
+  it('each sample card is a link to its sample', async () => {
     await renderProjectDashboard('proj-1');
-    document.querySelector('#sample-list .sample-card').click();
-    expect(navigate).toHaveBeenCalledWith('#/sample/s1');
+    const cards = document.querySelectorAll('#sample-list .sample-card');
+    expect([...cards].map((c) => c.tagName)).toEqual(['A', 'A']);
+    expect([...cards].map((c) => c.getAttribute('href'))).toEqual(['#/sample/s1', '#/sample/s2']);
   });
 
   it('redirects to home with toast when project not found', async () => {

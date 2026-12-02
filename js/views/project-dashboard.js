@@ -1,4 +1,6 @@
 // js/views/project-dashboard.js
+// Project dashboard: fields, sample list, and the scan, export, share, edit,
+// and delete actions.
 import { getProject, getSamplesByProject, deleteProject } from '../db.js';
 import { clearElement, showView, showToast, formatDate } from '../ui.js';
 import { projectSchema } from '../field-model.js';
@@ -55,6 +57,42 @@ export function wireTwoTapConfirm(button, label, onConfirm) {
   };
 }
 
+/** How many metadata values a sample card previews. */
+const PREVIEW_VALUE_COUNT = 2;
+
+/**
+ * Builds a sample card: a link to the sample's detail view showing its ID,
+ * sampling time, and first metadata values.
+ *
+ * @param {import('../db.js').Sample} sample - The sample to summarize.
+ * @param {Record<string, string>} labels - Field labels by field key.
+ * @returns {HTMLAnchorElement} The card.
+ * @remarks A value whose field was removed from the project is previewed under its key.
+ */
+function buildSampleCard(sample, labels) {
+  const card = document.createElement('a');
+  card.className = 'sample-card';
+  card.href = `#/sample/${sample.id}`;
+
+  const idEl = document.createElement('strong');
+  idEl.textContent = sample.sampleId;
+  card.appendChild(idEl);
+
+  const dateEl = document.createElement('span');
+  dateEl.className = 'sample-date';
+  dateEl.textContent = formatDate(sample.scannedAt);
+  card.appendChild(dateEl);
+
+  const previewFields = Object.entries(sample.metadata || {}).slice(0, PREVIEW_VALUE_COUNT);
+  if (previewFields.length > 0) {
+    const preview = document.createElement('p');
+    preview.className = 'sample-preview';
+    preview.textContent = previewFields.map(([k, v]) => `${labels[k] ?? k}: ${v}`).join(' \u00b7 ');
+    card.appendChild(preview);
+  }
+  return card;
+}
+
 /**
  * Renders the project dashboard view for the given project.
  *
@@ -79,7 +117,6 @@ export async function renderProjectDashboard(projectId) {
 
   document.getElementById('dashboard-title').textContent = title;
 
-  // Render field tags
   const fieldsContainer = document.getElementById('dashboard-fields');
   clearElement(fieldsContainer);
   fields.forEach((field) => {
@@ -92,50 +129,18 @@ export async function renderProjectDashboard(projectId) {
   document.getElementById('share-template-btn').onclick = () => shareTemplate(schema);
   document.getElementById('copy-summary-btn').onclick = () => copySummary(schema);
 
-  // Sample count
   document.getElementById('sample-count').textContent =
     samples.length === 1 ? '1 sample' : `${samples.length} samples`;
 
-  // Export button state
   const exportBtn = document.getElementById('export-btn');
   exportBtn.disabled = samples.length === 0;
+  exportBtn.onclick = () => showExportDialog(projectId);
 
-  // Export button click handler
-  exportBtn.onclick = () => {
-    showExportDialog(projectId);
-  };
-
-  // Render sample list
   const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   const sampleList = document.getElementById('sample-list');
   clearElement(sampleList);
-  samples.forEach((sample) => {
-    const card = document.createElement('div');
-    card.className = 'sample-card';
+  samples.forEach((sample) => sampleList.appendChild(buildSampleCard(sample, labels)));
 
-    const idEl = document.createElement('strong');
-    idEl.textContent = sample.sampleId;
-    card.appendChild(idEl);
-
-    const dateEl = document.createElement('span');
-    dateEl.className = 'sample-date';
-    dateEl.textContent = formatDate(sample.scannedAt);
-    card.appendChild(dateEl);
-
-    // Preview first 2 metadata values
-    const previewFields = Object.entries(sample.metadata || {}).slice(0, 2);
-    if (previewFields.length > 0) {
-      const preview = document.createElement('p');
-      preview.className = 'sample-preview';
-      preview.textContent = previewFields.map(([k, v]) => `${labels[k] ?? k}: ${v}`).join(' · ');
-      card.appendChild(preview);
-    }
-
-    card.addEventListener('click', () => navigate(`#/sample/${sample.id}`));
-    sampleList.appendChild(card);
-  });
-
-  // Wire buttons
   document.querySelector('[data-view="project-dashboard"] .btn-back').onclick = () => navigate('#/');
   document.getElementById('scan-btn').onclick = () => navigate(`#/project/${projectId}/scan`);
   document.getElementById('edit-project-btn').onclick = () =>

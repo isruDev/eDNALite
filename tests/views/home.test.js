@@ -177,15 +177,15 @@ describe('renderHome', () => {
     expect(emptyState).toBeNull();
   });
 
-  it('clicking a project card navigates to project dashboard', async () => {
+  it('each project card is a link to its project', async () => {
     getAllProjects.mockResolvedValue([
       { id: 'project-uuid-1', content: 'Survey\nField1', updatedAt: '2026-03-17T10:00:00.000Z' },
     ]);
     getSamplesByProject.mockResolvedValue([]);
     await renderHome();
     const card = document.querySelector('.project-card');
-    card.click();
-    expect(navigate).toHaveBeenCalledWith('#/project/project-uuid-1');
+    expect(card.tagName).toBe('A');
+    expect(card.getAttribute('href')).toBe('#/project/project-uuid-1');
   });
 
   it('clicking New Project button navigates to project-new', async () => {
