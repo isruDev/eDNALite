@@ -140,7 +140,7 @@ export async function showExportDialog(projectId) {
     try {
       await shareOrDownload(await build(), `${filename}.${extension}`, mimeType);
     } catch (err) {
-      showToast(`${formatName} export failed. Check the free storage on this device, then try again.`, 'error');
+      showToast(`${formatName} export failed. Tap Export Data to try again.`, 'error');
       console.error(`${formatName} export error:`, err);
     }
     closeDialog();

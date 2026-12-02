@@ -449,4 +449,13 @@ describe('renderSampleEdit', () => {
 
     expect(updateSample).toHaveBeenCalledTimes(1);
   });
+
+  it('the keyboard Enter key in a field does not save the changes', async () => {
+    await renderSampleEdit('sample-1');
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+
+    document.getElementById('edit-sample-datetime').dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+  });
 });

@@ -1,7 +1,7 @@
 // js/views/sample-detail.js
 import { getSample, getProject, updateSample, deleteSample } from '../db.js';
 import { projectSchema } from '../field-model.js';
-import { renderMetadataInputs, readSampleForm, submitOnce } from './metadata-inputs.js';
+import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField } from './metadata-inputs.js';
 import { showView, showToast, vibrate, clearElement, formatDate } from '../ui.js';
 import { navigate } from '../app.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
@@ -214,6 +214,7 @@ export async function renderSampleEdit(sampleId) {
   const form = document.getElementById('edit-sample-form');
   const saveBtn = form.querySelector('button[type="submit"]');
   saveBtn.disabled = false;
+  enterMovesToNextField(form);
 
   form.onsubmit = (e) => {
     e.preventDefault();

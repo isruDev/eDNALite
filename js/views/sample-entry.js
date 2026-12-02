@@ -3,7 +3,7 @@
 // record the sample's date, GPS fix, and metadata.
 import { getProject, getSample, getSampleBySampleId, createSample, updateSample } from '../db.js';
 import { projectSchema } from '../field-model.js';
-import { renderMetadataInputs, readSampleForm, submitOnce } from './metadata-inputs.js';
+import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField } from './metadata-inputs.js';
 import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
 import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
@@ -472,6 +472,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
 
   const saveBtn = form.querySelector('button[type="submit"]');
   saveBtn.disabled = false;
+  enterMovesToNextField(form);
 
   form.onsubmit = (e) => {
     e.preventDefault();

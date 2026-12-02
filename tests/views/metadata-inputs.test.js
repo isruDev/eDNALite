@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage } from '../../js/views/metadata-inputs.js';
+import { renderMetadataInputs, enterMovesToNextField, readMetadataInputs, flagMissing, missingMessage } from '../../js/views/metadata-inputs.js';
 
 const FIELDS = [
   { key: 'samplers', label: 'Sampler(s)', type: 'text', status: 'required' },
@@ -99,5 +99,94 @@ describe('flagMissing', () => {
     flagMissing(container, FIELDS, ['Sample Type']);
     const invalid = [...container.querySelectorAll('.form-field.field-missing [data-field]')].map((el) => el.dataset.field);
     expect(invalid).toEqual(['sample_type']);
+  });
+});
+
+describe('keyboard behaviour of the metadata controls', () => {
+  const TEXT_FIELDS = [
+    { key: 'site', label: 'Site', type: 'text', status: 'optional' },
+    { key: 'blank', label: 'Blank Used', type: 'checkbox', status: 'optional' },
+    { key: 'depth', label: 'Depth (m)', type: 'number', status: 'optional' },
+  ];
+
+  /**
+   * Builds a form holding the rendered controls and attaches the Enter handler.
+   *
+   * @returns {HTMLFormElement} The form, attached to the page.
+   */
+  function buildForm() {
+    document.body.innerHTML = '<form id="f"><div id="c"></div><button type="submit">Save</button></form>';
+    const form = document.getElementById('f');
+    renderMetadataInputs(document.getElementById('c'), TEXT_FIELDS);
+    enterMovesToNextField(form);
+    return form;
+  }
+
+  /**
+   * Presses Enter in a control.
+   *
+   * @param {HTMLElement} el - Focused control.
+   * @returns {KeyboardEvent} The dispatched event.
+   */
+  function pressEnter(el) {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+  }
+
+  it('labels the keyboard action Next on every typed field but the last, Done on the last', () => {
+    buildForm();
+    expect(document.getElementById('field-site').getAttribute('enterkeyhint')).toBe('next');
+    expect(document.getElementById('field-depth').getAttribute('enterkeyhint')).toBe('done');
+  });
+
+  it('Enter in a typed field moves to the next typed field and does not submit', () => {
+    buildForm();
+    const site = document.getElementById('field-site');
+    site.focus();
+
+    const event = pressEnter(site);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById('field-depth'));
+  });
+
+  it('Enter in the last typed field closes the keyboard and does not submit', () => {
+    buildForm();
+    const depth = document.getElementById('field-depth');
+    depth.focus();
+
+    const event = pressEnter(depth);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(depth);
+  });
+
+  it('Enter on the Save button is left alone', () => {
+    const form = buildForm();
+    expect(pressEnter(form.querySelector('button')).defaultPrevented).toBe(false);
+  });
+
+  it('number fields ask for the decimal keypad', () => {
+    buildForm();
+    expect(document.getElementById('field-depth').getAttribute('inputmode')).toBe('decimal');
+    expect(document.getElementById('field-site').hasAttribute('inputmode')).toBe(false);
+  });
+
+  it('reads a number typed with a decimal comma as a decimal point', () => {
+    buildForm();
+    document.getElementById('field-depth').value = ' 12,5 ';
+    document.getElementById('field-site').value = 'Bank 1,5 km north';
+
+    const values = readMetadataInputs(document.getElementById('c'));
+
+    expect(values.depth).toBe('12.5');
+    expect(values.site).toBe('Bank 1,5 km north');
+  });
+
+  it('leaves a number field value that is not a plain decimal as typed', () => {
+    buildForm();
+    document.getElementById('field-depth').value = '1,234,567';
+    expect(readMetadataInputs(document.getElementById('c')).depth).toBe('1,234,567');
   });
 });

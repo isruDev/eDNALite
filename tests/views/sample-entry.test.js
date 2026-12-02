@@ -870,4 +870,13 @@ describe('renderEntryForm', () => {
     expect(section.getAttribute('role')).toBe('group');
     expect(document.getElementById(section.getAttribute('aria-labelledby')).textContent).toBe('Site Photo');
   });
+
+  it('the keyboard Enter key in a field does not save the sample', async () => {
+    await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+
+    document.getElementById('field-Site').dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+  });
 });
