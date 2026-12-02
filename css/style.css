@@ -278,6 +278,43 @@ a {
   opacity: 0.8;
 }
 
+/* Number field that can be negative: the input, then a "+/-" button as tall
+   as the input (the iOS decimal keypad has no minus key). Theme tokens:
+   light and dark. */
+.signed-number {
+  display: flex;
+  align-items: stretch;
+  gap: var(--spacing-sm);
+}
+
+.signed-number input {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn-sign {
+  flex: none;
+  width: 64px;
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-sign[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+.btn-sign:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
 /* Small secondary action that sits on a form label row (Retake Time / GPS). */
 .btn-inline {
   display: inline-flex;
