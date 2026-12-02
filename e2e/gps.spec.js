@@ -1,7 +1,7 @@
 // e2e/gps.spec.js
 // GPS under real conditions: permission denied, and mocked fixes of known accuracy.
 import {
-  test, expect, PHONE_VIEWPORT, openApp, createProject, openEntryForm, saveSample,
+  test, expect, PHONE_VIEWPORT, openApp, createProject, beginSample, openEntryForm, saveSample,
   openSampleDetail, detailValue, stubShare, exportAs, parseCsv, readSqliteTable, readStore,
 } from './helpers.js';
 
@@ -167,6 +167,32 @@ test.describe('Geolocation granted', () => {
       expect(box.pillTop, `pill stays in the header row at ${width} px`).toBeGreaterThanOrEqual(box.headerTop);
       expect(box.pillBottom, `pill stays in the header row at ${width} px`).toBeLessThanOrEqual(box.headerBottom);
     }
+  });
+
+  test('a rescan somewhere else keeps the stored coordinates until Retake GPS', async ({ page, context }) => {
+    await context.setGeolocation({ ...SITE, accuracy: 5 });
+    await openApp(page);
+    await createProject(page, { title: 'Rescan Lake' });
+    await openEntryForm(page, 'GPS-001');
+    await expect(page.locator('#gps-value')).toHaveText(`${SITE_TEXT} (±5m)`);
+    await saveSample(page, 'GPS-001');
+
+    await context.setGeolocation({ latitude: 45.4215, longitude: -75.6972, accuracy: 4 });
+    await beginSample(page, 'GPS-001');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.click('#skip-photo-btn');
+    const gpsValue = page.locator('#gps-value');
+    await expect(gpsValue).toHaveText(`${SITE_TEXT} (±5m)`);
+    await saveSample(page, 'GPS-001');
+    expect((await readStore(page, 'samples'))[0]).toMatchObject({ latitude: 44.5667, longitude: -76.3167, gpsAccuracy: 5 });
+
+    await beginSample(page, 'GPS-001');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.click('#skip-photo-btn');
+    await page.click('#retake-gps-btn');
+    await expect(gpsValue).toHaveText('Lat: 45.421500, Lon: -75.697200 (±4m)');
+    await saveSample(page, 'GPS-001');
+    expect((await readStore(page, 'samples'))[0]).toMatchObject({ latitude: 45.4215, longitude: -75.6972, gpsAccuracy: 4 });
   });
 
   test('Retake GPS restarts the watch and the form takes the new fix', async ({ page, context }) => {

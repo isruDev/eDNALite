@@ -82,6 +82,25 @@ function renderGpsValue(gpsEl, position, emptyReason = 'unavailable') {
 }
 
 /**
+ * Writes the coordinates stored with a sample in the entry form's GPS line.
+ *
+ * @param {HTMLElement} gpsEl - The #gps-value element.
+ * @param {{ latitude?: number|null, longitude?: number|null, gpsAccuracy?: number|null }} sample - The stored sample.
+ * @returns {void}
+ * @remarks Used when the form updates a sample: its coordinates stay until
+ * the user taps Retake GPS.
+ */
+function renderStoredGpsValue(gpsEl, sample) {
+  if (typeof sample.latitude === 'number' && typeof sample.longitude === 'number') {
+    gpsEl.textContent = formatCoordinates(sample.latitude, sample.longitude, sample.gpsAccuracy ?? 0);
+    gpsEl.classList.remove('gps-warning');
+    return;
+  }
+  gpsEl.textContent = 'No location recorded for this sample. Tap Retake GPS to add one.';
+  gpsEl.classList.add('gps-warning');
+}
+
+/**
  * Removes the photo prompt from the page, if one is showing.
  *
  * @returns {void}
@@ -377,18 +396,33 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
     datetimeInput.value = toDatetimeLocalValue(new Date());
   };
 
-  let position = await getCurrentPosition();
+  // An update keeps the stored coordinates, like the sampling time: the live
+  // fix is used only for a new sample or after Retake GPS.
+  let useLiveGps = !existing;
   const gpsEl = document.getElementById('gps-value');
-  renderGpsValue(gpsEl, position, getGpsStatus().state === 'waiting' ? 'acquiring' : 'unavailable');
+  /** @type {{ latitude: number, longitude: number, accuracy: number }|null} */
+  let position = null;
+  if (useLiveGps) {
+    position = await getCurrentPosition();
+    renderGpsValue(gpsEl, position, getGpsStatus().state === 'waiting' ? 'acquiring' : 'unavailable');
+  } else {
+    renderStoredGpsValue(gpsEl, existing);
+  }
 
   stopFormGpsUpdates();
   unsubscribeFormGps = onGpsChange((status) => {
+    if (!useLiveGps) return;
     position = status.latitude === null
       ? null
       : { latitude: status.latitude, longitude: status.longitude, accuracy: status.accuracy };
     renderGpsValue(gpsEl, position, status.state === 'waiting' ? 'acquiring' : 'unavailable');
   });
-  document.getElementById('retake-gps-btn').onclick = () => restartGpsWatch();
+  document.getElementById('retake-gps-btn').onclick = () => {
+    useLiveGps = true;
+    position = null;
+    renderGpsValue(gpsEl, null, 'acquiring');
+    restartGpsWatch();
+  };
 
   const metaContainer = document.getElementById('metadata-fields');
   renderMetadataInputs(metaContainer, fields, existing?.metadata ?? {});
@@ -509,8 +543,9 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
         // This form never loads the existing photo, so "no photo" here means
         // "no new photo": keep whatever filename the sample already has.
         if (!currentPhoto) delete payload.photoFilename;
-        // No fix on this form means "no new coordinates": keep the stored ones.
-        if (!position) {
+        // Without Retake GPS, or without a fix after it, the stored
+        // coordinates stay.
+        if (!useLiveGps || !position) {
           delete payload.latitude;
           delete payload.longitude;
           delete payload.gpsAccuracy;

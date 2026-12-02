@@ -795,7 +795,7 @@ describe('renderEntryForm', () => {
     expect(updates).not.toHaveProperty('gpsAccuracy');
   });
 
-  it('an update with a GPS fix saves the new coordinates', async () => {
+  it('an update shows and keeps the stored coordinates while a new fix is live (rescan elsewhere)', async () => {
     getSampleBySampleId.mockResolvedValue({
       id: 'dup-s1', sampleId: 'S-DUP', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6, metadata: {},
     });
@@ -803,12 +803,54 @@ describe('renderEntryForm', () => {
     updateSample.mockResolvedValue(undefined);
     await renderEntryForm('proj-1', [], 'S-DUP');
 
-    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 0));
+    const gpsEl = document.getElementById('gps-value');
+    expect(gpsEl.textContent).toContain('44.500000');
+    gpsListener?.({ latitude: 45.4, longitude: -75.7, accuracy: 4, state: 'locked' });
+    expect(gpsEl.textContent).toContain('44.500000');
 
-    expect(updateSample).toHaveBeenCalledWith('dup-s1', expect.objectContaining({
-      latitude: 47.6, longitude: -122.3, gpsAccuracy: 8,
-    }));
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalled());
+
+    const updates = updateSample.mock.calls[0][1];
+    expect(updates).not.toHaveProperty('latitude');
+    expect(updates).not.toHaveProperty('longitude');
+    expect(updates).not.toHaveProperty('gpsAccuracy');
+  });
+
+  it('Retake GPS on an update saves the new fix', async () => {
+    getSampleBySampleId.mockResolvedValue({
+      id: 'dup-s1', sampleId: 'S-DUP', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6, metadata: {},
+    });
+    confirmDialog.mockResolvedValue(true);
+    updateSample.mockResolvedValue(undefined);
+    restartGpsWatch.mockImplementation(() => {
+      gpsListener({ latitude: null, longitude: null, accuracy: null, state: 'waiting' });
+    });
+    await renderEntryForm('proj-1', [], 'S-DUP');
+
+    document.getElementById('retake-gps-btn').click();
+    expect(restartGpsWatch).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('gps-value').textContent.toLowerCase()).toContain('acquiring');
+    gpsListener({ latitude: 45.4, longitude: -75.7, accuracy: 4, state: 'locked' });
+    expect(document.getElementById('gps-value').textContent).toContain('45.400000');
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalled());
+    expect(updateSample.mock.calls[0][1]).toMatchObject({ latitude: 45.4, longitude: -75.7, gpsAccuracy: 4 });
+  });
+
+  it('an update of a sample saved without coordinates says so and keeps none until Retake GPS', async () => {
+    getSample.mockResolvedValue({ id: 'existing-s1', sampleId: 'S-100', latitude: null, longitude: null, metadata: {} });
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [], 'S-100', 'existing-s1');
+
+    const gpsEl = document.getElementById('gps-value');
+    expect(gpsEl.textContent).toBe('No location recorded for this sample. Tap Retake GPS to add one.');
+    expect(gpsEl.classList.contains('gps-warning')).toBe(true);
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalled());
+    expect(updateSample.mock.calls[0][1]).not.toHaveProperty('latitude');
   });
 
   it('cancel button navigates to project dashboard', async () => {
