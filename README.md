@@ -217,7 +217,9 @@ Bug reports, feature requests, and questions go in the [GitHub issue tracker](ht
 
 ## License
 
-Released under the MIT License — see [LICENSE](./LICENSE) for the full text.
+eDNALite is released under the MIT License; see [LICENSE](./LICENSE) for the full text.
+
+The libraries in `lib/` keep their own licenses: html5-qrcode (Apache-2.0), idb (ISC), Papa Parse (MIT), and sql.js (MIT). Versions, sources, checksums, and license texts are listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
 ## Contributing
 
