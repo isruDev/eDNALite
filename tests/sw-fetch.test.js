@@ -74,6 +74,41 @@ describe('service worker fetch handler', () => {
     expect((await event.response()).status).toBe(503);
   });
 
+  it('opens the app from this version\'s cache even when the start URL carries a query string', async () => {
+    const page = new Response('<h1>current version</h1>');
+    const match = vi.fn(async (_request, options) => (options?.ignoreSearch ? page : undefined));
+    const network = vi.fn();
+    const event = fetchEvent(`${ORIGIN}/?source=homescreen`, 'GET', 'navigate');
+
+    loadServiceWorker({ cache: { match, put: vi.fn() }, fetch: network }).handlers.fetch(event);
+
+    expect(await event.response()).toBe(page);
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('matches other files exactly, so a query string can still ask for a different file', async () => {
+    const match = vi.fn().mockResolvedValue(undefined);
+    const event = fetchEvent(`${ORIGIN}/js/app.js?v=2`);
+
+    loadServiceWorker({ cache: { match, put: vi.fn() }, fetch: vi.fn().mockResolvedValue(new Response('x')) })
+      .handlers.fetch(event);
+    await event.response();
+
+    expect(match.mock.calls[0][1]?.ignoreSearch).toBeFalsy();
+  });
+
+  it('looks only in the current version\'s cache, never in a cache an older version left behind', async () => {
+    const { handlers, caches } = loadServiceWorker({ cache: { match: vi.fn().mockResolvedValue(new Response('x')) } });
+    caches.match = vi.fn();
+    const event = fetchEvent(`${ORIGIN}/index.html`, 'GET', 'navigate');
+
+    handlers.fetch(event);
+    await event.response();
+
+    expect(caches.match).not.toHaveBeenCalled();
+    expect(caches.open).toHaveBeenCalledWith(expect.stringMatching(/^ednalite-v\d+$/));
+  });
+
   it('leaves requests to other sites to the browser, so their responses are never cached', () => {
     const event = fetchEvent('https://api.github.com/repos/owner/repo/commits?per_page=50');
 
