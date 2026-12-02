@@ -752,6 +752,31 @@ describe('renderEntryForm', () => {
     expect(dtInput.value).not.toBe('2026-06-01T09:15');
   });
 
+  it('a new sample stores the UTC offset of its sampling time', async () => {
+    await renderEntryForm('proj-1', [], 'S-100');
+    document.getElementById('sample-datetime').value = '2026-06-12T09:14';
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(createSample).toHaveBeenCalled());
+    // vitest runs with TZ=America/Toronto.
+    expect(createSample.mock.calls[0][1]).toMatchObject({ scannedAt: '2026-06-12T09:14', scannedAtOffset: '-04:00' });
+  });
+
+  it('an update keeps the stored offset unless the sampling time changes', async () => {
+    getSample.mockResolvedValue({ id: 'existing-s1', sampleId: 'S-100', scannedAt: '2026-06-01T09:15', scannedAtOffset: '+02:00', metadata: {} });
+    getCurrentPosition.mockResolvedValue(null);
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [], 'S-100', 'existing-s1');
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalledTimes(1));
+    expect(updateSample.mock.calls[0][1]).not.toHaveProperty('scannedAtOffset');
+
+    await renderEntryForm('proj-1', [], 'S-100', 'existing-s1');
+    document.getElementById('sample-datetime').value = '2026-01-15T09:30';
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalledTimes(2));
+    expect(updateSample.mock.calls[1][1]).toMatchObject({ scannedAt: '2026-01-15T09:30', scannedAtOffset: '-05:00' });
+  });
+
   it('an update without a GPS fix leaves the stored coordinates alone', async () => {
     getSampleBySampleId.mockResolvedValue({
       id: 'dup-s1', sampleId: 'S-DUP', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6, metadata: {},

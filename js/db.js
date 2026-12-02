@@ -22,6 +22,8 @@ import { diffSample } from './edit-log.js';
  * @typedef {Object} NewSample
  * @property {string} sampleId - Identifier scanned from the label or typed by the user.
  * @property {string} scannedAt - Sampling time as entered in the form (local time, no UTC offset).
+ * @property {string|null} [scannedAtOffset] - UTC offset of the device zone at the sampling
+ *   time ("+HH:MM"), stored when the sample is saved. Older samples have none.
  * @property {number|null} [latitude] - Decimal degrees (WGS84), or null without a GPS fix.
  * @property {number|null} [longitude] - Decimal degrees (WGS84), or null without a GPS fix.
  * @property {number|null} [gpsAccuracy] - Horizontal accuracy in meters, or null without a GPS fix.
@@ -37,6 +39,9 @@ import { diffSample } from './edit-log.js';
  * @property {string} projectId - UUID of the parent project.
  * @property {string} sampleId - Identifier scanned from the label or typed by the user.
  * @property {string} scannedAt - Sampling time as entered in the form (local time, no UTC offset).
+ * @property {string|null} [scannedAtOffset] - UTC offset of the device zone at the sampling
+ *   time ("+HH:MM"), or null. Missing on samples saved by older versions; exports
+ *   then use the offset of the exporting device.
  * @property {number|null} latitude - Decimal degrees (WGS84), or null without a GPS fix.
  * @property {number|null} longitude - Decimal degrees (WGS84), or null without a GPS fix.
  * @property {number|null} gpsAccuracy - Horizontal accuracy in meters, or null without a GPS fix.
@@ -312,7 +317,7 @@ export async function deleteProject(id, db) {
  *
  * @param {string} projectId - UUID of the parent project.
  * @param {NewSample} sampleData - Values of the new sample. Coordinates,
- *   accuracy, and photoFilename default to null, metadata to {}.
+ *   accuracy, scannedAtOffset, and photoFilename default to null, metadata to {}.
  * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
  * @returns {Promise<Sample>} The new sample record.
  * @example
@@ -327,6 +332,7 @@ export async function createSample(projectId, sampleData, db) {
     projectId,
     sampleId: sampleData.sampleId,
     scannedAt: sampleData.scannedAt,
+    scannedAtOffset: sampleData.scannedAtOffset ?? null,
     latitude: sampleData.latitude ?? null,
     longitude: sampleData.longitude ?? null,
     gpsAccuracy: sampleData.gpsAccuracy ?? null,

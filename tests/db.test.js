@@ -256,6 +256,18 @@ describe('sample CRUD', () => {
     db.close();
   });
 
+  it('createSample stores the UTC offset of the sampling time, null when not given', async () => {
+    const db = await initDB(uniqueDbName());
+    const project = await createProject('Survey\nField', db);
+    const zoned = await createSample(project.id, {
+      sampleId: 'S-TZ', scannedAt: '2026-06-12T09:14', scannedAtOffset: '-04:00', metadata: {},
+    }, db);
+    const plain = await createSample(project.id, { sampleId: 'S-OLD', scannedAt: '2026-06-12T09:14' }, db);
+    expect((await getSample(zoned.id, db)).scannedAtOffset).toBe('-04:00');
+    expect((await getSample(plain.id, db)).scannedAtOffset).toBeNull();
+    db.close();
+  });
+
   it('createSample persists photoFilename to IndexedDB', async () => {
     const db = await initDB(uniqueDbName());
     const project = await createProject('Survey\nField', db);

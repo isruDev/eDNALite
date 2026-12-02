@@ -189,6 +189,13 @@ describe('generateCSV: core columns', () => {
     expect(header).toEqual(CORE_HEADERS);
   });
 
+  it('writes the date with the offset stored at sampling time when the sample has one', () => {
+    const zoned = [{ ...SAMPLES[0], scannedAtOffset: '-08:00' }, SAMPLES[1]];
+    const { rows: [first, second] } = csvRecords(V1_PROJECT, zoned);
+    expect(first.collection_date).toBe('2026-01-15T09:30:00-08:00');
+    expect(second.collection_date).toBe('2026-01-16T10:00:00-05:00');
+  });
+
   it('writes the sample ID, project, date with offset, lat_lon, and datum', () => {
     const { rows: [first] } = csvRecords(V1_PROJECT, SAMPLES);
     expect(first).toMatchObject({

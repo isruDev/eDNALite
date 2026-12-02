@@ -43,6 +43,17 @@ describe('formatCollectionDate', () => {
     expect(formatCollectionDate('2026-06-12T13:14:00.000Z')).toBe('2026-06-12T09:14:00-04:00');
   });
 
+  it('uses the offset stored with the sample instead of the device zone', () => {
+    expect(formatCollectionDate('2026-06-12T09:14', '+02:00')).toBe('2026-06-12T09:14:00+02:00');
+    expect(formatCollectionDate('2026-01-15T09:30:00', '-08:00')).toBe('2026-01-15T09:30:00-08:00');
+    expect(formatCollectionDate('2026-06-12T09:14', '+05:30')).toBe('2026-06-12T09:14:00+05:30');
+  });
+
+  it('falls back to the device zone when the stored offset is missing or damaged', () => {
+    expect(formatCollectionDate('2026-06-12T09:14', null)).toBe('2026-06-12T09:14:00-04:00');
+    expect(formatCollectionDate('2026-06-12T09:14', 'garbage')).toBe('2026-06-12T09:14:00-04:00');
+  });
+
   it('keeps text it cannot read, and blank stays blank', () => {
     expect(formatCollectionDate('June 12')).toBe('June 12');
     expect(formatCollectionDate('')).toBe('');

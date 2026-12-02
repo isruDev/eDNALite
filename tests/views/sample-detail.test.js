@@ -457,6 +457,20 @@ describe('renderSampleEdit', () => {
     expect(navigate).toHaveBeenCalledWith('#/sample/sample-1');
   });
 
+  it('keeps the stored UTC offset unless the date and time are changed', async () => {
+    await renderSampleEdit('sample-1');
+    document.getElementById('edit-sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalledTimes(1));
+    expect(updateSample.mock.calls[0][1]).not.toHaveProperty('scannedAtOffset');
+
+    await renderSampleEdit('sample-1');
+    document.getElementById('edit-sample-datetime').value = '2026-06-12T09:14';
+    document.getElementById('edit-sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalledTimes(2));
+    // vitest runs with TZ=America/Toronto.
+    expect(updateSample.mock.calls[1][1]).toMatchObject({ scannedAt: '2026-06-12T09:14', scannedAtOffset: '-04:00' });
+  });
+
   it('stays on the edit form and says what to do when the changes cannot be stored', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     updateSample.mockRejectedValue(new Error('QuotaExceededError'));

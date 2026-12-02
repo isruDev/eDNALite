@@ -9,7 +9,7 @@ import { navigate } from '../app.js';
 import { capturePhoto } from '../photo.js';
 import { savePhotoOrAsk } from './file-handover.js';
 import { formatEditLogEntry } from '../edit-log.js';
-import { formatCoordinates } from '../util.js';
+import { formatCoordinates, utcOffsetAt } from '../util.js';
 import { wireTwoTapConfirm } from './project-dashboard.js';
 
 /**
@@ -234,6 +234,7 @@ export async function renderSampleEdit(sampleId) {
     navigate(`#/sample/${sampleId}`);
 
   const datetimeInput = document.getElementById('edit-sample-datetime');
+  const initialDatetime = datetimeInput.value;
   const form = document.getElementById('edit-sample-form');
   const saveBtn = form.querySelector('button[type="submit"]');
   saveBtn.disabled = false;
@@ -245,15 +246,19 @@ export async function renderSampleEdit(sampleId) {
       const values = readSampleForm(metaContainer, fields, datetimeInput);
       if (!values) return false;
 
+      const updates = {
+        sampleId: sample.sampleId,
+        scannedAt: values.scannedAt,
+        latitude: sample.latitude,
+        longitude: sample.longitude,
+        gpsAccuracy: sample.gpsAccuracy,
+        metadata: values.metadata,
+      };
+      // A changed sampling time gets the offset of this device's zone; an
+      // unchanged one keeps the offset it was saved with.
+      if (values.scannedAt !== initialDatetime) updates.scannedAtOffset = utcOffsetAt(values.scannedAt);
       try {
-        await updateSample(sampleId, {
-          sampleId: sample.sampleId,
-          scannedAt: values.scannedAt,
-          latitude: sample.latitude,
-          longitude: sample.longitude,
-          gpsAccuracy: sample.gpsAccuracy,
-          metadata: values.metadata,
-        });
+        await updateSample(sampleId, updates);
       } catch (err) {
         showToast('Changes not saved. Check the free storage on this device, then tap Save Changes again.', 'error');
         console.error('Sample update error:', err);

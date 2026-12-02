@@ -82,7 +82,7 @@ function buildExportTable(project, samples) {
     const cells = {
       samp_name: sample.sampleId ?? '',
       project_name: title,
-      collection_date: formatCollectionDate(sample.scannedAt),
+      collection_date: formatCollectionDate(sample.scannedAt, sample.scannedAtOffset),
       lat_lon: formatLatLon(sample.latitude, sample.longitude),
       geodeticDatum: hasFix ? GEODETIC_DATUM : '',
       preparations: derivePreparations(templateId, metadata),

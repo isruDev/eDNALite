@@ -3,6 +3,7 @@
 // docs/data-dictionary.md describes every column for people reading an export.
 import { resolveChoiceAlias } from './field-model.js';
 import { ENV_MEDIUM_TERMS, STORAGE_TEMPERATURES } from './vocabularies.js';
+import { parseLocalTime, formatUtcOffset, pad2, UTC_OFFSET } from './util.js';
 
 /**
  * One column of an export.
@@ -338,19 +339,6 @@ export function deriveDynamicProperties(templateId, metadata) {
   return type === '' ? '' : `{"sample_type": ${JSON.stringify(type)}}`;
 }
 
-/**
- * Pads a date part to two digits.
- *
- * @param {number} n - Month, day, hour, minute, or second.
- * @returns {string} Two-digit text.
- */
-function pad(n) {
-  return String(n).padStart(2, '0');
-}
-
-/** A stored local time: YYYY-MM-DDTHH:MM with optional :SS. */
-const LOCAL_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
-
 /** A full ISO 8601 timestamp with a Z or a numeric UTC offset. */
 const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -359,28 +347,29 @@ const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:
  *
  * @param {string|undefined} scannedAt - Stored time: local "YYYY-MM-DDTHH:MM"
  *   (current form) or a full ISO timestamp (older records).
+ * @param {string|null} [storedOffset] - The sample's scannedAtOffset ("+HH:MM"),
+ *   stored when it was saved. Missing on samples saved by older versions.
  * @returns {string} For example "2026-06-12T09:14:00-04:00"; text that is not a
  *   time is returned unchanged; '' when blank.
- * @remarks The app never stored a time zone. The offset is the one this
- * device's time zone has on that date, which is right when the export is made
- * in the zone where the samples were taken.
+ * @remarks A local time with a valid stored offset is written with that
+ * offset, so an export made in another time zone stays right. Without one, the
+ * offset is the one this device's time zone has on that date, which is right
+ * when the export is made in the zone where the samples were taken.
  * @example
+ * formatCollectionDate('2026-06-12T09:14', '+02:00'); // '2026-06-12T09:14:00+02:00'
  * formatCollectionDate('2026-06-12T09:14'); // '2026-06-12T09:14:00-04:00' (in Toronto)
  */
-export function formatCollectionDate(scannedAt) {
+export function formatCollectionDate(scannedAt, storedOffset) {
   if (!scannedAt) return '';
-  const local = LOCAL_TIME.exec(scannedAt);
+  const local = parseLocalTime(scannedAt);
   if (!local && !ZONED_TIME.test(scannedAt)) return scannedAt;
-  const date = local
-    ? new Date(+local[1], +local[2] - 1, +local[3], +local[4], +local[5], +(local[6] ?? 0))
-    : new Date(scannedAt);
+  const date = local ?? new Date(scannedAt);
   if (Number.isNaN(date.getTime())) return scannedAt;
-  const offset = -date.getTimezoneOffset();
-  const sign = offset < 0 ? '-' : '+';
-  const abs = Math.abs(offset);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-    + `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
-    + `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+  const offset = local && typeof storedOffset === 'string' && UTC_OFFSET.test(storedOffset)
+    ? storedOffset
+    : formatUtcOffset(date);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+    + `T${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}${offset}`;
 }
 
 /**

@@ -10,7 +10,7 @@ import { startScanner, stopScanner } from '../scanner.js';
 import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
 import { capturePhoto } from '../photo.js';
 import { savePhotoOrAsk } from './file-handover.js';
-import { formatCoordinates } from '../util.js';
+import { formatCoordinates, utcOffsetAt } from '../util.js';
 
 /**
  * Unsubscribe handle for the entry form's live GPS listener, or null when the
@@ -372,6 +372,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   const datetimeInput = document.getElementById('sample-datetime');
   // An update keeps the original sampling time; Retake Time sets it to now.
   datetimeInput.value = existing?.scannedAt || toDatetimeLocalValue(new Date());
+  const initialDatetime = datetimeInput.value;
   document.getElementById('retake-time-btn').onclick = () => {
     datetimeInput.value = toDatetimeLocalValue(new Date());
   };
@@ -498,6 +499,11 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
         metadata: values.metadata,
         photoFilename: currentPhoto ? currentPhoto.name : null,
       };
+      // The offset is stored for a new time only: an update that keeps the
+      // sampling time keeps the offset it was saved with.
+      if (!existing || values.scannedAt !== initialDatetime) {
+        payload.scannedAtOffset = utcOffsetAt(values.scannedAt);
+      }
 
       if (existingId) {
         // This form never loads the existing photo, so "no photo" here means

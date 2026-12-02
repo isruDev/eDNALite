@@ -1,5 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeFilename, replaceUnsafeFilenameChars, formatCoordinates } from '../js/util.js';
+import { sanitizeFilename, replaceUnsafeFilenameChars, formatCoordinates, utcOffsetAt } from '../js/util.js';
+
+describe('utcOffsetAt', () => {
+  // vitest runs with TZ=America/Toronto.
+  it('gives the device zone offset on the date of a local time', () => {
+    expect(utcOffsetAt('2026-06-12T09:14')).toBe('-04:00');
+    expect(utcOffsetAt('2026-01-15T09:30:00')).toBe('-05:00');
+  });
+
+  it('gives null for text that is not a local time', () => {
+    expect(utcOffsetAt('')).toBeNull();
+    expect(utcOffsetAt('June 12')).toBeNull();
+    expect(utcOffsetAt(undefined)).toBeNull();
+  });
+});
 
 describe('sanitizeFilename', () => {
   it.each([
