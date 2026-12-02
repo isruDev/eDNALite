@@ -202,9 +202,7 @@ test.describe('Scan, photo, and save', () => {
     await expect(page.locator('#sample-count')).toHaveText('0 samples');
   });
 
-  test('photo prompt: take, remove, add again, save with the sample', async ({ page, browserName }) => {
-    // App bug: js/views/sample-entry.js:453 changes the route in the same task as the download click (js/file-share.js:35); WebKit then drops the download.
-    test.fail(browserName === 'webkit', 'WebKit drops the photo download when the route changes right after the download click');
+  test('photo prompt: take, remove, add again, save with the sample', async ({ page }) => {
     await stubShare(page, 'download');
     await openApp(page);
     await createProject(page, { title: 'Photo Lake' });

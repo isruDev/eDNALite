@@ -34,7 +34,9 @@ function downloadFile(file) {
  * @throws {DOMException} Any navigator.share failure other than the user closing the share sheet.
  * @remarks Closing the share sheet (AbortError) counts as done, not as an
  * error. A share the browser refuses (NotAllowedError) is thrown, so the
- * caller can tell the user the file was not saved.
+ * caller can tell the user the file was not saved. A download resolves one
+ * task after the link click: Safari cancels a download when the page changes
+ * route in the same task as the click.
  * @example
  * await shareOrDownloadFile(new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' }));
  */
@@ -48,4 +50,5 @@ export async function shareOrDownloadFile(file) {
     return;
   }
   downloadFile(file);
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
 }
