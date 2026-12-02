@@ -5,7 +5,10 @@ import {
   openApp, beginSample, fillFields, saveSample, openSampleDetail, openFromMore, settleStyles,
 } from './helpers.js';
 
-test.use({ viewport: PHONE_VIEWPORT });
+// WebKit can send a page's requests through the service worker's network path,
+// where context.route cannot answer them, so the Changelog would reach the real
+// GitHub API. Theme checks do not need offline support.
+test.use({ viewport: PHONE_VIEWPORT, serviceWorkers: 'block' });
 
 /** Lowest contrast ratio accepted between text and its background (WCAG AA for normal text). */
 const MIN_CONTRAST = 4.5;
@@ -237,8 +240,6 @@ for (const { name, system, setting, dark } of THEME_CASES) {
     });
 
     test('the More button keeps 4.5:1 contrast while hovered', async ({ page }) => {
-      // App bug: light-theme --color-header-btn-hover-bg gives white text 4.18:1 (css/style.css:26 and its [data-theme="light"] copy).
-      test.fail(!dark, 'More button hover background is too light in the light theme');
       await openApp(page);
       await page.hover('#more-btn');
       await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
