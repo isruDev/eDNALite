@@ -120,6 +120,27 @@ describe('initGpsPill', () => {
     expect(pill.textContent.toLowerCase()).not.toContain('precise location');
   });
 
+  it('shows a stale fix as an old reading in yellow, not as locked, and keeps it on screen', () => {
+    vi.useFakeTimers();
+    try {
+      let changeCallback;
+      onGpsChange.mockImplementation((cb) => { changeCallback = cb; return () => {}; });
+      initGpsPill();
+      const pill = document.getElementById('gps-pill');
+
+      changeCallback({ latitude: 47.6, longitude: -122.3, accuracy: 5, state: 'locking', stale: true });
+      expect(pill.classList.contains('gps-locking')).toBe(true);
+      expect(pill.classList.contains('gps-locked')).toBe(false);
+      expect(pill.querySelector('.gps-text-value').textContent).toBe('5m old');
+      expect(pill.title).toBe('GPS 5m old - no new position, wait or Retake GPS');
+
+      vi.advanceTimersByTime(10_000);
+      expect(pill.classList.contains('gps-pill-hidden')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not create duplicate pills on double init', () => {
     initGpsPill();
     initGpsPill();

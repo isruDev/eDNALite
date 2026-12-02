@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   startGpsWatch, stopGpsWatch, restartGpsWatch, getGpsStatus, getCurrentPosition, onGpsChange,
-  GPS_LOCK_THRESHOLD_M,
+  GPS_LOCK_THRESHOLD_M, GPS_STALE_MS,
 } from '../js/gps.js';
 
 /**
@@ -157,7 +157,7 @@ describe('a GPS error', () => {
     watchCallbacks.success({ coords: { latitude: 47.6, longitude: -122.3, accuracy: 8 } });
     watchCallbacks.error({ code: 2, message: 'Position unavailable' });
     expect(getCurrentPosition()).toBeNull();
-    expect(getGpsStatus()).toEqual({ latitude: null, longitude: null, accuracy: null, state: 'error' });
+    expect(getGpsStatus()).toEqual({ latitude: null, longitude: null, accuracy: null, state: 'error', stale: false });
   });
 
   it('is replaced by the next fix from the same watch', () => {
@@ -180,7 +180,7 @@ describe('onGpsChange', () => {
 
     watchCallbacks.success({ coords: { latitude: 1, longitude: 2, accuracy: 5 } });
 
-    expect(healthy).toHaveBeenCalledWith({ latitude: 1, longitude: 2, accuracy: 5, state: 'locked' });
+    expect(healthy).toHaveBeenCalledWith({ latitude: 1, longitude: 2, accuracy: 5, state: 'locked', stale: false });
   });
 
   it('gives each listener its own copy of the status', () => {
@@ -278,5 +278,91 @@ describe('restartGpsWatch', () => {
 
     watchCallbacks.success({ coords: { latitude: 1, longitude: 2, accuracy: 5 } });
     expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'locked', latitude: 1 }));
+  });
+});
+
+describe('a fix that stops updating (stale)', () => {
+  const FIX = { coords: { latitude: 44.5, longitude: -76.3, accuracy: 5 } };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('waits at most 30 s without an update', () => {
+    expect(GPS_STALE_MS).toBeGreaterThan(0);
+    expect(GPS_STALE_MS).toBeLessThanOrEqual(30_000);
+  });
+
+  it('is not stale just before GPS_STALE_MS', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    watchCallbacks.success(FIX);
+    vi.advanceTimersByTime(GPS_STALE_MS - 1);
+    expect(getGpsStatus()).toMatchObject({ state: 'locked', stale: false });
+  });
+
+  it('stops counting as locked after GPS_STALE_MS without an update, and keeps the coordinates', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    watchCallbacks.success(FIX);
+    vi.advanceTimersByTime(GPS_STALE_MS);
+    expect(getGpsStatus()).toEqual({ latitude: 44.5, longitude: -76.3, accuracy: 5, state: 'locking', stale: true });
+  });
+
+  it('tells the listeners when the fix goes stale', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    const listener = vi.fn();
+    onGpsChange(listener);
+    watchCallbacks.success(FIX);
+    vi.advanceTimersByTime(GPS_STALE_MS);
+    expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'locking', stale: true, accuracy: 5 }));
+  });
+
+  it('a new fix ends the stale state and restarts the count', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    watchCallbacks.success(FIX);
+    vi.advanceTimersByTime(GPS_STALE_MS);
+    watchCallbacks.success(FIX);
+    expect(getGpsStatus()).toMatchObject({ state: 'locked', stale: false });
+    vi.advanceTimersByTime(GPS_STALE_MS - 1);
+    expect(getGpsStatus().stale).toBe(false);
+  });
+
+  it('a steady stream of fixes never goes stale', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    for (let i = 0; i < 10; i += 1) {
+      watchCallbacks.success(FIX);
+      vi.advanceTimersByTime(GPS_STALE_MS / 2);
+    }
+    expect(getGpsStatus().stale).toBe(false);
+  });
+
+  it('an error, a retake, or a stop cancels the count', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    const listener = vi.fn();
+    onGpsChange(listener);
+
+    watchCallbacks.success(FIX);
+    watchCallbacks.error({ code: 2, message: 'Position unavailable' });
+    vi.advanceTimersByTime(GPS_STALE_MS);
+    expect(getGpsStatus()).toMatchObject({ state: 'error', stale: false });
+
+    watchCallbacks.success(FIX);
+    restartGpsWatch();
+    vi.advanceTimersByTime(GPS_STALE_MS);
+    expect(getGpsStatus()).toMatchObject({ state: 'waiting', stale: false });
+
+    const calls = listener.mock.calls.length;
+    stopGpsWatch();
+    vi.advanceTimersByTime(GPS_STALE_MS);
+    expect(listener).toHaveBeenCalledTimes(calls);
   });
 });

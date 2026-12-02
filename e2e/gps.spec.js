@@ -188,3 +188,24 @@ test.describe('Geolocation granted', () => {
     expect((await readStore(page, 'samples'))[0]).toMatchObject({ latitude: 44.6, longitude: -76.4, gpsAccuracy: 6 });
   });
 });
+
+test.describe('A fix that stops updating', () => {
+  test.use({ permissions: ['geolocation'], geolocation: { ...SITE, accuracy: 5 } });
+
+  test('after 30 s without a new fix the pill no longer says locked, and a new fix locks again', async ({ page, context }) => {
+    await page.clock.install();
+    await openApp(page);
+    const pill = page.locator('#gps-pill');
+    await expect(pill).toHaveClass(/gps-locked/);
+
+    await page.clock.fastForward(31_000);
+    await expect(pill).toHaveClass(/gps-locking/);
+    await expect(pill).not.toHaveClass(/gps-pill-hidden/);
+    await expect(pill.locator('.gps-text-value')).toHaveText('5m old');
+    await expect(pill).toHaveAttribute('title', 'GPS 5m old - no new position, wait or Retake GPS');
+
+    await context.setGeolocation({ ...SITE, accuracy: 4 });
+    await expect(pill).toHaveClass(/gps-locked/);
+    await expect(pill).toHaveText('GPS 4m');
+  });
+});

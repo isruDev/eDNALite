@@ -58,9 +58,9 @@ function updatePill(status) {
     case 'locking':
       pillEl.classList.add('gps-locking');
       prefixEl.textContent = 'GPS ';
-      valueEl.textContent = status.accuracy > GPS_COARSE_THRESHOLD_M
-        ? `${Math.round(status.accuracy)}m - check Precise Location`
-        : `${Math.round(status.accuracy)}m`;
+      if (status.stale) valueEl.textContent = `${Math.round(status.accuracy)}m old`;
+      else if (status.accuracy > GPS_COARSE_THRESHOLD_M) valueEl.textContent = `${Math.round(status.accuracy)}m - check Precise Location`;
+      else valueEl.textContent = `${Math.round(status.accuracy)}m`;
       break;
     case 'locked':
       pillEl.classList.add('gps-locked');
@@ -80,5 +80,6 @@ function updatePill(status) {
   // Narrow headers truncate the pill text; the title keeps the full message reachable.
   const fullText = `${prefixEl.textContent}${valueEl.textContent}`;
   if (status.state === 'waiting' || !fullText) pillEl.removeAttribute('title');
+  else if (status.stale) pillEl.title = `${fullText} - no new position, wait or Retake GPS`;
   else pillEl.title = fullText;
 }
