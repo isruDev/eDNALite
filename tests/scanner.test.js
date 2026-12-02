@@ -72,6 +72,32 @@ describe('startScanner', () => {
     expect(mockStop).toHaveBeenCalled();
   });
 
+  it('reports only the first decode when the camera reads the code again before it stops', async () => {
+    const onSuccess = vi.fn();
+    let decode;
+    mockStart.mockImplementationOnce((_camera, _config, successCb) => {
+      decode = successCb;
+      return Promise.resolve();
+    });
+
+    await startScanner('qr-reader', onSuccess, vi.fn());
+    await Promise.all([decode('SAMPLE-001'), decode('SAMPLE-001'), decode('SAMPLE-002')]);
+
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onSuccess).toHaveBeenCalledWith('SAMPLE-001');
+    expect(mockStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the scanner, without calling onSuccess, when the camera cannot start', async () => {
+    const onSuccess = vi.fn();
+    mockStart.mockRejectedValueOnce(new Error('Permission denied'));
+
+    const scanner = await startScanner('qr-reader', onSuccess, vi.fn());
+
+    expect(scanner.stop).toBe(mockStop);
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
   it('calls onError with descriptive message on camera permission denied', async () => {
     const onError = vi.fn();
     mockStart.mockRejectedValueOnce(new Error('Permission denied'));
@@ -123,17 +149,26 @@ describe('stopScanner', () => {
     expect(mockClear).toHaveBeenCalled();
   });
 
-  it('does not throw when scanner is already stopped', async () => {
+  it('still removes the viewfinder when the scanner is not running', async () => {
     const fakeScanner = {
       stop: vi.fn().mockRejectedValueOnce(new Error('Scanner not running')),
       clear: mockClear,
-      getState: () => 1,
     };
 
-    await expect(stopScanner(fakeScanner)).resolves.not.toThrow();
+    await expect(stopScanner(fakeScanner)).resolves.toBeUndefined();
+    expect(mockClear).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not throw when there is no viewfinder to remove', async () => {
+    const fakeScanner = {
+      stop: mockStop,
+      clear: vi.fn(() => { throw new Error('Cannot clear while scan is ongoing'); }),
+    };
+
+    await expect(stopScanner(fakeScanner)).resolves.toBeUndefined();
   });
 
   it('does not throw when scanner is null', async () => {
-    await expect(stopScanner(null)).resolves.not.toThrow();
+    await expect(stopScanner(null)).resolves.toBeUndefined();
   });
 });
