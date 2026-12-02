@@ -89,7 +89,12 @@
    outdoors, with gloves or wet hands. A percentage, so a larger text size set
    in the browser scales the whole app. The scroll padding keeps a focused or
    scrolled-to field clear of the sticky header. */
+/* <html> is the header green in every theme and <body> paints the page
+   background over it. iOS 26 Home Screen apps color the status bar from the
+   <html> background (they no longer honor black-translucent alone), so the
+   bar matches the header and gets light text; the green shows nowhere else. */
 html {
+  background-color: var(--color-primary);
   font-size: 112.5%;
   -webkit-text-size-adjust: 100%;
   color-scheme: light dark;
