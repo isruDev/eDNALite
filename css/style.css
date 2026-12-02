@@ -170,6 +170,10 @@ a {
   align-items: center;
   gap: 6px;
   padding: env(safe-area-inset-top, 0px) var(--spacing-md) 0;
+  /* With the iOS keyboard open the visible area is panned down inside the
+     page; --vv-top (js/visual-viewport.js) moves the header, Back and New
+     with it so they stay at the top of the screen. 0px everywhere else. */
+  transform: translateY(var(--vv-top, 0px));
 }
 
 /* One row: title, then GPS pill, then More. The title keeps its full width;
@@ -366,6 +370,9 @@ a {
 .view .btn-back {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
+  transform: translateY(var(--vv-top, 0px));
+  /* No transform transition: Back moves with the header in the same frame. */
+  transition: background 0.12s, opacity 0.12s;
   left: max(var(--spacing-md), calc((100% - var(--app-max-width)) / 2 + var(--spacing-md)));
   height: var(--header-height);
   z-index: 101;
@@ -631,6 +638,7 @@ a {
 #home-actions {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
+  transform: translateY(var(--vv-top, 0px));
   left: max(var(--spacing-md), calc((100% - var(--app-max-width)) / 2 + var(--spacing-md)));
   height: var(--header-height);
   z-index: 101;

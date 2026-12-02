@@ -25,6 +25,7 @@ const PRECACHE_ASSETS = [
   './js/photo.js',
   './js/file-share.js',
   './js/util.js',
+  './js/visual-viewport.js',
   './js/templates.js',
   './js/field-model.js',
   './js/edit-log.js',

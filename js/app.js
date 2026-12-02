@@ -5,6 +5,7 @@ import { startGpsWatch } from './gps.js';
 import { initGpsPill } from './gps-pill.js';
 import { openMoreModal } from './views/more-modal.js';
 import { applyTheme, applyScale } from './views/settings.js';
+import { trackVisualViewport } from './visual-viewport.js';
 
 /**
  * @typedef {{ route: string, params: Record<string, string> }} ParsedRoute
@@ -225,8 +226,8 @@ function wireHeader() {
 }
 
 /**
- * Starts the app: service worker, storage, saved display settings, GPS, the
- * header, and the router. Called once when the page loads.
+ * Starts the app: service worker, storage, saved display settings, the
+ * header's keyboard tracking (iOS), GPS, the header, and the router. Called once when the page loads.
  *
  * @returns {Promise<void>} Resolves when the first view has rendered.
  * @example
@@ -237,6 +238,7 @@ export async function init() {
   await openStorage();
   applyTheme();
   applyScale();
+  trackVisualViewport();
   startGpsWatch();
   initGpsPill();
   wireHeader();
