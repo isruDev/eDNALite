@@ -47,7 +47,60 @@ describe('settings storage', () => {
   });
 });
 
+describe('stored values that are not valid settings', () => {
+  it.each(['abc', 'NaN', '', '9', '0.1'])('scale "%s" is applied and shown as 100%%', async (stored) => {
+    setSetting('edna-scale', stored);
+    applyScale();
+    await renderSettings();
+
+    expect(document.documentElement.style.getPropertyValue('--ui-scale')).toBe('1');
+    expect(document.getElementById('scale-value').textContent).toBe('100%');
+  });
+
+  it('a scale step from an invalid stored value starts at 100%', async () => {
+    setSetting('edna-scale', 'abc');
+    await renderSettings();
+    document.getElementById('scale-up-btn').click();
+    expect(document.getElementById('scale-value').textContent).toBe('110%');
+  });
+
+  it('an unknown theme is applied and shown as Auto', async () => {
+    setSetting('edna-theme', 'sepia');
+    applyTheme();
+    await renderSettings();
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('auto');
+    expect(themeButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  });
+});
+
 describe('renderSettings', () => {
+  it('disables the scale button that cannot go further', async () => {
+    setSetting('edna-scale', '1.5');
+    await renderSettings();
+    const up = document.getElementById('scale-up-btn');
+    const down = document.getElementById('scale-down-btn');
+    expect([down.disabled, up.disabled]).toEqual([false, false]);
+
+    up.click();
+    expect([down.disabled, up.disabled]).toEqual([false, true]);
+
+    setSetting('edna-scale', '0.8');
+    await renderSettings();
+    expect(document.getElementById('scale-down-btn').disabled).toBe(true);
+  });
+
+  it('announces the scale value when it changes', async () => {
+    await renderSettings();
+    expect(document.getElementById('scale-value').getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('View Changelog opens the changelog', async () => {
+    await renderSettings();
+    document.querySelector('.settings-changelog-btn').click();
+    expect(navigate).toHaveBeenCalledWith('#/changelog');
+  });
+
   it('marks the current theme as pressed for screen readers', async () => {
     await renderSettings();
     expect(themeButtons().map((b) => [b.textContent, b.getAttribute('aria-pressed')]))
