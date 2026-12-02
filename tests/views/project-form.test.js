@@ -63,13 +63,11 @@ function setupDOM() {
   document.body.innerHTML = `
     <div id="app">
       <div class="view" data-view="project-form">
-        <header>
-          <button class="btn-back" id="form-back-btn">Back</button>
-          <h1 id="form-title">New Project</h1>
-        </header>
+        <button class="btn-back" id="form-back-btn">Back</button>
+        <h2 id="form-title" class="visually-hidden">New Project</h2>
         <form id="project-form">
           <label for="project-title-input">Project Title</label>
-          <input type="text" id="project-title-input" placeholder="e.g., River Survey 2026">
+          <input type="text" id="project-title-input" enterkeyhint="done" placeholder="e.g., River Survey 2026">
           <div id="preset-picker"></div>
           <div id="builtin-fields"></div>
           <div id="preset-fields"></div>
@@ -281,6 +279,118 @@ describe('renderProjectForm (create mode)', () => {
 // ---------------------------------------------------------------------------
 // renderProjectForm -- edit mode
 // ---------------------------------------------------------------------------
+
+describe('renderProjectForm (errors and repeated input)', () => {
+  /**
+   * Submits the project form the way a tap on Save Project does.
+   *
+   * @returns {Promise<void>} Resolves after the submit handler's pending work.
+   */
+  async function submitForm() {
+    document.getElementById('project-form')
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+  }
+
+  it('announces the title error and ties it to the input', async () => {
+    await renderProjectForm();
+    await submitForm();
+
+    const error = document.getElementById('title-error');
+    const input = document.getElementById('project-title-input');
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('title-error');
+  });
+
+  it('shows one error when an empty title is submitted twice', async () => {
+    await renderProjectForm();
+    await submitForm();
+    await submitForm();
+    expect(document.querySelectorAll('#title-error')).toHaveLength(1);
+  });
+
+  it('clears the title error once a valid title is saved', async () => {
+    createProjectFromSchema.mockResolvedValue({ id: 'new-id' });
+    await renderProjectForm();
+    await submitForm();
+    document.getElementById('project-title-input').value = 'Creek';
+    await submitForm();
+
+    expect(document.getElementById('title-error')).toBeNull();
+    expect(document.getElementById('project-title-input').hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('does not show a title error left by an earlier visit', async () => {
+    await renderProjectForm();
+    await submitForm();
+    expect(document.getElementById('title-error')).not.toBeNull();
+
+    await renderProjectForm();
+
+    expect(document.getElementById('title-error')).toBeNull();
+    expect(document.getElementById('project-title-input').hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('creates one project when Save Project is tapped twice', async () => {
+    let finishSave;
+    createProjectFromSchema.mockReturnValue(new Promise((resolve) => { finishSave = () => resolve({ id: 'new-id' }); }));
+    await renderProjectForm();
+    document.getElementById('project-title-input').value = 'Creek';
+
+    await submitForm();
+    await submitForm();
+    finishSave();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(createProjectFromSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('Save Project works again after a failed save', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    createProjectFromSchema.mockRejectedValueOnce(new Error('QuotaExceededError'));
+    createProjectFromSchema.mockResolvedValueOnce({ id: 'new-id' });
+    await renderProjectForm();
+    document.getElementById('project-title-input').value = 'Creek';
+
+    await submitForm();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('not saved'), 'error');
+    await submitForm();
+
+    expect(navigate).toHaveBeenCalledWith('#/project/new-id');
+  });
+
+  it('rendering twice does not stack handlers: one tap on Add Field adds one row', async () => {
+    await renderProjectForm();
+    await renderProjectForm();
+    document.getElementById('add-field-btn').click();
+    expect(document.querySelectorAll('#field-list .field-row')).toHaveLength(1);
+  });
+
+  it('the keyboard Enter key in the title does not save the project', async () => {
+    await renderProjectForm();
+    const input = document.getElementById('project-title-input');
+    input.value = 'Creek';
+    input.focus();
+
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it('Back returns to the project when editing and to home when creating', async () => {
+    await renderProjectForm();
+    document.getElementById('form-back-btn').click();
+    expect(navigate).toHaveBeenLastCalledWith('#/');
+
+    getProject.mockResolvedValue({ id: 'existing-id', content: 'Survey\nField' });
+    await renderProjectForm('existing-id');
+    document.getElementById('form-back-btn').click();
+    expect(navigate).toHaveBeenLastCalledWith('#/project/existing-id');
+  });
+});
 
 describe('renderProjectForm (edit mode)', () => {
   it('redirects to home with toast when project not found', async () => {

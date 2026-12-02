@@ -1,5 +1,8 @@
 // js/views/metadata-inputs.js
-// Shared metadata form controls for the sample entry and sample edit views.
+// Form behaviour shared by the views: metadata controls, validation before a
+// save, the latch that stops a double save, and the keyboard Enter key.
+import { missingRequired } from '../field-model.js';
+import { showToast } from '../ui.js';
 
 /**
  * Builds the label for a field, with a required marker for required and QA/QC fields.
@@ -52,7 +55,10 @@ function buildControl(field, id, value) {
   } else {
     control = document.createElement('input');
     control.type = 'text';
-    if (field.type === 'number') control.setAttribute('inputmode', 'decimal');
+    if (field.type === 'number') {
+      control.setAttribute('inputmode', 'decimal');
+      control.setAttribute('autocomplete', 'off');
+    }
     control.value = value;
   }
   control.id = id;
@@ -69,7 +75,8 @@ function buildControl(field, id, value) {
  * @param {string} [idPrefix='field'] - Prefix for element ids (`${idPrefix}-${key}`).
  * @returns {void}
  * @remarks Choice fields keep a stored value that is no longer one of the
- * options, so editing an old sample never silently changes its data.
+ * options, so editing an old sample never silently changes its data. Typed
+ * fields get enterkeyhint "next", the last one "done" (see enterMovesToNextField).
  * @example
  * renderMetadataInputs(document.getElementById('metadata-fields'), schema.fields, sample.metadata);
  */
@@ -92,6 +99,41 @@ export function renderMetadataInputs(container, fields, values = {}, idPrefix = 
     }
     container.appendChild(wrapper);
   });
+
+  const typed = container.querySelectorAll(TYPED_INPUT);
+  typed.forEach((input, i) => {
+    input.setAttribute('enterkeyhint', i === typed.length - 1 ? 'done' : 'next');
+  });
+}
+
+/** Selector for the inputs that bring up the on-screen keyboard. */
+const TYPED_INPUT = 'input[type="text"]:not([disabled])';
+
+/** A whole number or decimal written with a decimal comma, e.g. "12,5". */
+const DECIMAL_COMMA = /^-?\d+,\d+$/;
+
+/**
+ * Makes the keyboard Enter key move through a form instead of submitting it.
+ *
+ * @param {HTMLFormElement} form - The form. Its keydown handler is replaced.
+ * @returns {void}
+ * @remarks Browsers submit a form when Enter (Go, Done) is pressed in any of
+ * its inputs, which saves a record that is still being filled in. Enter in an
+ * input now moves focus to the next typed input when the input's enterkeyhint
+ * is "next", and otherwise closes the keyboard. Buttons are not affected.
+ * @example
+ * enterMovesToNextField(document.getElementById('sample-form'));
+ */
+export function enterMovesToNextField(form) {
+  form.onkeydown = (event) => {
+    const input = event.target;
+    if (event.key !== 'Enter' || !(input instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    const typed = [...form.querySelectorAll(TYPED_INPUT)];
+    const next = typed[typed.indexOf(input) + 1];
+    if (input.getAttribute('enterkeyhint') === 'next' && next) next.focus();
+    else input.blur();
+  };
 }
 
 /**
@@ -99,6 +141,9 @@ export function renderMetadataInputs(container, fields, values = {}, idPrefix = 
  *
  * @param {HTMLElement} container - Element previously filled by renderMetadataInputs.
  * @returns {Record<string, string>} Values keyed by field key; checkboxes as 'true'/'false'.
+ * @remarks A number field typed as "12,5" is read as "12.5": the decimal
+ * keypad shows a comma on phones set to a comma-decimal region, and exports
+ * need one number format. Any other text is returned as typed.
  * @example
  * const metadata = readMetadataInputs(document.getElementById('metadata-fields'));
  */
@@ -106,7 +151,13 @@ export function readMetadataInputs(container) {
   /** @type {Record<string, string>} */
   const values = {};
   container.querySelectorAll('[data-field]').forEach((el) => {
-    values[el.dataset.field] = el.type === 'checkbox' ? String(el.checked) : el.value;
+    if (el.type === 'checkbox') {
+      values[el.dataset.field] = String(el.checked);
+    } else if (el.getAttribute('inputmode') === 'decimal' && DECIMAL_COMMA.test(el.value.trim())) {
+      values[el.dataset.field] = el.value.trim().replace(',', '.');
+    } else {
+      values[el.dataset.field] = el.value;
+    }
   });
   return values;
 }
@@ -147,4 +198,62 @@ export function flagMissing(container, fields, missingLabels) {
 export function missingMessage(missingLabels) {
   if (missingLabels.length <= 2) return `Fill in before saving: ${missingLabels.join(', ')}`;
   return `Fill in ${missingLabels.length} required fields (marked in red)`;
+}
+
+/**
+ * Reads a sample form and reports what blocks saving.
+ *
+ * @param {HTMLElement} container - Element previously filled by renderMetadataInputs.
+ * @param {import('../field-model.js').FieldDef[]} fields - Fields in the container.
+ * @param {HTMLInputElement} datetimeInput - The form's datetime-local input.
+ * @returns {{ scannedAt: string, metadata: Record<string, string> }|null} The values to
+ *   save, or null when the save is blocked (an error toast says why).
+ * @remarks The date and time can be empty: the iOS and Android pickers have a
+ * Clear button. Missing fields are highlighted on every call.
+ * @example
+ * const values = readSampleForm(container, fields, document.getElementById('sample-datetime'));
+ * if (values) await createSample(projectId, { sampleId, ...values });
+ */
+export function readSampleForm(container, fields, datetimeInput) {
+  const scannedAt = datetimeInput.value;
+  const metadata = readMetadataInputs(container);
+  const missing = missingRequired(fields, metadata);
+  flagMissing(container, fields, missing);
+  if (!scannedAt) {
+    showToast('Set the date and time before saving.', 'error');
+    return null;
+  }
+  if (missing.length > 0) {
+    showToast(missingMessage(missing), 'error');
+    return null;
+  }
+  return { scannedAt, metadata };
+}
+
+/**
+ * Runs a save with its button disabled, and ignores calls made while the
+ * button is disabled.
+ *
+ * @param {HTMLButtonElement} button - The form's submit button.
+ * @param {() => Promise<boolean|void>} save - The save. Resolve true when the
+ *   form is finished (the view is about to change).
+ * @returns {Promise<void>} Resolves when the save settles or the call is ignored.
+ * @remarks A second tap on a slow device otherwise stores the record twice.
+ * The button stays disabled after a finished save, so a tap that lands before
+ * the next view shows is ignored too; the form enables it on its next render.
+ * @example
+ * form.onsubmit = (e) => {
+ *   e.preventDefault();
+ *   return submitOnce(saveBtn, async () => { await createSample(projectId, payload); return true; });
+ * };
+ */
+export async function submitOnce(button, save) {
+  if (button.disabled) return;
+  button.disabled = true;
+  let finished = false;
+  try {
+    finished = (await save()) === true;
+  } finally {
+    if (!finished) button.disabled = false;
+  }
 }

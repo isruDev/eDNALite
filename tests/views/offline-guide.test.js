@@ -146,3 +146,17 @@ describe('offline status indicator', () => {
     expect(status.classList.contains('not-ready')).toBe(true);
   });
 });
+
+describe('clearing site data warning', () => {
+  it.each(['ios', 'android'])('%s: warns, before the steps, that clearing site data deletes stored samples', async (platform) => {
+    setupDOM(platform);
+    await renderOfflineGuide(platform);
+
+    const section = document.querySelector('.troubleshoot-section');
+    const warning = section.querySelector('.troubleshoot-warning');
+    expect(warning.textContent).toMatch(/export/i);
+    expect(warning.textContent).toMatch(/delete/i);
+    expect(warning.compareDocumentPosition(section.querySelector('.troubleshoot-steps'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

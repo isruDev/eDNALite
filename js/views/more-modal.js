@@ -1,17 +1,96 @@
 // js/views/more-modal.js
+// The More menu, and the modal behaviour it shares with the export dialog.
 import { getAllProjects, createProject, createProjectFromSchema } from '../db.js';
 import { projectSchema } from '../field-model.js';
 import { TEMPLATES } from '../templates.js';
 import { parseTemplateFile, TemplateFileError } from '../template-share.js';
 import { pickFile, showToast } from '../ui.js';
 
+/** Selector for the controls the Tab key can reach inside a dialog. */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+
+/**
+ * Makes an overlay that is already in the page behave as a modal: focus moves
+ * into the dialog and Tab stays inside it, Escape, a tap on the backdrop, and
+ * a route change dismiss it, and the page behind does not scroll.
+ *
+ * @param {HTMLElement} overlay - Full-screen backdrop that contains the dialog.
+ * @param {HTMLElement} dialog - The dialog box (role="dialog").
+ * @param {() => void} onDismiss - Closes the dialog. Must call the returned release function.
+ * @returns {() => void} Release function: removes the listeners, unlocks page
+ *   scrolling, and returns focus to the element that had it before.
+ * @remarks The route-change dismissal covers the Android back button and the
+ * iOS back swipe, which change the view behind an open dialog. Scrolling is
+ * locked by the `modal-open` class on body (css/style.css).
+ * @example
+ * const release = trapModal(overlay, dialog, () => { overlay.remove(); release(); });
+ */
+export function trapModal(overlay, dialog, onDismiss) {
+  const opener = document.activeElement;
+
+  /**
+   * Dismisses on Escape and wraps Tab at the first and last control.
+   *
+   * @param {KeyboardEvent} event - Key press anywhere in the document.
+   * @returns {void}
+   */
+  const onKeydown = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onDismiss();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const controls = [...dialog.querySelectorAll(FOCUSABLE)];
+    if (controls.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    const active = document.activeElement;
+    const outside = !controls.includes(active);
+    if (event.shiftKey && (active === first || outside)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || outside)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  /**
+   * Dismisses when the tap lands on the backdrop itself, not inside the dialog.
+   *
+   * @param {MouseEvent} event - Click on the overlay or one of its descendants.
+   * @returns {void}
+   */
+  const onOverlayClick = (event) => {
+    if (event.target === overlay) onDismiss();
+  };
+
+  document.addEventListener('keydown', onKeydown);
+  window.addEventListener('hashchange', onDismiss);
+  overlay.addEventListener('click', onOverlayClick);
+  document.body.classList.add('modal-open');
+  dialog.tabIndex = -1;
+  dialog.focus();
+
+  return () => {
+    document.removeEventListener('keydown', onKeydown);
+    window.removeEventListener('hashchange', onDismiss);
+    document.body.classList.remove('modal-open');
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  };
+}
+
 /**
  * Navigates to a hash route by setting window.location.hash directly.
- * Used instead of importing navigate() from app.js to avoid circular imports
- * (app.js imports this module).
  *
  * @param {string} hash - The target hash, e.g. '#/about'.
  * @returns {void}
+ * @remarks app.js imports this module, so importing navigate() from app.js
+ * would be a circular import.
  */
 function navigateTo(hash) {
   window.location.hash = hash;
@@ -34,18 +113,18 @@ async function uniqueTitle(base) {
 }
 
 /**
- * Creates a new project from a template, resolving name collisions by
- * appending a number suffix.
+ * Creates the sample project from the first built-in template and opens it.
  *
- * @param {import('../templates.js').ProjectTemplate} template - The template to instantiate.
- * @returns {Promise<import('../db.js').Project>} The newly created project record.
+ * @returns {Promise<void>}
+ * @throws {Error} When the project cannot be stored.
  * @remarks Not guarded against double calls: the menu button that calls it is
  * disabled while the call runs.
  */
-async function createProjectFromTemplate(template) {
+async function createSampleProject() {
+  const template = TEMPLATES[0];
   const name = await uniqueTitle(template.name);
-  const content = template.content.replace(template.name, name);
-  return createProject(content);
+  const project = await createProject(template.content.replace(template.name, name));
+  navigateTo(`#/project/${project.id}`);
 }
 
 /**
@@ -77,20 +156,12 @@ async function importTemplate() {
 }
 
 /**
- * Menu item definitions for the More modal.
- * Each entry has a display label plus either a hash route (for navigation)
- * or an async action function (for side-effects like creating a project).
+ * Menu rows of the More modal: each has a hash route to open or an action to run.
  *
  * @type {Array<{ label: string, route?: string, action?: () => Promise<void> }>}
  */
 const MENU_ITEMS = [
-  {
-    label: 'Create Sample Project',
-    action: async () => {
-      const project = await createProjectFromTemplate(TEMPLATES[0]);
-      navigateTo(`#/project/${project.id}`);
-    },
-  },
+  { label: 'Create Sample Project',    action: createSampleProject },
   { label: 'Import Template',          action: importTemplate },
   { label: 'Settings',                 route: '#/settings' },
   { label: 'Offline Access (iOS)',     route: '#/offline/ios' },
@@ -99,9 +170,15 @@ const MENU_ITEMS = [
 ];
 
 /**
- * Removes the More modal overlay from the DOM if it exists.
+ * Release function of the open More modal's trap, or null when it is closed.
  *
- * Safe to call when no modal is open -- does nothing in that case.
+ * @type {(() => void)|null}
+ */
+let releaseModal = null;
+
+/**
+ * Closes the More modal: removes it from the page, unlocks scrolling, and
+ * returns focus to the More button. Does nothing when no modal is open.
  *
  * @returns {void}
  * @example
@@ -109,22 +186,54 @@ const MENU_ITEMS = [
  */
 export function closeMoreModal() {
   const existing = document.querySelector('.more-modal-backdrop');
-  if (existing && existing.parentNode) {
-    existing.parentNode.removeChild(existing);
+  if (existing) existing.remove();
+  if (releaseModal) {
+    const release = releaseModal;
+    releaseModal = null;
+    release();
   }
 }
 
 /**
- * Opens the More modal by creating and appending modal DOM to document.body.
+ * Builds one menu row.
  *
- * The modal contains a header row (title + close button) and a menu list
- * with one tappable row per entry in MENU_ITEMS. Clicking a menu item
- * closes the modal and navigates to the corresponding hash route.
- * Clicking the backdrop or close button dismisses without navigating.
- *
- * The overlay is destroyed on close -- no persistent DOM.
+ * @param {{ label: string, route?: string, action?: () => Promise<void> }} item - Entry of MENU_ITEMS.
+ * @returns {HTMLLIElement} List item holding the row's button.
+ * @remarks The button is disabled while its work runs, so rapid taps run it
+ * once. The modal stays open until an action settles, then always closes; a
+ * failed action is reported with a toast.
+ */
+function buildMenuItem(item) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'more-modal-item';
+  btn.textContent = item.label;
+  btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      if (item.action) await item.action();
+      else navigateTo(item.route);
+    } catch (err) {
+      showToast(`${item.label} failed. Check the free storage on this device, then try again.`, 'error');
+      console.error(`${item.label} error:`, err);
+    } finally {
+      closeMoreModal();
+    }
+  });
+
+  const li = document.createElement('li');
+  li.appendChild(btn);
+  return li;
+}
+
+/**
+ * Opens the More modal: a dialog with a close button and one row per entry
+ * of MENU_ITEMS. Replaces a More modal that is already open.
  *
  * @returns {void}
+ * @remarks Dismissed by the close button, Escape, a tap on the backdrop, or a
+ * route change. The modal is removed from the page on close.
  * @example
  * document.getElementById('more-btn').addEventListener('click', openMoreModal);
  */
@@ -140,61 +249,28 @@ export function openMoreModal() {
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-labelledby', 'more-modal-title');
 
-  const header = document.createElement('div');
-  header.className = 'more-modal-header';
-
   const title = document.createElement('h2');
   title.id = 'more-modal-title';
   title.textContent = 'More';
 
   const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
   closeBtn.className = 'more-modal-close';
   closeBtn.setAttribute('aria-label', 'Close');
-  closeBtn.textContent = '\u00D7';
+  closeBtn.textContent = '×';
   closeBtn.addEventListener('click', closeMoreModal);
 
-  header.appendChild(title);
-  header.appendChild(closeBtn);
-  modal.appendChild(header);
+  const header = document.createElement('div');
+  header.className = 'more-modal-header';
+  header.append(title, closeBtn);
 
   const list = document.createElement('ul');
   list.className = 'more-modal-list';
+  list.append(...MENU_ITEMS.map(buildMenuItem));
 
-  for (const item of MENU_ITEMS) {
-    const li = document.createElement('li');
-
-    const btn = document.createElement('button');
-    btn.className = 'more-modal-item';
-    btn.textContent = item.label;
-    btn.addEventListener('click', async () => {
-      // Latch rapid taps: disable the button for the duration of the work.
-      // Navigation items finish synchronously; action items await async work
-      // before closing the modal so the UI stays visible while the project
-      // is being written.
-      if (btn.disabled) return;
-      btn.disabled = true;
-      try {
-        if (item.action) {
-          await item.action();
-        } else if (item.route) {
-          navigateTo(item.route);
-        }
-      } finally {
-        closeMoreModal();
-      }
-    });
-
-    li.appendChild(btn);
-    list.appendChild(li);
-  }
-
-  modal.appendChild(list);
+  modal.append(header, list);
   backdrop.appendChild(modal);
   document.body.appendChild(backdrop);
 
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) {
-      closeMoreModal();
-    }
-  });
+  releaseModal = trapModal(backdrop, modal, closeMoreModal);
 }

@@ -1,12 +1,15 @@
 // js/views/sample-detail.js
+// Sample detail view (read-only, with photo and delete actions) and the
+// sample edit form.
 import { getSample, getProject, updateSample, deleteSample } from '../db.js';
-import { projectSchema, missingRequired } from '../field-model.js';
-import { renderMetadataInputs, readMetadataInputs, flagMissing, missingMessage } from './metadata-inputs.js';
+import { projectSchema } from '../field-model.js';
+import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField } from './metadata-inputs.js';
 import { showView, showToast, vibrate, clearElement, formatDate } from '../ui.js';
 import { navigate } from '../app.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
 import { formatEditLogEntry } from '../edit-log.js';
 import { formatCoordinates } from '../util.js';
+import { wireTwoTapConfirm } from './project-dashboard.js';
 
 /**
  * Formats a datetime string for a datetime-local input (YYYY-MM-DDTHH:MM).
@@ -28,8 +31,8 @@ function toDatetimeLocalValue(isoString) {
  * @returns {void}
  */
 function renderEditHistory(container, editLog, fields) {
-  const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   if (!editLog || editLog.length === 0) return;
+  const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   const section = document.createElement('section');
   section.id = 'edit-history';
   section.className = 'edit-history';
@@ -47,15 +50,16 @@ function renderEditHistory(container, editLog, fields) {
 }
 
 /**
- * Renders the sample detail read-only view.
- *
- * Displays all recorded fields for a sample including GPS, datetime, and
- * custom metadata. Provides edit, delete, and back navigation.
+ * Renders the read-only sample detail view: sample ID, date and time, GPS,
+ * one row per project field, the photo filename, and the edit history, with
+ * Edit, Add or Retake Photo, and two-tap Delete.
  *
  * @param {string} sampleId - The ID of the sample to display.
  * @returns {Promise<void>}
+ * @remarks A value stored under a field that was removed from the project is
+ * not shown here; exports still include it.
  * @example
- *   await renderSampleDetail('sample-abc');
+ * await renderSampleDetail('sample-abc');
  */
 export async function renderSampleDetail(sampleId) {
   const sample = await getSample(sampleId);
@@ -149,49 +153,31 @@ export async function renderSampleDetail(sampleId) {
   document.getElementById('edit-sample-btn').onclick = () =>
     navigate(`#/sample/${sampleId}/edit`);
 
-  const deleteSampleBtn = document.getElementById('delete-sample-btn');
-  let deleteSampleTimeout = null;
-
-  deleteSampleBtn.onclick = async () => {
-    if (deleteSampleBtn.classList.contains('confirming')) {
-      clearTimeout(deleteSampleTimeout);
-      deleteSampleBtn.classList.remove('confirming');
-      deleteSampleBtn.textContent = 'Delete Sample';
-
-      try {
-        await deleteSample(sampleId);
-      } catch (err) {
-        showToast('Sample not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
-        console.error('Sample delete error:', err);
-        return;
-      }
-      showToast('Sample deleted');
-      navigate(`#/project/${sample.projectId}`);
+  wireTwoTapConfirm(document.getElementById('delete-sample-btn'), 'Delete Sample', async () => {
+    try {
+      await deleteSample(sampleId);
+    } catch (err) {
+      showToast('Sample not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
+      console.error('Sample delete error:', err);
       return;
     }
-
-    deleteSampleBtn.classList.add('confirming');
-    deleteSampleBtn.textContent = 'Tap again to confirm';
-
-    deleteSampleTimeout = setTimeout(() => {
-      deleteSampleBtn.classList.remove('confirming');
-      deleteSampleBtn.textContent = 'Delete Sample';
-    }, 5000);
-  };
+    showToast('Sample deleted');
+    navigate(`#/project/${sample.projectId}`);
+  });
 
   showView('sample-detail');
 }
 
 /**
- * Renders the sample edit form pre-populated with existing sample data.
+ * Renders the sample edit form filled with the stored sample.
  *
- * Allows editing of datetime and custom metadata fields. Sample ID remains
- * read-only. GPS data from the original sample is displayed but not re-captured.
+ * The date and time and the metadata fields can be changed. The sample ID
+ * and the GPS fix are shown read-only and saved unchanged.
  *
  * @param {string} sampleId - The ID of the sample to edit.
  * @returns {Promise<void>}
  * @example
- *   await renderSampleEdit('sample-abc');
+ * await renderSampleEdit('sample-abc');
  */
 export async function renderSampleEdit(sampleId) {
   const sample = await getSample(sampleId);
@@ -227,36 +213,38 @@ export async function renderSampleEdit(sampleId) {
   editView.querySelector('.btn-back').onclick = () =>
     navigate(`#/sample/${sampleId}`);
 
-  document.getElementById('edit-sample-form').onsubmit = async (e) => {
+  const datetimeInput = document.getElementById('edit-sample-datetime');
+  const form = document.getElementById('edit-sample-form');
+  const saveBtn = form.querySelector('button[type="submit"]');
+  saveBtn.disabled = false;
+  enterMovesToNextField(form);
+
+  form.onsubmit = (e) => {
     e.preventDefault();
+    return submitOnce(saveBtn, async () => {
+      const values = readSampleForm(metaContainer, fields, datetimeInput);
+      if (!values) return false;
 
-    const scannedAt = document.getElementById('edit-sample-datetime').value;
-    const metadata = readMetadataInputs(metaContainer);
-    const missing = missingRequired(fields, metadata);
-    flagMissing(metaContainer, fields, missing);
-    if (missing.length > 0) {
-      showToast(missingMessage(missing), 'error');
-      return;
-    }
+      try {
+        await updateSample(sampleId, {
+          sampleId: sample.sampleId,
+          scannedAt: values.scannedAt,
+          latitude: sample.latitude,
+          longitude: sample.longitude,
+          gpsAccuracy: sample.gpsAccuracy,
+          metadata: values.metadata,
+        });
+      } catch (err) {
+        showToast('Changes not saved. Check the free storage on this device, then tap Save Changes again.', 'error');
+        console.error('Sample update error:', err);
+        return false;
+      }
 
-    try {
-      await updateSample(sampleId, {
-        sampleId: sample.sampleId,
-        scannedAt,
-        latitude: sample.latitude,
-        longitude: sample.longitude,
-        gpsAccuracy: sample.gpsAccuracy,
-        metadata,
-      });
-    } catch (err) {
-      showToast('Changes not saved. Check the free storage on this device, then tap Save Changes again.', 'error');
-      console.error('Sample update error:', err);
-      return;
-    }
-
-    vibrate(50);
-    showToast('Sample updated');
-    navigate(`#/sample/${sampleId}`);
+      vibrate(50);
+      showToast('Sample updated');
+      navigate(`#/sample/${sampleId}`);
+      return true;
+    });
   };
 
   showView('sample-edit');

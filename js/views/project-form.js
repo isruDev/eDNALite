@@ -1,8 +1,11 @@
+// js/views/project-form.js
+// Project form: create a project from a preset or from scratch, or edit one.
 import { createProjectFromSchema, getProject, updateProjectSchema, getAllProjects } from '../db.js';
 import { projectSchema, createCustomField, BUILTIN_FIELDS } from '../field-model.js';
 import { PRESETS } from '../templates.js';
 import { showView, showToast, clearElement, createElement } from '../ui.js';
 import { navigate } from '../app.js';
+import { submitOnce, enterMovesToNextField } from './metadata-inputs.js';
 
 /**
  * One custom (non-preset) field row in the form. `key` is set for fields
@@ -13,11 +16,18 @@ import { navigate } from '../app.js';
  */
 
 /**
- * Module-level mutable state: the custom field rows being edited.
+ * The custom field rows being edited.
  *
  * @type {CustomFieldRow[]}
  */
 let _fields = [];
+
+/**
+ * The project ID being edited, or null when creating a new project.
+ *
+ * @type {string|null}
+ */
+let _editingId = null;
 
 /**
  * Preset the project uses: 'aquatic', 'organismal', or 'custom'.
@@ -166,13 +176,6 @@ function buildSchemaFields() {
 }
 
 /**
- * The project ID being edited, or null when creating a new project.
- *
- * @type {string|null}
- */
-let _editingId = null;
-
-/**
  * Returns a new array with a blank text field row appended.
  *
  * @param {CustomFieldRow[]} fields - Current rows.
@@ -282,7 +285,8 @@ function renderFieldList() {
       type: 'text',
       placeholder: 'Field name (e.g., Collector)',
       'aria-label': 'Field name',
-      value: fieldObj.name,
+      autocomplete: 'off',
+      enterkeyhint: 'done',
     }, '');
     input.value = fieldObj.name;
     input.addEventListener('input', e => {
@@ -333,61 +337,73 @@ function renderFieldList() {
 }
 
 /**
- * Handles form submission for both create and edit modes.
+ * Shows a validation message under the title input, or clears it.
  *
- * Validates that the title is non-empty and unique. Builds the v2 schema from the form.
- * Calls createProjectFromSchema or updateProjectSchema depending on _editingId.
- * Navigates to the project dashboard on success.
- *
- * @param {Event} event - The form submit event.
- * @returns {Promise<void>}
+ * @param {string|null} message - Text to show, or null to clear the error.
+ * @returns {void}
+ * @remarks The message is an alert tied to the input (aria-describedby), so
+ * a screen reader announces it and reads it again on the input.
  */
-async function handleSubmit(event) {
-  event.preventDefault();
+function setTitleError(message) {
+  const titleInput = document.getElementById('project-title-input');
+  const existing = document.getElementById('title-error');
+  if (existing) existing.remove();
+  if (!message) {
+    titleInput.removeAttribute('aria-invalid');
+    titleInput.removeAttribute('aria-describedby');
+    return;
+  }
+  const errorEl = createElement('p', { className: 'error-message', id: 'title-error', role: 'alert' }, message);
+  titleInput.insertAdjacentElement('afterend', errorEl);
+  titleInput.setAttribute('aria-invalid', 'true');
+  titleInput.setAttribute('aria-describedby', 'title-error');
+}
+
+/**
+ * Validates and saves the form, for both create and edit modes.
+ *
+ * The title must be non-empty and not used by another project
+ * (case-insensitive). On success, opens the project dashboard.
+ *
+ * @returns {Promise<boolean>} True when the project was saved; false when the
+ *   save was blocked or failed (the form says why).
+ */
+async function saveProject() {
   syncFieldsFromDOM();
 
-  const titleInput = document.getElementById('project-title-input');
-  const title = titleInput ? titleInput.value.trim() : '';
-
+  const title = document.getElementById('project-title-input').value.trim();
   if (!title) {
-    const existing = document.getElementById('title-error');
-    if (!existing) {
-      const errorEl = createElement('p', { className: 'error-message', id: 'title-error' }, 'Project title is required.');
-      titleInput.insertAdjacentElement('afterend', errorEl);
-    }
-    return;
+    setTitleError('Project title is required.');
+    return false;
   }
-
-  const existingError = document.getElementById('title-error');
-  if (existingError) existingError.remove();
 
   const allProjects = await getAllProjects();
-  const duplicate = allProjects.find(p => {
-    if (_editingId && p.id === _editingId) return false;
-    return projectSchema(p).title.toLowerCase() === title.toLowerCase();
-  });
+  const duplicate = allProjects.some((p) =>
+    p.id !== _editingId && projectSchema(p).title.toLowerCase() === title.toLowerCase());
   if (duplicate) {
-    const errorEl = createElement('p', { className: 'error-message', id: 'title-error' }, 'A project with this name already exists.');
-    titleInput.insertAdjacentElement('afterend', errorEl);
-    return;
+    setTitleError('A project with this name already exists.');
+    return false;
   }
+  setTitleError(null);
 
   const schema = { title, templateId: _templateId, fields: buildSchemaFields() };
 
   try {
     if (_editingId) {
       await updateProjectSchema(_editingId, schema);
-      showToast('Project updated.', 'success');
+      showToast('Project updated.');
       navigate(`#/project/${_editingId}`);
     } else {
       const project = await createProjectFromSchema(schema);
-      showToast('Project created.', 'success');
+      showToast('Project created.');
       navigate(`#/project/${project.id}`);
     }
   } catch (err) {
-    showToast('Failed to save project. Please try again.', 'error');
+    showToast('Project not saved. Check the free storage on this device, then tap Save Project again.', 'error');
     console.error('Project save error:', err);
+    return false;
   }
+  return true;
 }
 
 /**
@@ -398,6 +414,8 @@ async function handleSubmit(event) {
  *
  * @param {string} [projectId] - UUID of the project to edit. Omit for create mode.
  * @returns {Promise<void>}
+ * @remarks The form elements stay in the page between visits, so handlers
+ * are assigned (onclick, onsubmit), never added: a second render replaces them.
  * @example
  * await renderProjectForm();          // new project
  * await renderProjectForm('abc-123'); // edit
@@ -411,10 +429,7 @@ export async function renderProjectForm(projectId) {
   _presetKeys = new Set();
   _existingFields = new Map();
 
-  const heading = document.getElementById('form-title');
-  const backBtn = document.getElementById('form-back-btn');
-
-  if (heading) heading.textContent = projectId ? 'Edit Project' : 'New Project';
+  document.getElementById('form-title').textContent = projectId ? 'Edit Project' : 'New Project';
 
   let loadedTitle = '';
   if (projectId) {
@@ -435,40 +450,28 @@ export async function renderProjectForm(projectId) {
       .map((f) => ({ name: f.label, type: f.type === 'checkbox' ? 'checkbox' : 'text', key: f.key }));
   }
 
-  if (backBtn) {
-    const newBackBtn = backBtn.cloneNode(true);
-    backBtn.parentNode.replaceChild(newBackBtn, backBtn);
-    newBackBtn.addEventListener('click', () => {
-      if (projectId) {
-        navigate(`#/project/${projectId}`);
-      } else {
-        navigate('#/');
-      }
-    });
-  }
+  document.getElementById('form-back-btn').onclick = () =>
+    navigate(projectId ? `#/project/${projectId}` : '#/');
 
-  // Clone the form to drop listeners from a previous render. A clone also
-  // drops listeners on everything inside it, so all interactive children are
-  // rendered after this point.
+  document.getElementById('add-field-btn').onclick = () => {
+    syncFieldsFromDOM();
+    _fields = addField(_fields);
+    renderFieldList();
+  };
+
   const form = document.getElementById('project-form');
-  if (form) {
-    const newForm = form.cloneNode(true);
-    form.parentNode.replaceChild(newForm, form);
-    const freshAddBtn = newForm.querySelector('#add-field-btn');
-    if (freshAddBtn) {
-      freshAddBtn.addEventListener('click', () => {
-        syncFieldsFromDOM();
-        _fields = addField(_fields);
-        renderFieldList();
-      });
-    }
-    newForm.addEventListener('submit', handleSubmit);
-  }
+  const saveBtn = document.getElementById('save-project-btn');
+  saveBtn.disabled = false;
+  enterMovesToNextField(form);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    return submitOnce(saveBtn, saveProject);
+  };
 
-  const titleInput = document.getElementById('project-title-input');
-  if (titleInput) titleInput.value = loadedTitle;
+  document.getElementById('project-title-input').value = loadedTitle;
+  setTitleError(null);
   const picker = document.getElementById('preset-picker');
-  if (picker) picker.hidden = Boolean(projectId);
+  picker.hidden = Boolean(projectId);
   renderPresetPicker();
   renderBuiltinFields();
   renderPresetFields();

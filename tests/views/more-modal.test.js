@@ -106,6 +106,110 @@ describe('modal dismiss', () => {
   });
 });
 
+describe('modal keyboard, focus, and scroll behaviour', () => {
+  /**
+   * Presses a key on the document, as a hardware keyboard does.
+   *
+   * @param {string} key - KeyboardEvent.key value.
+   * @param {boolean} [shiftKey=false] - Whether Shift is held.
+   * @returns {KeyboardEvent} The dispatched event.
+   */
+  function press(key, shiftKey = false) {
+    const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
+    document.dispatchEvent(event);
+    return event;
+  }
+
+  it('Escape closes the modal', () => {
+    openMoreModal();
+    press('Escape');
+    expect(document.querySelector('.more-modal-backdrop')).toBeNull();
+  });
+
+  it('Escape does nothing once the modal is closed', () => {
+    openMoreModal();
+    closeMoreModal();
+    expect(press('Escape').defaultPrevented).toBe(false);
+  });
+
+  it('moves focus into the modal when it opens', () => {
+    openMoreModal();
+    expect(document.querySelector('.more-modal').contains(document.activeElement)).toBe(true);
+  });
+
+  it('Tab on the last control wraps to the first', () => {
+    openMoreModal();
+    const controls = document.querySelectorAll('.more-modal button');
+    controls[controls.length - 1].focus();
+
+    const event = press('Tab');
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(controls[0]);
+  });
+
+  it('Shift+Tab on the first control wraps to the last', () => {
+    openMoreModal();
+    const controls = document.querySelectorAll('.more-modal button');
+    controls[0].focus();
+
+    press('Tab', true);
+
+    expect(document.activeElement).toBe(controls[controls.length - 1]);
+  });
+
+  it('Tab between controls inside the modal is left to the browser', () => {
+    openMoreModal();
+    document.querySelectorAll('.more-modal button')[1].focus();
+    expect(press('Tab').defaultPrevented).toBe(false);
+  });
+
+  it('returns focus to the button that opened it', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    openMoreModal();
+
+    closeMoreModal();
+
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('locks page scrolling while open and unlocks it on close', () => {
+    openMoreModal();
+    expect(document.body.classList.contains('modal-open')).toBe(true);
+    closeMoreModal();
+    expect(document.body.classList.contains('modal-open')).toBe(false);
+  });
+
+  it('a route change (system back) closes the modal', () => {
+    openMoreModal();
+    window.dispatchEvent(new Event('hashchange'));
+    expect(document.querySelector('.more-modal-backdrop')).toBeNull();
+  });
+
+  it('opening twice keeps one modal', () => {
+    openMoreModal();
+    openMoreModal();
+    expect(document.querySelectorAll('.more-modal-backdrop')).toHaveLength(1);
+  });
+});
+
+describe('menu action failure', () => {
+  it('says the action failed and closes the modal', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    createProject.mockRejectedValue(new Error('QuotaExceededError'));
+    openMoreModal();
+    const item = [...document.querySelectorAll('.more-modal-item')].find((b) => b.textContent === 'Create Sample Project');
+
+    item.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Create Sample Project failed'), 'error');
+    expect(document.querySelector('.more-modal-backdrop')).toBeNull();
+  });
+});
+
 describe('menu item navigation', () => {
   it('iOS item closes modal and sets hash to #/offline/ios', () => {
     openMoreModal();

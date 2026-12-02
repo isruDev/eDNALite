@@ -195,6 +195,40 @@ describe('renderProjectDashboard', () => {
     expect(navigate).toHaveBeenCalledWith('#/');
   });
 
+  it('a Delete armed on one project is not armed on the next project opened', async () => {
+    await renderProjectDashboard('proj-1');
+    const btn = document.getElementById('delete-project-btn');
+    btn.click();
+    expect(btn.classList.contains('confirming')).toBe(true);
+
+    getProject.mockResolvedValue({ ...MOCK_PROJECT, id: 'proj-2' });
+    await renderProjectDashboard('proj-2');
+
+    expect(btn.classList.contains('confirming')).toBe(false);
+    expect(btn.textContent).toBe('Delete Project');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deleteProject).not.toHaveBeenCalled();
+  });
+
+  it('an armed Delete disarms after 5 seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      await renderProjectDashboard('proj-1');
+      const btn = document.getElementById('delete-project-btn');
+      btn.click();
+
+      vi.advanceTimersByTime(4999);
+      expect(btn.classList.contains('confirming')).toBe(true);
+      vi.advanceTimersByTime(1);
+
+      expect(btn.classList.contains('confirming')).toBe(false);
+      expect(btn.textContent).toBe('Delete Project');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('delete button: stays on the dashboard and says so when the delete fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     deleteProject.mockRejectedValue(new Error('blocked'));
@@ -210,10 +244,11 @@ describe('renderProjectDashboard', () => {
     consoleError.mockRestore();
   });
 
-  it('clicking sample card navigates to sample detail', async () => {
+  it('each sample card is a link to its sample', async () => {
     await renderProjectDashboard('proj-1');
-    document.querySelector('#sample-list .sample-card').click();
-    expect(navigate).toHaveBeenCalledWith('#/sample/s1');
+    const cards = document.querySelectorAll('#sample-list .sample-card');
+    expect([...cards].map((c) => c.tagName)).toEqual(['A', 'A']);
+    expect([...cards].map((c) => c.getAttribute('href'))).toEqual(['#/sample/s1', '#/sample/s2']);
   });
 
   it('redirects to home with toast when project not found', async () => {

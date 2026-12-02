@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1a5632" />
+  <!-- Browser toolbar color: the header color of each theme (--color-primary). -->
+  <meta name="theme-color" content="#1a5632" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#2a8449" media="(prefers-color-scheme: dark)" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -28,7 +30,7 @@
   <div id="app">
     <header class="app-header" id="app-header">
       <h1 id="app-title">eDNALite</h1>
-      <button class="more-btn" id="more-btn" aria-label="More options">More</button>
+      <button type="button" class="more-btn" id="more-btn" aria-label="More options">More</button>
     </header>
 
     <main id="main-content">
@@ -38,11 +40,13 @@
       </div>
 
       <div class="view" data-view="project-form" id="view-project-form">
-        <button class="btn-back" id="form-back-btn">Back</button>
-        <form id="project-form">
+        <button type="button" class="btn-back" id="form-back-btn">Back</button>
+        <h2 id="form-title" class="visually-hidden">New Project</h2>
+        <form id="project-form" novalidate>
           <div class="form-field">
             <label for="project-title-input">Project Title</label>
-            <input type="text" id="project-title-input" placeholder="e.g., River Survey 2026" />
+            <input type="text" id="project-title-input" placeholder="e.g., River Survey 2026"
+                   autocomplete="off" enterkeyhint="done" />
           </div>
           <div id="preset-picker" class="preset-picker" role="group" aria-label="Start from a template"></div>
           <h2 class="section-title">Always Recorded</h2>
@@ -59,36 +63,36 @@
       </div>
 
       <div class="view" data-view="project-dashboard" id="view-project-dashboard">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div class="dashboard-header">
           <h2 id="dashboard-title"></h2>
-          <button class="btn-secondary" id="edit-project-btn">Edit</button>
+          <button type="button" class="btn-secondary" id="edit-project-btn">Edit</button>
         </div>
         <div id="dashboard-fields" class="field-tags"></div>
         <div class="template-actions">
-          <button class="btn-secondary" id="share-template-btn">Share Template</button>
-          <button class="btn-secondary" id="copy-summary-btn">Copy Summary</button>
+          <button type="button" class="btn-secondary" id="share-template-btn">Share Template</button>
+          <button type="button" class="btn-secondary" id="copy-summary-btn">Copy Summary</button>
         </div>
         <div class="dashboard-actions">
-          <button class="btn-primary btn-large" id="scan-btn">Scan Sample</button>
+          <button type="button" class="btn-primary btn-large" id="scan-btn">Scan Sample</button>
         </div>
         <div id="sample-count"></div>
         <div id="sample-list"></div>
         <div class="dashboard-toolbar">
-          <button class="btn-secondary" id="export-btn">Export Data</button>
-          <button class="btn-danger" id="delete-project-btn">Delete Project</button>
+          <button type="button" class="btn-secondary" id="export-btn">Export Data</button>
+          <button type="button" class="btn-danger" id="delete-project-btn">Delete Project</button>
         </div>
       </div>
 
       <div class="view" data-view="sample-entry" id="view-sample-entry">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div id="scanner-container">
           <div id="qr-reader"></div>
-          <button class="btn-secondary" id="manual-entry-btn">Enter ID Manually</button>
+          <button type="button" class="btn-secondary" id="manual-entry-btn">Enter ID Manually</button>
         </div>
-        <form id="sample-form" style="display:none">
-          <div class="form-field">
-            <label>Sample ID</label>
+        <form id="sample-form" style="display:none" novalidate>
+          <div class="form-field" role="group" aria-labelledby="sample-id-label">
+            <span class="field-label" id="sample-id-label">Sample ID</span>
             <p id="display-sample-id" class="readonly-value"></p>
           </div>
           <div class="form-field">
@@ -98,9 +102,9 @@
             </div>
             <input type="datetime-local" id="sample-datetime" />
           </div>
-          <div class="form-field" id="gps-display">
+          <div class="form-field" id="gps-display" role="group" aria-labelledby="gps-label">
             <div class="field-label-row">
-              <label>GPS Location</label>
+              <span class="field-label" id="gps-label">GPS Location</span>
               <button type="button" class="btn-inline" id="retake-gps-btn">Retake GPS</button>
             </div>
             <p id="gps-value"></p>
@@ -114,29 +118,29 @@
       </div>
 
       <div class="view" data-view="sample-detail" id="view-sample-detail">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div class="detail-topbar">
-          <button class="btn-secondary" id="edit-sample-btn">Edit</button>
+          <button type="button" class="btn-secondary" id="edit-sample-btn">Edit</button>
         </div>
         <div id="sample-detail-content"></div>
         <div class="detail-toolbar">
-          <button class="btn-danger" id="delete-sample-btn">Delete Sample</button>
+          <button type="button" class="btn-danger" id="delete-sample-btn">Delete Sample</button>
         </div>
       </div>
 
       <div class="view" data-view="sample-edit" id="view-sample-edit">
-        <button class="btn-back">Back</button>
-        <form id="edit-sample-form">
-          <div class="form-field">
-            <label>Sample ID</label>
+        <button type="button" class="btn-back">Back</button>
+        <form id="edit-sample-form" novalidate>
+          <div class="form-field" role="group" aria-labelledby="edit-sample-id-label">
+            <span class="field-label" id="edit-sample-id-label">Sample ID</span>
             <p id="edit-display-sample-id" class="readonly-value"></p>
           </div>
           <div class="form-field">
             <label for="edit-sample-datetime">Date / Time</label>
             <input type="datetime-local" id="edit-sample-datetime" />
           </div>
-          <div class="form-field" id="edit-gps-display">
-            <label>GPS Location</label>
+          <div class="form-field" id="edit-gps-display" role="group" aria-labelledby="edit-gps-label">
+            <span class="field-label" id="edit-gps-label">GPS Location</span>
             <p id="edit-gps-value"></p>
           </div>
           <div id="edit-metadata-fields"></div>
@@ -144,27 +148,27 @@
         </form>
       </div>
       <div class="view" data-view="offline-ios">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div id="offline-ios-content"></div>
       </div>
 
       <div class="view" data-view="offline-android">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div id="offline-android-content"></div>
       </div>
 
       <div class="view" data-view="about">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div id="about-content"></div>
       </div>
 
       <div class="view" data-view="settings">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div id="settings-content"></div>
       </div>
 
       <div class="view" data-view="changelog">
-        <button class="btn-back">Back</button>
+        <button type="button" class="btn-back">Back</button>
         <div id="changelog-content"></div>
       </div>
     </main>

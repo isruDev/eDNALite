@@ -14,7 +14,7 @@
   --color-success: #1b5e20;
   --color-success-fill: #2e7d32;
   --color-error: #c62828;
-  --color-warning: #e65100;
+  --color-warning: #b84300;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
   --color-gps-pill-bg: rgba(0, 0, 0, 0.25);
@@ -24,6 +24,9 @@
   --color-error-fill: #c62828;
   --color-header-btn-bg: rgba(255, 255, 255, 0.18);
   --color-header-btn-hover-bg: rgba(255, 255, 255, 0.28);
+  --color-card-active: #eaecf0;
+  --color-primary-tint: rgba(26, 86, 50, 0.06);
+  --card-border-width: 1px;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -37,6 +40,7 @@
   --spacing-lg: 24px;
   --spacing-xl: 32px;
   --header-height: 56px;
+  --app-max-width: 600px;
 }
 
 /* ---------- Dark mode tokens ---------- */
@@ -64,39 +68,11 @@
     --color-error-fill: #b3261e;
     --color-header-btn-bg: rgba(0, 0, 0, 0.22);
     --color-header-btn-hover-bg: rgba(0, 0, 0, 0.32);
+    --color-card-active: #252538;
+    --color-primary-tint: rgba(45, 138, 78, 0.12);
+    --card-border-width: 2px;
     --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
     --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
-  }
-
-  .project-card:active,
-  .sample-card:active {
-    background: #252538;
-  }
-
-  .btn-danger:hover {
-    background: rgba(239, 83, 80, 0.15);
-  }
-
-  .btn-remove-field:hover {
-    background: rgba(239, 83, 80, 0.15);
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-
-  #delete-project-btn {
-    border-color: rgba(239, 83, 80, 0.4);
-  }
-
-  #delete-project-btn:hover {
-    background: rgba(239, 83, 80, 0.15);
-  }
-
-  .card, .sample-card {
-    border-width: 2px;
-  }
-
-  input, select, textarea {
-    border-width: 2px;
   }
 }
 
@@ -109,11 +85,15 @@
   padding: 0;
 }
 
-/* 18px base in every theme: readable outdoors, with gloves or wet hands. */
+/* 18px base at the browser's default text size, in every theme: readable
+   outdoors, with gloves or wet hands. A percentage, so a larger text size set
+   in the browser scales the whole app. The scroll padding keeps a focused or
+   scrolled-to field clear of the sticky header. */
 html {
-  font-size: 18px;
+  font-size: 112.5%;
   -webkit-text-size-adjust: 100%;
   color-scheme: light dark;
+  scroll-padding-top: calc(var(--header-height) + env(safe-area-inset-top, 0px) + var(--spacing-sm));
 }
 
 body {
@@ -121,8 +101,15 @@ body {
   background: var(--color-background);
   color: var(--color-text);
   line-height: 1.5;
+  /* 100vh for browsers without dvh; dvh excludes the mobile browser toolbar. */
+  min-height: 100vh;
   min-height: 100dvh;
   overscroll-behavior-y: none;
+}
+
+/* The hidden attribute wins over any display value set by a class. */
+[hidden] {
+  display: none !important;
 }
 
 img,
@@ -153,8 +140,9 @@ a {
 
 /* ---------- Layout ---------- */
 #app {
-  max-width: 600px;
+  max-width: var(--app-max-width);
   margin: 0 auto;
+  min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -162,19 +150,21 @@ a {
 }
 
 /* ---------- Header ---------- */
+/* In the installed app the page extends under the status bar (notch). The
+   header's content row stays --header-height tall and the status bar area is
+   added above it as padding, so the row is never squeezed. */
 .app-header {
   position: sticky;
   top: 0;
   z-index: 100;
+  box-sizing: content-box;
   height: var(--header-height);
   background: var(--color-primary);
-  border-bottom: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 var(--spacing-md);
-  padding-top: env(safe-area-inset-top, 0px);
+  padding: env(safe-area-inset-top, 0px) var(--spacing-md) 0;
 }
 
 /* One row: title, then GPS pill, then More. The title keeps its full width;
@@ -210,6 +200,9 @@ a {
 }
 
 /* ---------- Buttons ---------- */
+/* Every :hover rule in this file sits in @media (hover: hover). On a touch
+   screen :hover stays on the last tapped element until the next tap, so a
+   tapped button would keep its hover color. Touch feedback is :active. */
 .btn-primary,
 .btn-secondary,
 .btn-danger,
@@ -234,8 +227,10 @@ a {
   color: #ffffff;
 }
 
-.btn-primary:hover {
-  background: var(--color-primary-dark);
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--color-primary-dark);
+  }
 }
 
 .btn-primary:active {
@@ -255,8 +250,10 @@ a {
   border: 1px solid var(--color-border);
 }
 
-.btn-secondary:hover {
-  background: var(--color-border);
+@media (hover: hover) {
+  .btn-secondary:hover {
+    background: var(--color-border);
+  }
 }
 
 .btn-secondary:active {
@@ -270,8 +267,10 @@ a {
   border: 1.5px solid var(--color-error);
 }
 
-.btn-danger:hover {
-  background: var(--color-danger-hover-bg);
+@media (hover: hover) {
+  .btn-danger:hover {
+    background: var(--color-danger-hover-bg);
+  }
 }
 
 .btn-danger:active {
@@ -307,7 +306,8 @@ a {
   margin-bottom: var(--spacing-xs);
 }
 
-.field-label-row label {
+.field-label-row label,
+.field-label-row .field-label {
   margin-bottom: 0;
 }
 
@@ -319,13 +319,13 @@ a {
 }
 
 /* ---------- Back buttons inside views ---------- */
-/* Positioned fixed in the header bar, right side */
+/* Fixed over the left end of the header's content row, below the status bar
+   area. --app-max-width keeps it on the header when the app column narrows. */
 .view .btn-back {
   position: fixed;
-  top: 0;
-  left: max(var(--spacing-md), calc((100vw - 600px) / 2 + var(--spacing-md)));
+  top: env(safe-area-inset-top, 0px);
+  left: max(var(--spacing-md), calc((100% - var(--app-max-width)) / 2 + var(--spacing-md)));
   height: var(--header-height);
-  padding-top: env(safe-area-inset-top, 0px);
   z-index: 101;
   display: flex;
   flex-direction: column;
@@ -362,8 +362,10 @@ a {
   letter-spacing: 0.02em;
 }
 
-.view .btn-back:hover {
-  background: rgba(255, 255, 255, 0.12);
+@media (hover: hover) {
+  .view .btn-back:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
 }
 
 .view .btn-back:active {
@@ -379,8 +381,10 @@ a {
   color: var(--color-text);
 }
 
-.btn-icon:hover {
-  background: var(--color-surface);
+@media (hover: hover) {
+  .btn-icon:hover {
+    background: var(--color-surface);
+  }
 }
 
 .btn-icon:active {
@@ -389,10 +393,15 @@ a {
 }
 
 /* ---------- Cards ---------- */
+/* Cards are links. The long-press link menu is off: it covers the list and
+   offers "open in browser", which leaves the installed app. */
 .project-card,
 .sample-card {
+  display: block;
+  color: var(--color-text);
+  -webkit-touch-callout: none;
   background: var(--color-background);
-  border: 1px solid var(--color-border);
+  border: var(--card-border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--spacing-sm) var(--spacing-md);
   box-shadow: var(--shadow-card);
@@ -402,15 +411,17 @@ a {
   margin-bottom: 6px;
 }
 
-.project-card:hover,
-.sample-card:hover {
-  background: var(--color-surface);
+@media (hover: hover) {
+  .project-card:hover,
+  .sample-card:hover {
+    background: var(--color-surface);
+  }
 }
 
 .project-card:active,
 .sample-card:active {
   transform: scale(0.97);
-  background: #eaecf0;
+  background: var(--color-card-active);
 }
 
 .project-card h2 {
@@ -486,7 +497,9 @@ a {
   margin-bottom: var(--spacing-md);
 }
 
-.form-field label {
+/* .field-label names a read-only value, where a <label> has no control to point at. */
+.form-field label,
+.form-field .field-label {
   display: block;
   font-weight: 600;
   font-size: 1.8rem;
@@ -496,6 +509,7 @@ a {
 
 .form-field input[type='text'],
 .form-field input[type='number'],
+.form-field input[type='datetime-local'],
 .form-field select,
 .form-field textarea {
   width: 100%;
@@ -513,6 +527,22 @@ a {
   height: auto;
   padding: 10px 12px;
   resize: vertical;
+}
+
+/* iOS draws a date input as a centered pill that ignores width and collapses
+   when empty. Without the native appearance it sizes like the text inputs;
+   a tap still opens the system picker. */
+.form-field input[type='datetime-local'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  line-height: normal;
+}
+
+.form-field input[type='datetime-local']::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 .form-field input:focus,
@@ -558,10 +588,9 @@ a {
 /* ---------- Home view ---------- */
 #home-actions {
   position: fixed;
-  top: 0;
-  left: max(var(--spacing-md), calc((100vw - 600px) / 2 + var(--spacing-md)));
+  top: env(safe-area-inset-top, 0px);
+  left: max(var(--spacing-md), calc((100% - var(--app-max-width)) / 2 + var(--spacing-md)));
   height: var(--header-height);
-  padding-top: env(safe-area-inset-top, 0px);
   z-index: 101;
   display: flex;
   align-items: center;
@@ -580,8 +609,10 @@ a {
   color: var(--color-primary);
 }
 
-.header-action-btn:hover {
-  background: rgba(255, 255, 255, 0.85);
+@media (hover: hover) {
+  .header-action-btn:hover {
+    background: rgba(255, 255, 255, 0.85);
+  }
 }
 
 .header-action-btn:active {
@@ -628,23 +659,18 @@ button.empty-state,
   transition: border-color 0.12s, color 0.12s, background 0.12s;
 }
 
-button.empty-state:hover,
-.empty-state-cta:hover {
-  border-color: var(--color-primary);
-  color: var(--color-text);
-  background: rgba(26, 86, 50, 0.06);
+@media (hover: hover) {
+  button.empty-state:hover,
+  .empty-state-cta:hover {
+    border-color: var(--color-primary);
+    color: var(--color-text);
+    background: var(--color-primary-tint);
+  }
 }
 
 button.empty-state:active,
 .empty-state-cta:active {
   opacity: 0.8;
-}
-
-@media (prefers-color-scheme: dark) {
-  button.empty-state:hover,
-  .empty-state-cta:hover {
-    background: rgba(45, 138, 78, 0.12);
-  }
 }
 
 .empty-state p + p {
@@ -700,8 +726,10 @@ button.empty-state:active,
   border-radius: var(--radius-lg);
 }
 
-#scan-btn:hover {
-  background: var(--color-primary-dark);
+@media (hover: hover) {
+  #scan-btn:hover {
+    background: var(--color-primary-dark);
+  }
 }
 
 #scan-btn:active {
@@ -723,9 +751,11 @@ button.empty-state:active,
   padding: 0 var(--spacing-md);
 }
 
-#export-btn:hover {
-  background: var(--color-border);
-  color: var(--color-text);
+@media (hover: hover) {
+  #export-btn:hover {
+    background: var(--color-border);
+    color: var(--color-text);
+  }
 }
 
 #export-btn:active {
@@ -780,9 +810,11 @@ button.empty-state:active,
   padding: 0 var(--spacing-md);
 }
 
-#edit-project-btn:hover {
-  background: var(--color-border);
-  color: var(--color-text);
+@media (hover: hover) {
+  #edit-project-btn:hover {
+    background: var(--color-border);
+    color: var(--color-text);
+  }
 }
 
 #edit-project-btn:active {
@@ -813,8 +845,10 @@ button.empty-state:active,
   isolation: isolate;
 }
 
-#delete-project-btn:hover {
-  background: var(--color-danger-hover-bg);
+@media (hover: hover) {
+  #delete-project-btn:hover {
+    background: var(--color-danger-hover-bg);
+  }
 }
 
 #delete-project-btn:active {
@@ -1038,17 +1072,21 @@ button.empty-state:active,
   flex-shrink: 0;
 }
 
-.btn-move-up:hover,
-.btn-move-down:hover {
-  background: var(--color-surface);
-  color: var(--color-link);
-  border-color: var(--color-primary);
+@media (hover: hover) {
+  .btn-move-up:hover,
+  .btn-move-down:hover {
+    background: var(--color-surface);
+    color: var(--color-link);
+    border-color: var(--color-primary);
+  }
 }
 
-.btn-remove-field:hover {
-  background: var(--color-danger-hover-bg);
-  color: var(--color-error);
-  border-color: var(--color-error);
+@media (hover: hover) {
+  .btn-remove-field:hover {
+    background: var(--color-danger-hover-bg);
+    color: var(--color-error);
+    border-color: var(--color-error);
+  }
 }
 
 .btn-move-up:active,
@@ -1069,8 +1107,10 @@ button.empty-state:active,
   background: transparent;
 }
 
-#add-field-btn:hover {
-  background: rgba(26, 86, 50, 0.06);
+@media (hover: hover) {
+  #add-field-btn:hover {
+    background: var(--color-primary-tint);
+  }
 }
 
 /* Save project button */
@@ -1111,18 +1151,69 @@ button.empty-state:active,
   width: 100%;
 }
 
-/* ---------- Modal / export dialog ---------- */
-.modal-overlay {
+/* Typed sample ID: input above a full-width Submit. Colors are theme tokens,
+   so the input reads on the black scanner box in light and dark. */
+.manual-id-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.manual-id-form input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+/* ---------- Modals (export dialog, More menu) ---------- */
+/* The page behind an open modal does not scroll (class set by trapModal). */
+body.modal-open {
+  overflow: hidden;
+}
+
+/* The backdrop keeps clear of the notch and home indicator, and does not pass
+   a scroll that reaches its edge on to the page. */
+.modal-overlay,
+.more-modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-md);
+  padding: max(var(--spacing-md), env(safe-area-inset-top, 0px))
+    max(var(--spacing-md), env(safe-area-inset-right, 0px))
+    max(var(--spacing-md), env(safe-area-inset-bottom, 0px))
+    max(var(--spacing-md), env(safe-area-inset-left, 0px));
+  overscroll-behavior: contain;
+}
+
+.modal-overlay {
+  z-index: 1000;
+}
+
+/* A dialog taller than the screen (landscape phone, large text) scrolls
+   inside itself instead of losing its last rows off-screen. */
+.modal-dialog,
+.more-modal {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* The dialog box takes focus on open so a screen reader announces its title;
+   the ring belongs on its controls, not on the box. */
+.modal-dialog:focus,
+.more-modal:focus {
+  outline: none;
 }
 
 .modal-dialog {
@@ -1156,17 +1247,10 @@ button.empty-state:active,
 
 /* Export dialog button column */
 .modal-btn-row {
-  display: flex !important;
-  flex-direction: column !important;
+  display: flex;
+  flex-direction: column;
   gap: var(--spacing-sm);
   margin-top: var(--spacing-xs);
-}
-
-.modal-btn-row .btn-primary,
-.modal-btn-row .btn-secondary,
-.modal-btn-row .btn-danger {
-  width: 100% !important;
-  min-width: 0 !important;
 }
 
 .export-count {
@@ -1248,6 +1332,38 @@ button.empty-state:active,
   outline-offset: 2px;
 }
 
+/* The default ring is the header's own green. */
+.app-header :focus-visible,
+#home-actions :focus-visible,
+.view .btn-back:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* In the page for screen readers and headings navigation, not drawn. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ---------- Responsive: narrow phones ---------- */
 @media (max-width: 360px) {
   :root {
@@ -1310,7 +1426,12 @@ button.empty-state:active,
   overflow-wrap: anywhere;
 }
 
-/* ---------- Template Button ---------- */
+/* ---------- GPS status line (sample entry / edit) ---------- */
+/* No fix, or a fix worse than the lock threshold. */
+.gps-warning {
+  color: var(--color-warning);
+  font-weight: 600;
+}
 
 /* ---------- Photo Prompt ---------- */
 .photo-prompt {
@@ -1409,8 +1530,8 @@ button.empty-state:active,
 
 /* ---------- Responsive: landscape / constrain ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
-  #app {
-    max-width: 480px;
+  :root {
+    --app-max-width: 480px;
   }
 
   .view {
@@ -1439,8 +1560,10 @@ button.empty-state:active,
   user-select: none;
 }
 
-.more-btn:hover {
-  background: var(--color-header-btn-hover-bg);
+@media (hover: hover) {
+  .more-btn:hover {
+    background: var(--color-header-btn-hover-bg);
+  }
 }
 
 .more-btn:active {
@@ -1449,16 +1572,7 @@ button.empty-state:active,
 
 /* ---------- More modal ---------- */
 .more-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   z-index: 1100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-md);
 }
 
 .more-modal {
@@ -1502,8 +1616,10 @@ button.empty-state:active,
   -webkit-tap-highlight-color: transparent;
 }
 
-.more-modal-close:hover {
-  background: var(--color-surface);
+@media (hover: hover) {
+  .more-modal-close:hover {
+    background: var(--color-surface);
+  }
 }
 
 .more-modal-list {
@@ -1533,8 +1649,10 @@ button.empty-state:active,
   -webkit-tap-highlight-color: transparent;
 }
 
-.more-modal-item:hover {
-  background: var(--color-surface);
+@media (hover: hover) {
+  .more-modal-item:hover {
+    background: var(--color-surface);
+  }
 }
 
 .more-modal-item:active {
@@ -1584,6 +1702,13 @@ button.empty-state:active,
   margin-top: var(--spacing-sm);
 }
 
+.install-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
 .install-step {
   display: flex;
   align-items: flex-start;
@@ -1624,6 +1749,17 @@ button.empty-state:active,
 
 .troubleshoot-heading {
   font-size: 1rem;
+  font-weight: 600;
+}
+
+/* Text in --color-text on the warning tint: readable in both themes. */
+.troubleshoot-warning {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1.5px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -1669,6 +1805,9 @@ button.empty-state:active,
 }
 
 .about-link-row a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 0.9375rem;
   font-weight: 600;
   color: var(--color-link);
@@ -1678,7 +1817,9 @@ button.empty-state:active,
 
 /* ---------- Theme overrides ---------- */
 /* data-theme="auto" (the default) follows the OS through prefers-color-scheme.
-   These overrides apply only when the user picks Light or Dark in Settings. */
+   These overrides apply only when the user picks Light or Dark in Settings.
+   Themes differ only in token values: a rule that needs a per-theme value
+   gets a token, so a forced theme never mixes with the OS theme. */
 [data-theme="light"] {
   --color-primary: #1a5632;
   --color-primary-dark: #0f3d22;
@@ -1692,7 +1833,7 @@ button.empty-state:active,
   --color-success: #1b5e20;
   --color-success-fill: #2e7d32;
   --color-error: #c62828;
-  --color-warning: #e65100;
+  --color-warning: #b84300;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
   --color-gps-pill-bg: rgba(0, 0, 0, 0.25);
@@ -1702,6 +1843,9 @@ button.empty-state:active,
   --color-error-fill: #c62828;
   --color-header-btn-bg: rgba(255, 255, 255, 0.18);
   --color-header-btn-hover-bg: rgba(255, 255, 255, 0.28);
+  --color-card-active: #eaecf0;
+  --color-primary-tint: rgba(26, 86, 50, 0.06);
+  --card-border-width: 1px;
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.12), 0 0 1px rgba(0, 0, 0, 0.06);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.28);
   color-scheme: light;
@@ -1730,44 +1874,12 @@ button.empty-state:active,
   --color-error-fill: #b3261e;
   --color-header-btn-bg: rgba(0, 0, 0, 0.22);
   --color-header-btn-hover-bg: rgba(0, 0, 0, 0.32);
+  --color-card-active: #252538;
+  --color-primary-tint: rgba(45, 138, 78, 0.12);
+  --card-border-width: 2px;
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.2);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
-}
-
-/* Dark theme rules that mirror the @media (prefers-color-scheme: dark) rules */
-[data-theme="dark"] .project-card:active,
-[data-theme="dark"] .sample-card:active {
-  background: #252538;
-}
-
-[data-theme="dark"] .btn-danger:hover {
-  background: rgba(239, 83, 80, 0.15);
-}
-
-[data-theme="dark"] .btn-remove-field:hover {
-  background: rgba(239, 83, 80, 0.15);
-  color: var(--color-error);
-  border-color: var(--color-error);
-}
-
-[data-theme="dark"] #delete-project-btn {
-  border-color: rgba(239, 83, 80, 0.4);
-}
-
-[data-theme="dark"] #delete-project-btn:hover {
-  background: rgba(239, 83, 80, 0.15);
-}
-
-[data-theme="dark"] .card,
-[data-theme="dark"] .sample-card {
-  border-width: 2px;
-}
-
-[data-theme="dark"] input,
-[data-theme="dark"] select,
-[data-theme="dark"] textarea {
-  border-width: 2px;
 }
 
 /* ---------- UI Scale (sample entry form) ---------- */
@@ -1776,7 +1888,9 @@ button.empty-state:active,
 }
 
 [data-view="sample-entry"] .form-field label,
-[data-view="sample-edit"] .form-field label {
+[data-view="sample-entry"] .form-field .field-label,
+[data-view="sample-edit"] .form-field label,
+[data-view="sample-edit"] .form-field .field-label {
   font-size: calc(1rem * var(--ui-scale));
 }
 
@@ -1788,15 +1902,25 @@ button.empty-state:active,
 [data-view="sample-edit"] .form-field input[type="datetime-local"],
 [data-view="sample-edit"] .form-field select,
 [data-view="sample-edit"] .form-field textarea {
-  font-size: calc(1rem * var(--ui-scale));
+  /* Never under 16px: iOS zooms the page when a smaller input takes focus. */
+  font-size: max(16px, calc(1rem * var(--ui-scale)));
   min-height: calc(48px * var(--ui-scale));
   padding: calc(var(--spacing-sm) * var(--ui-scale)) var(--spacing-md);
 }
 
-[data-view="sample-entry"] .checkbox-field,
-[data-view="sample-edit"] .checkbox-field {
-  transform: scale(var(--ui-scale));
-  transform-origin: left center;
+/* The date and time stop growing at 1.25rem: the value is one unbreakable
+   line ("Nov 28, 2026 at 5:32 PM" on iOS) and must fit a phone-width input. */
+[data-view="sample-entry"] .form-field input[type="datetime-local"],
+[data-view="sample-edit"] .form-field input[type="datetime-local"] {
+  font-size: clamp(16px, calc(1rem * var(--ui-scale)), 1.25rem);
+}
+
+/* The box grows with the scale and never shrinks under the 44px tap target.
+   Its label is scaled by the label rule above. */
+[data-view="sample-entry"] .checkbox-field input[type="checkbox"],
+[data-view="sample-edit"] .checkbox-field input[type="checkbox"] {
+  width: max(44px, calc(44px * var(--ui-scale)));
+  height: max(44px, calc(44px * var(--ui-scale)));
 }
 
 [data-view="sample-entry"] .readonly-value,
@@ -1871,8 +1995,10 @@ button.empty-state:active,
   font-weight: 600;
 }
 
-.settings-toggle-btn:not(.active):hover {
-  background: var(--color-surface);
+@media (hover: hover) {
+  .settings-toggle-btn:not(.active):hover {
+    background: var(--color-surface);
+  }
 }
 
 .settings-scale-controls {
@@ -1970,11 +2096,6 @@ button.empty-state:active,
   display: grid;
   gap: var(--spacing-sm);
   margin: var(--spacing-sm) 0 var(--spacing-md);
-}
-
-.preset-picker[hidden],
-#preset-section[hidden] {
-  display: none;
 }
 
 .preset-choice {

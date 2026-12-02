@@ -66,8 +66,8 @@ function buildDetailDOM() {
         <h1>Edit Sample</h1>
       </header>
       <form id="edit-sample-form">
-        <div class="form-field">
-          <label>Sample ID</label>
+        <div class="form-field" role="group" aria-labelledby="sample-id-label">
+          <span class="field-label" id="sample-id-label">Sample ID</span>
           <p id="edit-display-sample-id" class="readonly-value"></p>
         </div>
         <div class="form-field">
@@ -75,7 +75,7 @@ function buildDetailDOM() {
           <input type="datetime-local" id="edit-sample-datetime">
         </div>
         <div class="form-field" id="edit-gps-display">
-          <label>GPS Location</label>
+          <span class="field-label">GPS Location</span>
           <p id="edit-gps-value"></p>
         </div>
         <div id="edit-metadata-fields"></div>
@@ -286,13 +286,29 @@ describe('renderSampleDetail', () => {
     expect(document.getElementById('edit-history')).toBeNull();
   });
 
-  it('delete button reverts if not confirmed (first tap only)', async () => {
+  it('the first tap on Delete arms it and deletes nothing', async () => {
+    await renderSampleDetail('sample-1');
+    const btn = document.getElementById('delete-sample-btn');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(btn.classList.contains('confirming')).toBe(true);
+    expect(btn.textContent).toBe('Tap again to confirm');
+    expect(deleteSample).not.toHaveBeenCalled();
+  });
+
+  it('a Delete armed on one sample is not armed on the next sample opened', async () => {
     await renderSampleDetail('sample-1');
     const btn = document.getElementById('delete-sample-btn');
     btn.click();
 
-    await new Promise((r) => setTimeout(r, 0));
+    getSample.mockResolvedValue({ ...MOCK_SAMPLE, id: 'sample-2' });
+    await renderSampleDetail('sample-2');
 
+    expect(btn.classList.contains('confirming')).toBe(false);
+    expect(btn.textContent).toBe('Delete Sample');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
     expect(deleteSample).not.toHaveBeenCalled();
   });
 });
@@ -406,5 +422,40 @@ describe('renderSampleEdit', () => {
     await renderSampleEdit('sample-1');
     document.querySelector('[data-view="sample-edit"] .btn-back').click();
     expect(navigate).toHaveBeenCalledWith('#/sample/sample-1');
+  });
+
+  it('blocks saving when the date and time were cleared', async () => {
+    await renderSampleEdit('sample-1');
+    document.getElementById('edit-sample-datetime').value = '';
+
+    document.getElementById('edit-sample-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(updateSample).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('date and time'), 'error');
+  });
+
+  it('saves once when Save Changes is tapped twice', async () => {
+    let finishSave;
+    updateSample.mockReturnValue(new Promise((resolve) => { finishSave = resolve; }));
+    await renderSampleEdit('sample-1');
+    const form = document.getElementById('edit-sample-form');
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    finishSave();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(updateSample).toHaveBeenCalledTimes(1);
+  });
+
+  it('the keyboard Enter key in a field does not save the changes', async () => {
+    await renderSampleEdit('sample-1');
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+
+    document.getElementById('edit-sample-datetime').dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
   });
 });
