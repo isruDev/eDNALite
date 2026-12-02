@@ -27,10 +27,20 @@ export const RELOAD_GUARD_MS = 30000;
 export const SKIP_WAITING_MESSAGE = Object.freeze({ type: 'SKIP_WAITING' });
 
 /**
+ * Worker that controlled the page when this module was evaluated, which is
+ * before app.js awaits register(). A new version found by the browser's own
+ * check on page load can take control during that await; comparing against
+ * this value still catches it.
+ */
+const CONTROLLER_AT_LOAD = globalThis.navigator?.serviceWorker?.controller ?? null;
+
+/**
  * Replacements for browser globals, for tests.
  *
  * @typedef {Object} UpdateDeps
  * @property {ServiceWorkerContainer} [container] - Defaults to navigator.serviceWorker.
+ * @property {ServiceWorker|null} [initialController] - Worker that served this page.
+ *   Defaults to the controller seen at module load, else container.controller.
  * @property {() => void} [reload] - Defaults to window.location.reload().
  * @property {Pick<Storage, 'getItem'|'setItem'>} [storage] - Defaults to window.sessionStorage.
  * @property {() => number} [now] - Defaults to Date.now().
@@ -95,12 +105,13 @@ function requestUpdateCheck(registration) {
  */
 export function watchForUpdates(registration, {
   container = navigator.serviceWorker,
+  initialController = CONTROLLER_AT_LOAD ?? container.controller,
   reload = () => window.location.reload(),
   storage,
   now = () => Date.now(),
 } = {}) {
   /** Worker that served this page; null until the first install claims it. */
-  let knownController = container.controller;
+  let knownController = initialController;
   let updateReady = false;
   let reloading = false;
   /** @type {(() => void)|null} */

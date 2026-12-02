@@ -205,6 +205,20 @@ describe('reloading into the new version', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('reloads at startup when the new version took control before the watch started', () => {
+    const container = fakeContainer(fakeWorker());
+    const reload = vi.fn();
+    cleanups.push(updates.watchForUpdates(fakeRegistration(), { container, reload, initialController: fakeWorker() }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reload at startup on a first visit whose worker took control before the watch started', () => {
+    const container = fakeContainer(fakeWorker());
+    const reload = vi.fn();
+    cleanups.push(updates.watchForUpdates(fakeRegistration(), { container, reload, initialController: null }));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('does not reload on coming back on screen when the version is unchanged', () => {
     const { reload } = start();
     setVisibility('visible');
