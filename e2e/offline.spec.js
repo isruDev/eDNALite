@@ -2,10 +2,40 @@
 // The installed app with no network: every file comes from the service worker cache.
 import { readdirSync } from 'node:fs';
 import {
-  test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
+  test as base, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
   openApp, createProject, addSample, openSampleDetail, detailValue, fillFields,
   stubShare, exportAs, parseCsv, readSqliteTable, openFromMore, waitForServiceWorker, GITHUB_API,
+  startAppServer,
 } from './helpers.js';
+
+// "Offline" here is a web server that has stopped, as when a phone leaves
+// coverage. Playwright's own offline switch (context.setOffline) cannot be
+// used: in WebKit it also blocks the responses the service worker would give
+// from its cache, which a real offline phone does not do.
+const test = base.extend({
+  /**
+   * A web server for this test alone, so the test can stop it.
+   *
+   * @param {object} _fixtures - Unused.
+   * @param {(server: { origin: string, stop: () => Promise<void> }) => Promise<void>} use - Runs the test.
+   * @returns {Promise<void>} Resolves after the test, with the server stopped.
+   */
+  appServer: async ({}, use) => {
+    const server = await startAppServer();
+    await use(server);
+    await server.stop();
+  },
+  /**
+   * Points page.goto('/') and new pages at the test's own server.
+   *
+   * @param {{ appServer: { origin: string } }} fixtures - The test's server.
+   * @param {(baseURL: string) => Promise<void>} use - Runs the test.
+   * @returns {Promise<void>}
+   */
+  baseURL: async ({ appServer }, use) => {
+    await use(appServer.origin);
+  },
+});
 
 // The Changelog asks GitHub for commits and falls back to its saved copy when
 // that request fails, so the one failed request offline is to GitHub.
@@ -30,7 +60,7 @@ const SCRIPTS = [...filesIn('js', '.js'), ...filesIn('js/views', '.js'), ...file
 /** Everything the app needs offline. */
 const APP_FILES = ['/', '/index.html', '/css/style.css', '/manifest.json', '/lib/sql-wasm.wasm', ...SCRIPTS];
 
-test('offline: reload, create a project, save and edit a sample, export, open every screen', async ({ page, context, baseURL }) => {
+test('offline: reload, create a project, save and edit a sample, export, open every screen', async ({ page, context, baseURL, appServer }) => {
   await stubShare(page, 'download');
   await openApp(page);
   await waitForServiceWorker(page);
@@ -44,7 +74,9 @@ test('offline: reload, create a project, save and edit a sample, export, open ev
 
   // Offline, the GitHub request must really fail so the Changelog's saved-copy fallback runs.
   await context.unroute(GITHUB_API);
-  await context.setOffline(true);
+  await context.route(GITHUB_API, (route) => route.abort('internetdisconnected'));
+  await appServer.stop();
+  await expect(fetch(baseURL), 'the stopped server refuses connections').rejects.toThrow();
   /** @type {Map<string, { fromServiceWorker: boolean, status: number }>} */
   const served = new Map();
   /** @type {string[]} */
@@ -60,7 +92,6 @@ test('offline: reload, create a project, save and edit a sample, export, open ev
 
   await page.reload();
   await expect(page.locator('#new-project-btn')).toBeVisible();
-  expect(await page.evaluate(() => navigator.onLine)).toBe(false);
 
   await createProject(page, { title: 'Offline Lake', preset: 'aquatic', customFields: [{ name: 'Weather' }] });
   await addSample(page, 'OFF-001', { ...PRESET_REQUIRED.aquatic, ph: '7.1' });

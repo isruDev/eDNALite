@@ -8,6 +8,9 @@ import initSqlJs from 'sql.js';
 /** Phone viewport used by the field-condition specs. */
 export const PHONE_VIEWPORT = { width: 390, height: 844 };
 
+/** Longest wait (ms) for a download to start after its trigger; a third of the test timeout. */
+const DOWNLOAD_WAIT_MS = 10000;
+
 /** Name of the app's IndexedDB database (must match DB_NAME in js/db.js). */
 export const DB_NAME = 'edna-logger';
 
@@ -91,6 +94,7 @@ export const test = base.extend({
 });
 
 export { expect };
+export { startAppServer } from './app-server.js';
 
 /**
  * Opens the app and waits for the home screen.
@@ -310,16 +314,80 @@ export async function sharedFiles(page) {
 }
 
 /**
+ * Records every text the app copies to the clipboard, before the app loads.
+ * The real clipboard write still runs, so a write the browser refuses still
+ * fails in the app.
+ *
+ * @param {import('@playwright/test').Page} page - Page that has not loaded the app yet.
+ * @returns {Promise<void>} The page gets window.__copied, oldest text first.
+ * @remarks Reading the clipboard back (navigator.clipboard.readText) needs a
+ * permission only Chromium can grant, so tests read window.__copied through
+ * copiedText() instead. Chromium also gets the clipboard-write permission,
+ * which headless Chromium does not give by default.
+ * @example
+ * await recordClipboard(page);
+ */
+export async function recordClipboard(page) {
+  const context = page.context();
+  if (context.browser()?.browserType().name() === 'chromium') {
+    await context.grantPermissions(['clipboard-write']);
+  }
+  await page.addInitScript(() => {
+    window.__copied = [];
+    const writeText = Clipboard.prototype.writeText;
+    Clipboard.prototype.writeText = async function recordingWriteText(text) {
+      await writeText.call(this, text);
+      window.__copied.push(text);
+    };
+  });
+}
+
+/**
+ * Returns the text the app copied last.
+ *
+ * @param {import('@playwright/test').Page} page - Page prepared with recordClipboard(page).
+ * @returns {Promise<string|undefined>} The last copied text, or undefined when nothing was copied.
+ * @example
+ * expect(await copiedText(page)).toContain('eDNALite');
+ */
+export async function copiedText(page) {
+  return page.evaluate(() => window.__copied.at(-1));
+}
+
+/**
+ * Parks the pointer where it hovers nothing and waits for running CSS
+ * transitions to finish, so computed styles are the resting styles.
+ *
+ * @param {import('@playwright/test').Page} page - Playwright page.
+ * @returns {Promise<void>}
+ * @remarks WebKit keeps :hover on the last clicked element until the pointer
+ * moves, and a style read during a transition returns an in-between value.
+ * @example
+ * await settleStyles(page);
+ */
+export async function settleStyles(page) {
+  const viewport = page.viewportSize();
+  if (viewport) await page.mouse.move(viewport.width - 1, viewport.height - 1);
+  await page.evaluate(() => Promise.all(
+    document.getAnimations()
+      .filter((animation) => animation instanceof CSSTransition)
+      .map((animation) => animation.finished.catch(() => undefined)),
+  ));
+}
+
+/**
  * Runs an action that starts a download and returns the downloaded file.
  *
  * @param {import('@playwright/test').Page} page - Playwright page.
  * @param {() => Promise<unknown>} trigger - Action that starts the download.
  * @returns {Promise<{ filename: string, buffer: Buffer }>} Suggested filename and file contents.
+ * @throws {Error} If no download starts within DOWNLOAD_WAIT_MS. The limit is below the
+ *   test timeout so a missing download is an ordinary failure, which test.fail() can expect.
  * @example
  * const { filename, buffer } = await captureDownload(page, () => page.click('#share-template-btn'));
  */
 export async function captureDownload(page, trigger) {
-  const [download] = await Promise.all([page.waitForEvent('download'), trigger()]);
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: DOWNLOAD_WAIT_MS }), trigger()]);
   return { filename: download.suggestedFilename(), buffer: await readFile(await download.path()) };
 }
 

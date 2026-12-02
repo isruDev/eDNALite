@@ -9,7 +9,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: `python -m http.server ${PORT}`,
+    command: `node e2e/app-server.js ${PORT}`,
     port: PORT,
     reuseExistingServer: true,
   },
