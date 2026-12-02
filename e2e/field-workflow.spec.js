@@ -311,7 +311,7 @@ test.describe('Scan, photo, and save', () => {
       await page.click('#sample-form button[type="submit"]');
 
       const dialog = page.getByRole('dialog', { name: 'Save the photo to this phone' });
-      await expect(dialog.locator('.file-dialog-name')).toHaveText('Refused_Photo_RP-001.jpg');
+      await expect(dialog.locator('.choice-dialog-name')).toHaveText('Refused_Photo_RP-001.jpg');
       await expect(dialog.getByRole('button')).toHaveText(['Save photo', 'Not now']);
       await dialog.getByRole('button', { name: 'Not now' }).click();
 
@@ -349,7 +349,7 @@ test.describe('Scan, photo, and save', () => {
 
       await takePhoto(page, () => page.click('#add-photo-detail-btn'));
       const dialog = page.getByRole('dialog', { name: 'Save the photo to this phone' });
-      await expect(dialog.locator('.file-dialog-name')).toHaveText('Retake_Refused_RR-001.jpg');
+      await expect(dialog.locator('.choice-dialog-name')).toHaveText('Retake_Refused_RR-001.jpg');
       const file = await captureDownload(page, () => dialog.getByRole('button', { name: 'Save photo' }).click());
       expect(file.filename).toBe('Retake_Refused_RR-001.jpg');
       await expect(toast(page, 'Photo added')).toBeVisible();

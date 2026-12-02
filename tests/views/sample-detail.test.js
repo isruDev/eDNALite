@@ -242,9 +242,9 @@ describe('renderSampleDetail', () => {
     await renderSampleDetail('sample-1');
 
     document.getElementById('retake-photo-detail-btn').click();
-    await vi.waitFor(() => expect(document.getElementById('file-dialog-title')).not.toBeNull());
-    expect(document.getElementById('file-dialog-title').textContent).toBe('Save the photo to this phone');
-    expect(document.querySelector('.file-dialog-name').textContent).toBe('River_Study_S-001.jpg');
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')).not.toBeNull());
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Save the photo to this phone');
+    expect(document.querySelector('.choice-dialog-name').textContent).toBe('River_Study_S-001.jpg');
     expect(updateSample).not.toHaveBeenCalled();
 
     [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Save photo').click();
@@ -260,7 +260,7 @@ describe('renderSampleDetail', () => {
     await renderSampleDetail('sample-1');
 
     document.getElementById('add-photo-detail-btn').click();
-    await vi.waitFor(() => expect(document.getElementById('file-dialog-title')).not.toBeNull());
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')).not.toBeNull());
     [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Not now').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
 

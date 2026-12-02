@@ -300,8 +300,8 @@ describe('template sharing', () => {
     await document.getElementById('share-template-btn').onclick();
 
     const dialog = document.querySelector('.modal-dialog');
-    expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
-    expect(dialog.querySelector('.file-dialog-name').textContent).toBe('Test_Project_template.json');
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Saved to Downloads');
+    expect(dialog.querySelector('.choice-dialog-name').textContent).toBe('Test_Project_template.json');
     expect(dialog.textContent).toContain('Downloads folder');
     expect([...dialog.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Done']);
     expect(showToast).not.toHaveBeenCalledWith(expect.stringMatching(/template/i), 'error');

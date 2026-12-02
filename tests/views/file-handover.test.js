@@ -56,7 +56,7 @@ describe('showFileDialog', () => {
     expect(dialog.getAttribute('role')).toBe('dialog');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Saved to Downloads');
-    expect(dialog.querySelector('.file-dialog-name').textContent).toBe('Lake.db');
+    expect(dialog.querySelector('.choice-dialog-name').textContent).toBe('Lake.db');
     expect(dialog.textContent).toContain('Some text.');
   });
 
@@ -151,8 +151,8 @@ describe('reportHandover', () => {
     const done = reportHandover(SHARE_OUTCOME.REFUSED_DOWNLOADED, 'Lake.db', { refusedMessage: 'Why it happened.' });
     await settle();
 
-    expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
-    expect(document.querySelector('.file-dialog-name').textContent).toBe('Lake.db');
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Saved to Downloads');
+    expect(document.querySelector('.choice-dialog-name').textContent).toBe('Lake.db');
     expect(document.querySelector('.modal-dialog').textContent).toContain('Why it happened.');
     expect(showToast).not.toHaveBeenCalled();
 
@@ -189,9 +189,9 @@ describe('savePhotoOrAsk', () => {
     const saved = savePhotoOrAsk(PHOTO);
     await settle();
 
-    expect(document.getElementById('file-dialog-title').textContent).toBe('Save the photo to this phone');
-    expect(document.querySelector('.file-dialog-name').textContent).toBe('Lake_S-1.jpg');
-    expect(document.querySelector('.modal-dialog p:not(.file-dialog-name)').textContent).not.toMatch(/storage/i);
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Save the photo to this phone');
+    expect(document.querySelector('.choice-dialog-name').textContent).toBe('Lake_S-1.jpg');
+    expect(document.querySelector('.modal-dialog p:not(.choice-dialog-name)').textContent).not.toMatch(/storage/i);
     expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent)).toEqual(['Save photo', 'Not now']);
 
     dialogButton('Save photo').click();

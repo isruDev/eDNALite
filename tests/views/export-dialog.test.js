@@ -209,8 +209,8 @@ describe('export when the phone cannot share the file', () => {
 
     expect(document.querySelectorAll('.modal-overlay')).toHaveLength(1);
     expect(document.getElementById('export-dialog-title')).toBeNull();
-    expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
-    expect(document.querySelector('.file-dialog-name').textContent).toBe('River_Study_1_2026-03-17_100000.db');
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Saved to Downloads');
+    expect(document.querySelector('.choice-dialog-name').textContent).toBe('River_Study_1_2026-03-17_100000.db');
     expect(document.querySelector('.modal-dialog').textContent)
       .toContain("This phone can't share .db files. The CSV has the same data and can be shared.");
     expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent))
@@ -241,7 +241,7 @@ describe('export when the phone cannot share the file', () => {
 
     await exportWith('Export CSV');
 
-    expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Saved to Downloads');
     expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent)).toEqual(['Done']);
   });
 

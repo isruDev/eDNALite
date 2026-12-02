@@ -245,7 +245,7 @@ test.describe('Share sheet', () => {
 
       const dialog = page.getByRole('dialog', { name: 'Saved to Downloads' });
       await expect(dialog).toBeVisible();
-      await expect(dialog.locator('.file-dialog-name')).toHaveText(`${EXPORT_NAME}.db`);
+      await expect(dialog.locator('.choice-dialog-name')).toHaveText(`${EXPORT_NAME}.db`);
       await expect(dialog).toContainText("This phone can't share .db files. The CSV has the same data and can be shared.");
       const csvButton = dialog.getByRole('button', { name: 'Share as CSV instead' });
       const doneButton = dialog.getByRole('button', { name: 'Done' });
@@ -286,7 +286,7 @@ test.describe('Share sheet', () => {
       expect(JSON.parse(file.buffer.toString('utf8')).format).toBe('ednalite-template');
 
       const dialog = page.getByRole('dialog', { name: 'Saved to Downloads' });
-      await expect(dialog.locator('.file-dialog-name')).toHaveText('Refused_Lake_template.json');
+      await expect(dialog.locator('.choice-dialog-name')).toHaveText('Refused_Lake_template.json');
       await expect(dialog).toContainText('Downloads folder');
       await expect(dialog.getByRole('button')).toHaveText(['Done']);
       await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);

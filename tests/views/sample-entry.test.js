@@ -563,10 +563,10 @@ describe('renderEntryForm', () => {
     await renderEntryForm('proj-1', [], 'S-100', undefined, photo, 'River Study');
 
     document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
-    await vi.waitFor(() => expect(document.getElementById('file-dialog-title')).not.toBeNull());
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')).not.toBeNull());
 
     expect(createSample).toHaveBeenCalledTimes(1);
-    expect(document.getElementById('file-dialog-title').textContent).toBe('Save the photo to this phone');
+    expect(document.getElementById('choice-dialog-title').textContent).toBe('Save the photo to this phone');
     expect(navigate).not.toHaveBeenCalled();
 
     [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Save photo').click();
@@ -583,7 +583,7 @@ describe('renderEntryForm', () => {
     await renderEntryForm('proj-1', [], 'S-100', undefined, photo, 'River Study');
 
     document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
-    await vi.waitFor(() => expect(document.getElementById('file-dialog-title')).not.toBeNull());
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')).not.toBeNull());
     [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Not now').click();
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
 

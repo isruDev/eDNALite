@@ -4,7 +4,7 @@
 import { showToast } from '../ui.js';
 import { SHARE_OUTCOME } from '../file-share.js';
 import { savePhotoToDevice } from '../photo.js';
-import { trapModal } from './more-modal.js';
+import { showChoiceDialog } from './choice-dialog.js';
 
 /** Sentence for a refused share whose file is now in the Downloads folder. */
 export const IN_DOWNLOADS_MESSAGE = 'The file is in the Downloads folder on this phone.';
@@ -21,21 +21,6 @@ export const IN_DOWNLOADS_MESSAGE = 'The file is in the Downloads folder on this
  */
 
 /**
- * Builds a full-width dialog button.
- *
- * @param {string} text - Button label.
- * @param {string} className - 'btn-primary' or 'btn-secondary'.
- * @returns {HTMLButtonElement} The button.
- */
-function dialogButton(text, className) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = className;
-  btn.textContent = text;
-  return btn;
-}
-
-/**
  * Shows a modal dialog about one file, which stays open until the user taps
  * one of its buttons (or dismisses it with Escape, the backdrop, or Back).
  *
@@ -45,82 +30,20 @@ function dialogButton(text, className) {
  *   closes: acted is true and result holds run()'s value when the action
  *   button was tapped, otherwise acted is false.
  * @throws {unknown} Rejects with the error of a failed action.
- * @remarks Uses trapModal for focus, Escape, backdrop and route-change
- * dismissal. The dialog is removed before run() starts, so run() may open
- * another dialog; run() is still called synchronously inside the tap, which
- * keeps the user activation that navigator.share needs.
+ * @remarks A choice dialog (showChoiceDialog) with the file name line: the
+ * action, when given, is the primary button and runs inside the tap.
  * @example
  * const { acted } = await showFileDialog({ title: 'Saved to Downloads', fileName: 'Lake.db', message: IN_DOWNLOADS_MESSAGE, closeLabel: 'Done' });
  */
-export function showFileDialog({ title, fileName, message, closeLabel, action }) {
-  return new Promise((resolve, reject) => {
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-
-    const dialog = document.createElement('div');
-    dialog.className = 'modal-dialog file-dialog';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-labelledby', 'file-dialog-title');
-
-    const heading = document.createElement('h2');
-    heading.id = 'file-dialog-title';
-    heading.textContent = title;
-
-    const nameEl = document.createElement('p');
-    nameEl.className = 'file-dialog-name';
-    nameEl.textContent = fileName;
-
-    const messageEl = document.createElement('p');
-    messageEl.textContent = message;
-
-    const btnRow = document.createElement('div');
-    btnRow.className = 'modal-btn-row';
-    const closeBtn = dialogButton(closeLabel, action ? 'btn-secondary' : 'btn-primary');
-    if (action) {
-      const actionBtn = dialogButton(action.label, 'btn-primary');
-      actionBtn.addEventListener('click', () => {
-        close();
-        let pending;
-        try {
-          pending = action.run();
-        } catch (err) {
-          reject(err);
-          return;
-        }
-        Promise.resolve(pending).then((result) => resolve({ acted: true, result }), reject);
-      });
-      btnRow.appendChild(actionBtn);
-    }
-    btnRow.appendChild(closeBtn);
-
-    dialog.append(heading, nameEl, messageEl, btnRow);
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-
-    /**
-     * Removes the dialog and releases the modal trap.
-     *
-     * @returns {void}
-     */
-    function close() {
-      overlay.remove();
-      release();
-    }
-
-    /**
-     * Closes the dialog without running the action.
-     *
-     * @returns {void}
-     */
-    function dismiss() {
-      close();
-      resolve({ acted: false });
-    }
-
-    const release = trapModal(overlay, dialog, dismiss);
-    closeBtn.addEventListener('click', dismiss);
+export async function showFileDialog({ title, fileName, message, closeLabel, action }) {
+  /** @type {Array<import('./choice-dialog.js').Choice<'act'|'close', T>>} */
+  const choices = [];
+  if (action) choices.push({ label: action.label, value: 'act', primary: true, run: action.run });
+  choices.push({ label: closeLabel, value: 'close', primary: !action });
+  const { value, result } = await showChoiceDialog({
+    title, fileName, message, choices, dismissValue: 'close', className: 'file-dialog',
   });
+  return value === 'act' ? { acted: true, result } : { acted: false };
 }
 
 /**
