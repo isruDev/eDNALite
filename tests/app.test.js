@@ -21,6 +21,10 @@ vi.mock('../js/views/sample-detail.js', () => ({ renderSampleDetail: vi.fn(), re
 vi.mock('../js/views/offline-guide.js', () => ({ renderOfflineGuide: vi.fn() }));
 vi.mock('../js/views/about.js', () => ({ renderAbout: vi.fn() }));
 vi.mock('../js/views/changelog.js', () => ({ renderChangelog: vi.fn() }));
+vi.mock('../js/modal-history.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  dropStaleModalEntries: vi.fn(),
+}));
 
 import { parseRoute, navigate, onRouteChange, init } from '../js/app.js';
 import { initDB, requestPersistentStorage } from '../js/db.js';
@@ -36,6 +40,8 @@ import { renderSampleDetail, renderSampleEdit } from '../js/views/sample-detail.
 import { renderOfflineGuide } from '../js/views/offline-guide.js';
 import { renderAbout } from '../js/views/about.js';
 import { renderChangelog } from '../js/views/changelog.js';
+import { openModalEntry, dropStaleModalEntries, resetModalHistory } from '../js/modal-history.js';
+import { installFakeHistory } from './support/fake-history.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -79,6 +85,21 @@ describe('navigate', () => {
   it('sets the location hash', () => {
     navigate('#/project/abc-123');
     expect(window.location.hash).toBe('#/project/abc-123');
+  });
+
+  it('removes an open modal history entry before it changes the route', async () => {
+    const fake = installFakeHistory();
+    try {
+      openModalEntry(vi.fn());
+      navigate('#/project/abc-123');
+      await fake.settle();
+      expect(window.history.go).toHaveBeenCalledWith(-1);
+      expect(fake.index()).toBe(0);
+      expect(window.location.hash).toBe('#/project/abc-123');
+    } finally {
+      resetModalHistory();
+      vi.restoreAllMocks();
+    }
   });
 });
 
@@ -144,6 +165,11 @@ describe('init', () => {
     expect(applyScale).toHaveBeenCalledTimes(1);
     expect(startGpsWatch).toHaveBeenCalledTimes(1);
     expect(renderAbout).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes modal history entries left by a reload', async () => {
+    await init();
+    expect(dropStaleModalEntries).toHaveBeenCalledTimes(1);
   });
 
   it('asks the browser to keep the stored data', async () => {

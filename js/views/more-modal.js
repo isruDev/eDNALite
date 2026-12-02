@@ -5,23 +5,27 @@ import { projectSchema } from '../field-model.js';
 import { TEMPLATES } from '../templates.js';
 import { parseTemplateFile, TemplateFileError } from '../template-share.js';
 import { pickFile, showToast } from '../ui.js';
+import { openModalEntry, closeModalEntry, goToRoute } from '../modal-history.js';
 
 /** Selector for the controls the Tab key can reach inside a dialog. */
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
 /**
  * Makes an overlay that is already in the page behave as a modal: focus moves
- * into the dialog and Tab stays inside it, Escape, a tap on the backdrop, and
- * a route change dismiss it, and the page behind does not scroll.
+ * into the dialog and Tab stays inside it, Escape, a tap on the backdrop, the
+ * device Back button, and a route change dismiss it, and the page behind does
+ * not scroll.
  *
  * @param {HTMLElement} overlay - Full-screen backdrop that contains the dialog.
  * @param {HTMLElement} dialog - The dialog box (role="dialog").
  * @param {() => void} onDismiss - Closes the dialog. Must call the returned release function.
- * @returns {() => void} Release function: removes the listeners, unlocks page
- *   scrolling, and returns focus to the element that had it before.
- * @remarks The route-change dismissal covers the Android back button and the
- * iOS back swipe, which change the view behind an open dialog. Scrolling is
- * locked by the `modal-open` class on body (css/style.css).
+ * @returns {() => void} Release function: removes the listeners and the
+ *   modal's history entry, unlocks page scrolling, and returns focus to the
+ *   element that had it before.
+ * @remarks The modal adds a history entry (js/modal-history.js), so the
+ * Android back button and the iOS back swipe close only the modal and the page
+ * behind it stays. Scrolling is locked by the `modal-open` class on body
+ * (css/style.css).
  * @example
  * const release = trapModal(overlay, dialog, () => { overlay.remove(); release(); });
  */
@@ -75,25 +79,27 @@ export function trapModal(overlay, dialog, onDismiss) {
   document.body.classList.add('modal-open');
   dialog.tabIndex = -1;
   dialog.focus();
+  const historyEntry = openModalEntry(onDismiss);
 
   return () => {
     document.removeEventListener('keydown', onKeydown);
     window.removeEventListener('hashchange', onDismiss);
+    closeModalEntry(historyEntry);
     document.body.classList.remove('modal-open');
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   };
 }
 
 /**
- * Navigates to a hash route by setting window.location.hash directly.
+ * Navigates to a hash route after the menu's history entry is removed.
  *
  * @param {string} hash - The target hash, e.g. '#/about'.
  * @returns {void}
  * @remarks app.js imports this module, so importing navigate() from app.js
- * would be a circular import.
+ * would be a circular import; both use goToRoute.
  */
 function navigateTo(hash) {
-  window.location.hash = hash;
+  goToRoute(hash);
 }
 
 /**
