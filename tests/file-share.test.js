@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { shareOrDownloadFile, DOWNLOAD_SETTLE_MS } from '../js/file-share.js';
+import { shareOrDownloadFile, DOWNLOAD_SETTLE_MS, SHARE_OUTCOME } from '../js/file-share.js';
 
 const FILE = new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' });
 
@@ -39,7 +39,7 @@ describe('shareOrDownloadFile', () => {
     const share = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { canShare: (data) => data.files?.[0] === FILE, share });
 
-    await shareOrDownloadFile(FILE);
+    await expect(shareOrDownloadFile(FILE)).resolves.toBe(SHARE_OUTCOME.SHARED);
 
     expect(share).toHaveBeenCalledWith({ files: [FILE] });
     expect(downloads).toEqual([]);
@@ -51,7 +51,7 @@ describe('shareOrDownloadFile', () => {
   ])('downloads the file when %s', async (_case, fakeNavigator) => {
     vi.stubGlobal('navigator', fakeNavigator);
 
-    await downloadWithFakeTimers(FILE);
+    await expect(downloadWithFakeTimers(FILE)).resolves.toBe(SHARE_OUTCOME.DOWNLOADED);
 
     expect(downloads).toEqual([{ download: 'samples.csv', href: 'blob:mock-url', attached: true }]);
     expect(document.querySelector('a[download]')).toBeNull();
@@ -90,12 +90,49 @@ describe('shareOrDownloadFile', () => {
     const share = vi.fn().mockRejectedValue(new DOMException('User cancelled', 'AbortError'));
     vi.stubGlobal('navigator', { canShare: () => true, share });
 
-    await expect(shareOrDownloadFile(FILE)).resolves.toBeUndefined();
+    await expect(shareOrDownloadFile(FILE)).resolves.toBe(SHARE_OUTCOME.DISMISSED);
     expect(downloads).toEqual([]);
   });
 
+  it('downloads the file instead when the browser refuses to share it (Chrome Android and .db/.json)', async () => {
+    const refused = new DOMException('Permission denied', 'NotAllowedError');
+    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockRejectedValue(refused) });
+
+    await expect(downloadWithFakeTimers(FILE)).resolves.toBe(SHARE_OUTCOME.REFUSED_DOWNLOADED);
+
+    expect(downloads).toEqual([{ download: 'samples.csv', href: 'blob:mock-url', attached: true }]);
+  });
+
+  it('waits for a refused-then-downloaded file to start, like any other download', async () => {
+    const refused = new DOMException('Permission denied', 'NotAllowedError');
+    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockRejectedValue(refused) });
+    let settled = false;
+
+    const done = shareOrDownloadFile(FILE).then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_SETTLE_MS - 1);
+    expect(downloads).toHaveLength(1);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(settled).toBe(true);
+  });
+
+  it('reports a refused share without downloading when the caller asks for no download', async () => {
+    const refused = new DOMException('Permission denied', 'NotAllowedError');
+    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockRejectedValue(refused) });
+
+    await expect(shareOrDownloadFile(FILE, { downloadIfRefused: false })).resolves.toBe(SHARE_OUTCOME.REFUSED);
+
+    expect(downloads).toEqual([]);
+  });
+
+  it('names five distinct outcomes in a frozen object', () => {
+    expect(new Set(Object.values(SHARE_OUTCOME)).size).toBe(5);
+    expect(Object.isFrozen(SHARE_OUTCOME)).toBe(true);
+  });
+
   it.each([
-    ['the browser refuses to open the share sheet', new DOMException('No user gesture', 'NotAllowedError')],
     ['the share target fails', new DOMException('Share target failed', 'DataError')],
     ['the failure is not a DOMException', new Error('Network failure')],
   ])('rejects, without downloading, when %s', async (_case, failure) => {

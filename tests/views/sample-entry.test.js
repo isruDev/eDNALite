@@ -476,7 +476,7 @@ describe('photo prompt after scan', () => {
     document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(savePhotoToDevice).toHaveBeenCalledWith(mockFile);
+    expect(savePhotoToDevice).toHaveBeenCalledWith(mockFile, { downloadIfRefused: false });
     expect(createSample).toHaveBeenCalledWith(
       'proj-1',
       expect.objectContaining({ photoFilename: 'River_Study_S-100.jpg' })
@@ -555,6 +555,39 @@ describe('renderEntryForm', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('photo was not saved'), 'warning');
     expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
     consoleError.mockRestore();
+  });
+
+  it('asks for a tap when the phone refuses the photo share; Save photo saves it and no warning shows', async () => {
+    savePhotoToDevice.mockResolvedValueOnce('refused').mockResolvedValueOnce('shared');
+    const photo = new File(['data'], 'River_Study_S-100.jpg', { type: 'image/jpeg' });
+    await renderEntryForm('proj-1', [], 'S-100', undefined, photo, 'River Study');
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(document.getElementById('file-dialog-title')).not.toBeNull());
+
+    expect(createSample).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('file-dialog-title').textContent).toBe('Save the photo to this phone');
+    expect(navigate).not.toHaveBeenCalled();
+
+    [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Save photo').click();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
+
+    expect(savePhotoToDevice).toHaveBeenLastCalledWith(photo);
+    expect(showToast).toHaveBeenCalledWith('Sample saved');
+    expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('photo was not saved'), 'warning');
+  });
+
+  it('warns that the photo was not saved when the user taps Not now', async () => {
+    savePhotoToDevice.mockResolvedValue('refused');
+    const photo = new File(['data'], 'River_Study_S-100.jpg', { type: 'image/jpeg' });
+    await renderEntryForm('proj-1', [], 'S-100', undefined, photo, 'River Study');
+
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(document.getElementById('file-dialog-title')).not.toBeNull());
+    [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Not now').click();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('photo was not saved'), 'warning');
   });
 
   it('saves a new sample on form submit', async () => {

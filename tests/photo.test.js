@@ -96,8 +96,19 @@ describe('savePhotoToDevice', () => {
     vi.stubGlobal('navigator', { canShare: () => true, share });
     const photo = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
 
-    await savePhotoToDevice(photo);
+    await expect(savePhotoToDevice(photo)).resolves.toBe('shared');
 
     expect(share).toHaveBeenCalledWith({ files: [photo] });
+  });
+
+  it('passes a refused share back to the caller, without downloading, when asked to', async () => {
+    const refused = new DOMException('Not a user tap', 'NotAllowedError');
+    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockRejectedValue(refused) });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const photo = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
+
+    await expect(savePhotoToDevice(photo, { downloadIfRefused: false })).resolves.toBe('refused');
+
+    expect(click).not.toHaveBeenCalled();
   });
 });

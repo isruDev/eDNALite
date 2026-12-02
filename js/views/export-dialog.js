@@ -6,6 +6,10 @@ import { showToast } from '../ui.js';
 import { generateCSV, generateSQLite, shareOrDownload } from '../export.js';
 import { sanitizeFilename } from '../util.js';
 import { trapModal } from './more-modal.js';
+import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
+
+/** Shown when the phone refused to share the .db file and downloaded it instead. */
+const SQLITE_REFUSED_MESSAGE = "This phone can't share .db files. The CSV has the same data and can be shared.";
 
 /**
  * Formats today's date in the device's time zone as YYYY-MM-DD, for export filenames.
@@ -55,7 +59,9 @@ function dialogButton(text, className) {
  * The dialog shows the sample count, the two export buttons, and Cancel. A
  * file goes to the share sheet when the browser can share files, otherwise it
  * is downloaded. The dialog closes after an export, whether it worked or not;
- * a failed export is reported with a toast.
+ * a failed export is reported with a toast, a download with a toast that names
+ * the file, and a refused share (downloaded instead) with a dialog that stays
+ * until tapped. For a refused .db file that dialog offers the CSV.
  *
  * @param {string} projectId - UUID of the project to export.
  * @returns {Promise<void>} Resolves when the dialog is showing, or when it is
@@ -127,7 +133,55 @@ export async function showExportDialog(projectId) {
   const release = trapModal(overlay, dialog, closeDialog);
 
   /**
-   * Builds one export file, hands it over, and closes the dialog.
+   * Builds one export file and hands it over. A failure is reported with a toast.
+   *
+   * @param {string} formatName - Format named in the error toast ('CSV' or 'SQLite').
+   * @param {string} extension - File extension without the dot.
+   * @param {string} mimeType - MIME type of the file.
+   * @param {() => string|Uint8Array|Promise<string|Uint8Array>} build - Produces the file content.
+   * @returns {Promise<{ name: string, outcome: import('../file-share.js').SHARE_OUTCOME }|null>}
+   *   The file name and what happened to the file, or null when the export failed.
+   */
+  async function handOver(formatName, extension, mimeType, build) {
+    const name = `${filename}.${extension}`;
+    try {
+      return { name, outcome: await shareOrDownload(await build(), name, mimeType) };
+    } catch (err) {
+      showToast(`${formatName} export failed. Tap Export Data to try again.`, 'error');
+      console.error(`${formatName} export error:`, err);
+      return null;
+    }
+  }
+
+  /**
+   * Tells the user where an exported file went. A refused .db share offers
+   * the CSV, which phones can share.
+   *
+   * @param {{ name: string, outcome: import('../file-share.js').SHARE_OUTCOME }} handed - Result of handOver.
+   * @returns {Promise<void>} Resolves when any dialog it shows has closed.
+   */
+  async function reportExport({ name, outcome }) {
+    const isSqlite = name.endsWith('.db');
+    await reportHandover(outcome, name, isSqlite
+      ? { refusedMessage: SQLITE_REFUSED_MESSAGE, action: { label: 'Share as CSV instead', run: shareCsvInstead } }
+      : { refusedMessage: IN_DOWNLOADS_MESSAGE });
+  }
+
+  /**
+   * Hands over the CSV export, then reports where it went.
+   *
+   * @returns {Promise<void>}
+   * @remarks Called inside the tap on "Share as CSV instead", so the share
+   * sheet still has the user activation it needs.
+   */
+  async function shareCsvInstead() {
+    const handed = await handOver('CSV', 'csv', 'text/csv', () => generateCSV(project, samples));
+    if (handed) await reportExport(handed);
+  }
+
+  /**
+   * Builds one export file, hands it over, closes the dialog, and then tells
+   * the user where the file went.
    *
    * @param {string} formatName - Format named in the error toast ('CSV' or 'SQLite').
    * @param {string} extension - File extension without the dot.
@@ -137,13 +191,9 @@ export async function showExportDialog(projectId) {
    */
   async function runExport(formatName, extension, mimeType, build) {
     exportButtons.forEach((btn) => { btn.disabled = true; });
-    try {
-      await shareOrDownload(await build(), `${filename}.${extension}`, mimeType);
-    } catch (err) {
-      showToast(`${formatName} export failed. Tap Export Data to try again.`, 'error');
-      console.error(`${formatName} export error:`, err);
-    }
+    const handed = await handOver(formatName, extension, mimeType, build);
     closeDialog();
+    if (handed) await reportExport(handed);
   }
 
   cancelBtn.addEventListener('click', closeDialog);

@@ -287,6 +287,29 @@ describe('template sharing', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/template/i), 'error');
   });
 
+  it('Share Template names the file in a toast after a plain download', async () => {
+    shareOrDownload.mockResolvedValueOnce('downloaded');
+    await renderProjectDashboard('proj-1');
+    await document.getElementById('share-template-btn').onclick();
+    expect(showToast).toHaveBeenCalledWith('Saved to Downloads: Test_Project_template.json');
+  });
+
+  it('Share Template refused and downloaded shows a dialog that stays until Done is tapped', async () => {
+    shareOrDownload.mockResolvedValueOnce('refused-downloaded');
+    await renderProjectDashboard('proj-1');
+    await document.getElementById('share-template-btn').onclick();
+
+    const dialog = document.querySelector('.modal-dialog');
+    expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
+    expect(dialog.querySelector('.file-dialog-name').textContent).toBe('Test_Project_template.json');
+    expect(dialog.textContent).toContain('Downloads folder');
+    expect([...dialog.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Done']);
+    expect(showToast).not.toHaveBeenCalledWith(expect.stringMatching(/template/i), 'error');
+
+    dialog.querySelector('button').click();
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+
   it('Copy Summary puts the metadata summary on the clipboard', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });

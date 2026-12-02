@@ -6,7 +6,8 @@ import { projectSchema } from '../field-model.js';
 import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField } from './metadata-inputs.js';
 import { showView, showToast, vibrate, clearElement, formatDate } from '../ui.js';
 import { navigate } from '../app.js';
-import { capturePhoto, savePhotoToDevice } from '../photo.js';
+import { capturePhoto } from '../photo.js';
+import { savePhotoOrAsk } from './file-handover.js';
 import { formatEditLogEntry } from '../edit-log.js';
 import { formatCoordinates } from '../util.js';
 import { wireTwoTapConfirm } from './project-dashboard.js';
@@ -128,15 +129,34 @@ export async function renderSampleDetail(sampleId) {
   photoBtn.className = 'btn-secondary';
   photoBtn.id = hasPhoto ? 'retake-photo-detail-btn' : 'add-photo-detail-btn';
   photoBtn.textContent = hasPhoto ? 'Retake Photo' : 'Add Photo';
+  /**
+   * Takes a photo, saves it to the device (asking for a tap if the phone
+   * refuses the share), then records its file name on the sample.
+   *
+   * @returns {Promise<void>} Resolves after the toast and re-render, or after
+   *   the photo is cancelled or not saved.
+   */
   photoBtn.onclick = async () => {
     const file = await capturePhoto(title, sample.sampleId);
     if (!file) return;
+    const notSaved = `Photo not saved to this phone. Tap ${photoBtn.textContent} to try again.`;
+    let saved;
     try {
-      await savePhotoToDevice(file);
+      saved = await savePhotoOrAsk(file);
+    } catch (err) {
+      showToast(notSaved, 'error');
+      console.error('Photo save error:', err);
+      return;
+    }
+    if (!saved) {
+      showToast(notSaved, 'warning');
+      return;
+    }
+    try {
       await updateSample(sampleId, { photoFilename: file.name });
     } catch (err) {
-      showToast('Photo not saved. Check the free storage on this device, then try again.', 'error');
-      console.error('Photo save error:', err);
+      showToast('Photo not recorded. Check the free storage on this device, then try again.', 'error');
+      console.error('Photo record error:', err);
       return;
     }
     showToast(hasPhoto ? 'Photo retaken' : 'Photo added');

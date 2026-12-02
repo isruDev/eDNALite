@@ -306,9 +306,13 @@ export function detailValue(page, label) {
  * exported files go.
  *
  * @param {import('@playwright/test').Page} page - Page that has not loaded the app yet.
- * @param {'download'|'share'|'abort'|'denied'} mode - 'download' removes file sharing
- *   (the app downloads); 'share' records shared files in window.__shared; 'abort'
- *   acts as a dismissed share sheet; 'denied' rejects with NotAllowedError.
+ * @param {'download'|'share'|'abort'|'denied'|'chrome-android'|'error'} mode -
+ *   'download' removes file sharing (the app downloads); 'share' records shared
+ *   files in window.__shared; 'abort' acts as a dismissed share sheet; 'denied'
+ *   rejects every file with NotAllowedError (iOS share without a tap);
+ *   'chrome-android' acts like Chrome on Android: canShare says yes to every
+ *   file, share() records text/csv and image/* files and rejects every other
+ *   type with NotAllowedError; 'error' rejects with DataError (share target failed).
  * @returns {Promise<void>}
  * @example
  * await stubShare(page, 'download');
@@ -320,12 +324,23 @@ export async function stubShare(page, mode) {
       Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
       return;
     }
+    /**
+     * Tells whether Chrome Android puts a file type on its share allowlist.
+     *
+     * @param {File} file - File passed to share().
+     * @returns {boolean} True for CSV and image files.
+     */
+    const chromeShares = (file) => file.type === 'text/csv' || file.type.startsWith('image/');
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
     Object.defineProperty(navigator, 'share', {
       configurable: true,
       value: async (data) => {
         if (shareMode === 'abort') throw new DOMException('Share canceled', 'AbortError');
         if (shareMode === 'denied') throw new DOMException('Permission denied', 'NotAllowedError');
+        if (shareMode === 'error') throw new DOMException('Share target failed', 'DataError');
+        if (shareMode === 'chrome-android' && !data.files.every(chromeShares)) {
+          throw new DOMException('Permission denied', 'NotAllowedError');
+        }
         for (const file of data.files) {
           window.__shared.push({
             name: file.name,

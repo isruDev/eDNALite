@@ -43,11 +43,14 @@ export async function capturePhoto(projectName, sampleId) {
  * Saves a photo to the device: share sheet when available, otherwise a download.
  *
  * @param {File} file - The photo file to save.
- * @returns {Promise<void>} Resolves when the share sheet closes or the download starts.
+ * @param {{ downloadIfRefused?: boolean }} [options] - Passed to
+ *   shareOrDownloadFile. Omit to download the photo when the share is refused.
+ * @returns {Promise<import('./file-share.js').SHARE_OUTCOME>} What happened
+ *   to the photo. Resolves when the share sheet closes or the download starts.
  * @throws {DOMException} Any share failure that shareOrDownloadFile does not handle.
  * @example
- * await savePhotoToDevice(photo);
+ * const outcome = await savePhotoToDevice(photo, { downloadIfRefused: false });
  */
-export async function savePhotoToDevice(file) {
-  await shareOrDownloadFile(file);
+export async function savePhotoToDevice(file, options) {
+  return shareOrDownloadFile(file, options);
 }

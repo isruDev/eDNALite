@@ -34,29 +34,73 @@ function downloadFile(file) {
 }
 
 /**
+ * What happened to a file handed to shareOrDownloadFile.
+ *
+ * - SHARED: the share sheet took the file.
+ * - DISMISSED: the share sheet opened and the user closed it without sharing.
+ * - DOWNLOADED: the browser cannot share files, so the file was downloaded.
+ * - REFUSED_DOWNLOADED: the browser said it could share the file, then refused
+ *   it (NotAllowedError), so the file was downloaded instead.
+ * - REFUSED: the browser refused the share and the caller asked for no download.
+ *
+ * @readonly
+ * @enum {string}
+ */
+export const SHARE_OUTCOME = Object.freeze({
+  SHARED: 'shared',
+  DISMISSED: 'dismissed',
+  DOWNLOADED: 'downloaded',
+  REFUSED_DOWNLOADED: 'refused-downloaded',
+  REFUSED: 'refused',
+});
+
+/**
+ * Downloads a file, then waits DOWNLOAD_SETTLE_MS so a route change right
+ * after cannot cancel the download in Safari.
+ *
+ * @param {File} file - The file to download.
+ * @returns {Promise<void>} Resolves when the download counts as started.
+ */
+async function downloadAndSettle(file) {
+  downloadFile(file);
+  await new Promise((resolve) => { setTimeout(resolve, DOWNLOAD_SETTLE_MS); });
+}
+
+/**
  * Shares a file through the Web Share API, or downloads it when the browser
- * cannot share files.
+ * cannot share it.
  *
  * @param {File} file - The file to hand over. Its name is the suggested filename.
- * @returns {Promise<void>} Resolves when the share sheet closes or the download starts.
- * @throws {DOMException} Any navigator.share failure other than the user closing the share sheet.
- * @remarks Closing the share sheet (AbortError) counts as done, not as an
- * error. A share the browser refuses (NotAllowedError) is thrown, so the
- * caller can tell the user the file was not saved. A download resolves
+ * @param {{ downloadIfRefused?: boolean }} [options] - downloadIfRefused
+ *   (default true): download the file when the browser refuses the share.
+ *   False returns SHARE_OUTCOME.REFUSED instead, so the caller can ask the
+ *   user for a tap and share again.
+ * @returns {Promise<SHARE_OUTCOME>} What happened to the file. Resolves when
+ *   the share sheet closes or the download starts.
+ * @throws {DOMException} Any navigator.share failure other than AbortError
+ *   (sheet closed) and NotAllowedError (share refused).
+ * @remarks Chrome Android says canShare is true for .db and .json files, then
+ * share() rejects them with NotAllowedError. iOS rejects a share that does not
+ * follow a user tap with the same error. A download resolves
  * DOWNLOAD_SETTLE_MS after the link click, so a caller that changes route next
  * does not cancel it in Safari.
  * @example
- * await shareOrDownloadFile(new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' }));
+ * const outcome = await shareOrDownloadFile(new File(['a,b\n1,2'], 'samples.csv', { type: 'text/csv' }));
+ * if (outcome === SHARE_OUTCOME.REFUSED_DOWNLOADED) showWhereTheFileWent();
  */
-export async function shareOrDownloadFile(file) {
-  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (err) {
-      if (err?.name !== 'AbortError') throw err;
-    }
-    return;
+export async function shareOrDownloadFile(file, { downloadIfRefused = true } = {}) {
+  if (typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
+    await downloadAndSettle(file);
+    return SHARE_OUTCOME.DOWNLOADED;
   }
-  downloadFile(file);
-  await new Promise((resolve) => { setTimeout(resolve, DOWNLOAD_SETTLE_MS); });
+  try {
+    await navigator.share({ files: [file] });
+    return SHARE_OUTCOME.SHARED;
+  } catch (err) {
+    if (err?.name === 'AbortError') return SHARE_OUTCOME.DISMISSED;
+    if (err?.name !== 'NotAllowedError') throw err;
+  }
+  if (!downloadIfRefused) return SHARE_OUTCOME.REFUSED;
+  await downloadAndSettle(file);
+  return SHARE_OUTCOME.REFUSED_DOWNLOADED;
 }

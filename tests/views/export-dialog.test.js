@@ -55,7 +55,7 @@ beforeEach(() => {
   getSamplesByProject.mockResolvedValue(SAMPLES);
   generateCSV.mockReturnValue('a,b');
   generateSQLite.mockResolvedValue(new Uint8Array([1, 2]));
-  shareOrDownload.mockResolvedValue(undefined);
+  shareOrDownload.mockResolvedValue('shared');
 });
 
 afterEach(() => {
@@ -158,6 +158,87 @@ describe('showExportDialog', () => {
     expect(shareOrDownload).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('SQLite export failed'), 'error');
     expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+});
+
+describe('export when the phone cannot share the file', () => {
+  /**
+   * Taps an export button and waits for the export to finish.
+   *
+   * @param {string} label - Export button label.
+   * @returns {Promise<void>}
+   */
+  async function exportWith(label) {
+    await showExportDialog('proj-1');
+    dialogButton(label).click();
+    await settle();
+  }
+
+  it('a plain CSV download names the file in a toast', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 2, 17, 10, 0));
+    shareOrDownload.mockResolvedValue('downloaded');
+
+    await exportWith('Export CSV');
+
+    expect(showToast).toHaveBeenCalledWith('Saved to Downloads: River_Study_1_2026-03-17.csv');
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+
+  it('a refused SQLite share that was downloaded shows a dialog that stays until tapped', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 2, 17, 10, 0));
+    shareOrDownload.mockResolvedValue('refused-downloaded');
+
+    await exportWith('Export SQLite');
+
+    expect(document.querySelectorAll('.modal-overlay')).toHaveLength(1);
+    expect(document.getElementById('export-dialog-title')).toBeNull();
+    expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
+    expect(document.querySelector('.file-dialog-name').textContent).toBe('River_Study_1_2026-03-17.db');
+    expect(document.querySelector('.modal-dialog').textContent)
+      .toContain("This phone can't share .db files. The CSV has the same data and can be shared.");
+    expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent))
+      .toEqual(['Share as CSV instead', 'Done']);
+    expect(showToast).not.toHaveBeenCalled();
+
+    dialogButton('Done').click();
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+
+  it('Share as CSV instead hands over the CSV built the same way as Export CSV', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 2, 17, 10, 0));
+    shareOrDownload.mockResolvedValueOnce('refused-downloaded').mockResolvedValueOnce('shared');
+    await exportWith('Export SQLite');
+
+    dialogButton('Share as CSV instead').click();
+    await settle();
+
+    expect(generateCSV).toHaveBeenCalledWith(PROJECT, SAMPLES);
+    expect(shareOrDownload).toHaveBeenLastCalledWith('a,b', 'River_Study_1_2026-03-17.csv', 'text/csv');
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('a refused CSV share that was downloaded gets the same dialog, without the CSV button', async () => {
+    shareOrDownload.mockResolvedValue('refused-downloaded');
+
+    await exportWith('Export CSV');
+
+    expect(document.getElementById('file-dialog-title').textContent).toBe('Saved to Downloads');
+    expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent)).toEqual(['Done']);
+  });
+
+  it('a failed CSV share from the dialog is reported', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    shareOrDownload.mockResolvedValueOnce('refused-downloaded').mockRejectedValueOnce(new Error('share failed'));
+    await exportWith('Export SQLite');
+
+    dialogButton('Share as CSV instead').click();
+    await settle();
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('CSV export failed'), 'error');
   });
 });
 

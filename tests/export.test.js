@@ -272,6 +272,12 @@ describe('shareOrDownload', () => {
     expect(new TextDecoder().decode(await readBytes(file))).toBe('a,b\n1,2');
   });
 
+  it('passes the share outcome back to the caller', async () => {
+    vi.stubGlobal('navigator', { canShare: () => true, share: vi.fn().mockResolvedValue(undefined) });
+
+    await expect(shareOrDownload('a,b', 'samples.csv', 'text/csv')).resolves.toBe('shared');
+  });
+
   it('keeps binary content byte for byte', async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { canShare: () => true, share });

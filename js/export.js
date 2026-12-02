@@ -219,12 +219,13 @@ export async function generateSQLite(project, samples, locateFile = () => './lib
  *   a Uint8Array for binary formats.
  * @param {string} filename - The suggested filename including extension.
  * @param {string} mimeType - MIME type string (e.g. 'text/csv').
- * @returns {Promise<void>} Resolves when the share sheet closes or the download starts.
+ * @returns {Promise<import('./file-share.js').SHARE_OUTCOME>} What happened to
+ *   the file. Resolves when the share sheet closes or the download starts.
  * @throws {Error} Any share failure that shareOrDownloadFile does not handle.
  * @example
  * await shareOrDownload(csvString, 'samples_2026-03-17.csv', 'text/csv');
- * await shareOrDownload(sqliteBytes, 'samples_2026-03-17.db', 'application/x-sqlite3');
+ * const outcome = await shareOrDownload(sqliteBytes, 'samples_2026-03-17.db', 'application/x-sqlite3');
  */
 export async function shareOrDownload(data, filename, mimeType) {
-  await shareOrDownloadFile(new File([data], filename, { type: mimeType }));
+  return shareOrDownloadFile(new File([data], filename, { type: mimeType }));
 }

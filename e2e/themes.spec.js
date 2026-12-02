@@ -2,7 +2,7 @@
 // Every key screen renders in light and dark, from the system setting and from the app setting.
 import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
-  openApp, beginSample, fillFields, saveSample, openSampleDetail, openFromMore, settleStyles,
+  openApp, beginSample, fillFields, saveSample, openSampleDetail, openFromMore, settleStyles, stubShare,
 } from './helpers.js';
 
 // WebKit can send a page's requests through the service worker's network path,
@@ -127,6 +127,7 @@ async function inspectKeyScreens(page) {
     results.push({ screen, ...(await inspectTheme(page)) });
   };
 
+  await stubShare(page, 'chrome-android');
   await openApp(page);
   await inspect('home, no projects');
 
@@ -169,6 +170,13 @@ async function inspectKeyScreens(page) {
   await expect(page.locator('.modal-dialog')).toBeVisible();
   await inspect('export dialog');
   await page.locator('.modal-dialog button', { hasText: 'Cancel' }).click();
+
+  // 'chrome-android' refuses the .db share, so the export ends in the "Saved to Downloads" dialog.
+  await page.click('#export-btn');
+  await page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click();
+  await expect(page.locator('.file-dialog')).toBeVisible();
+  await inspect('saved to Downloads dialog');
+  await page.locator('.file-dialog button', { hasText: 'Done' }).click();
 
   await openSampleDetail(page, 'TH-001');
   await page.click('#edit-sample-btn');
@@ -224,7 +232,7 @@ for (const { name, system, setting, dark } of THEME_CASES) {
 
     test('every key screen renders in the right theme with no errors', async ({ page }) => {
       const results = await inspectKeyScreens(page);
-      expect(results).toHaveLength(18);
+      expect(results).toHaveLength(19);
       const wrongTheme = results.filter((r) => (dark ? r.pageLuminance > 0.1 : r.pageLuminance < 0.7));
       expect(wrongTheme.map((r) => `${r.screen}: page background luminance ${r.pageLuminance.toFixed(2)}`)).toEqual([]);
     });

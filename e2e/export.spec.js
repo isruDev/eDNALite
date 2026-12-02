@@ -200,7 +200,7 @@ test.describe('Share sheet', () => {
     test.use({ allowedConsoleErrors: /CSV export error|SQLite export error/ });
 
     test('a share sheet error shows a message and keeps the samples', async ({ page }) => {
-      await stubShare(page, 'denied');
+      await stubShare(page, 'error');
       await buildExportProject(page);
       await page.click('#export-btn');
       await page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click();
@@ -211,6 +211,86 @@ test.describe('Share sheet', () => {
       await expect(page.locator('.modal-overlay')).toHaveCount(0);
       await expect(page.locator('.sample-card')).toHaveCount(2);
     });
+  });
+
+  test.describe('the phone refuses to share the file (Chrome Android)', () => {
+    test('SQLite downloads instead, and the dialog shares the CSV', async ({ page }) => {
+      await stubShare(page, 'chrome-android');
+      await buildExportProject(page);
+      await page.click('#export-btn');
+
+      const db = await captureDownload(page, () =>
+        page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click());
+      expect(db.filename).toBe('Export_Lake_2026-06-15.db');
+      expect((await readSqliteTable(db.buffer)).rows).toHaveLength(2);
+
+      const dialog = page.getByRole('dialog', { name: 'Saved to Downloads' });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.file-dialog-name')).toHaveText('Export_Lake_2026-06-15.db');
+      await expect(dialog).toContainText("This phone can't share .db files. The CSV has the same data and can be shared.");
+      const csvButton = dialog.getByRole('button', { name: 'Share as CSV instead' });
+      const doneButton = dialog.getByRole('button', { name: 'Done' });
+      for (const button of [csvButton, doneButton]) {
+        expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(48);
+      }
+      await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
+
+      await csvButton.click();
+      await expect(page.locator('.modal-overlay')).toHaveCount(0);
+      await expect.poll(async () => (await sharedFiles(page)).length).toBe(1);
+      const [csv] = await sharedFiles(page);
+      expect([csv.name, csv.type]).toEqual(['Export_Lake_2026-06-15.csv', 'text/csv']);
+      expect(parseCsv(csv.buffer).rows).toHaveLength(2);
+      await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
+    });
+
+    test('Done closes the SQLite dialog without sharing anything', async ({ page }) => {
+      await stubShare(page, 'chrome-android');
+      await buildExportProject(page);
+      await page.click('#export-btn');
+      await captureDownload(page, () => page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click());
+
+      await page.getByRole('dialog', { name: 'Saved to Downloads' }).getByRole('button', { name: 'Done' }).click();
+
+      await expect(page.locator('.modal-overlay')).toHaveCount(0);
+      expect(await sharedFiles(page)).toEqual([]);
+      await expect(page.locator('.sample-card')).toHaveCount(2);
+    });
+
+    test('Share Template downloads instead and says where the file went', async ({ page }) => {
+      await stubShare(page, 'chrome-android');
+      await openApp(page);
+      await createProject(page, { title: 'Refused Lake' });
+
+      const file = await captureDownload(page, () => page.click('#share-template-btn'));
+      expect(file.filename).toBe('Refused_Lake_template.json');
+      expect(JSON.parse(file.buffer.toString('utf8')).format).toBe('ednalite-template');
+
+      const dialog = page.getByRole('dialog', { name: 'Saved to Downloads' });
+      await expect(dialog.locator('.file-dialog-name')).toHaveText('Refused_Lake_template.json');
+      await expect(dialog).toContainText('Downloads folder');
+      await expect(dialog.getByRole('button')).toHaveText(['Done']);
+      await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
+
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    });
+
+    test('CSV export still opens the share sheet', async ({ page }) => {
+      await stubShare(page, 'chrome-android');
+      await buildExportProject(page);
+      await page.click('#export-btn');
+      await page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click();
+      await expect(page.locator('.modal-overlay')).toHaveCount(0);
+      expect((await sharedFiles(page)).map((f) => f.name)).toEqual(['Export_Lake_2026-06-15.csv']);
+    });
+  });
+
+  test('a plain CSV download names the file in a toast', async ({ page }) => {
+    await stubShare(page, 'download');
+    await buildExportProject(page);
+    await exportAs(page, 'CSV');
+    await expect(toast(page, 'Saved to Downloads: Export_Lake_2026-06-15.csv')).toBeVisible();
   });
 });
 

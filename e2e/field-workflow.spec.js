@@ -262,18 +262,58 @@ test.describe('Scan, photo, and save', () => {
     // The app logs the share error it reports to the user.
     test.use({ allowedConsoleErrors: /Photo save error/ });
 
-    test('sample save finishes when the share sheet refuses the photo', async ({ page }) => {
+    test('the phone refuses the photo share: Not now saves the sample and warns about the photo', async ({ page }) => {
       await stubShare(page, 'denied');
       await openApp(page);
       await createProject(page, { title: 'Refused Photo' });
       await beginSample(page, 'RP-001');
       await takePhoto(page, () => page.click('#take-photo-btn'));
       await page.click('#sample-form button[type="submit"]');
+
+      const dialog = page.getByRole('dialog', { name: 'Save the photo to this phone' });
+      await expect(dialog.locator('.file-dialog-name')).toHaveText('Refused_Photo_RP-001.jpg');
+      await expect(dialog.getByRole('button')).toHaveText(['Save photo', 'Not now']);
+      await dialog.getByRole('button', { name: 'Not now' }).click();
+
       await expect(toast(page, 'Sample saved, but the photo was not saved to this device. Open the sample and tap Retake Photo.'))
         .toBeVisible();
       await expect(page.locator('#sample-form')).toBeHidden();
       await expect(page.locator('.sample-card', { hasText: 'RP-001' })).toBeVisible();
       expect(await readStore(page, 'samples')).toHaveLength(1);
+    });
+
+    test('the phone refuses the photo share: Save photo tries again and saves it, no warning', async ({ page }) => {
+      await stubShare(page, 'denied');
+      await openApp(page);
+      await createProject(page, { title: 'Tap Photo' });
+      await beginSample(page, 'TP-001');
+      await takePhoto(page, () => page.click('#take-photo-btn'));
+      await page.click('#sample-form button[type="submit"]');
+
+      // 'denied' refuses the second share too, so the retry falls back to a download.
+      const file = await captureDownload(page, () =>
+        page.getByRole('dialog', { name: 'Save the photo to this phone' }).getByRole('button', { name: 'Save photo' }).click());
+      expect(file.filename).toBe('Tap_Photo_TP-001.jpg');
+      await expect(toast(page, 'Sample saved')).toBeVisible();
+      await expect(page.locator('#toast-container .toast.warning')).toHaveCount(0);
+      await expect(page.locator('.sample-card', { hasText: 'TP-001' })).toBeVisible();
+    });
+
+    test('Retake Photo refused: Save photo saves it and records the file name', async ({ page }) => {
+      await stubShare(page, 'denied');
+      await openApp(page);
+      await createProject(page, { title: 'Retake Refused' });
+      await openEntryForm(page, 'RR-001');
+      await saveSample(page, 'RR-001');
+      await openSampleDetail(page, 'RR-001');
+
+      await takePhoto(page, () => page.click('#add-photo-detail-btn'));
+      const dialog = page.getByRole('dialog', { name: 'Save the photo to this phone' });
+      await expect(dialog.locator('.file-dialog-name')).toHaveText('Retake_Refused_RR-001.jpg');
+      const file = await captureDownload(page, () => dialog.getByRole('button', { name: 'Save photo' }).click());
+      expect(file.filename).toBe('Retake_Refused_RR-001.jpg');
+      await expect(toast(page, 'Photo added')).toBeVisible();
+      await expect(detailValue(page, 'Photo')).toHaveText('Retake_Refused_RR-001.jpg');
     });
   });
 

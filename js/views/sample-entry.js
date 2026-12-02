@@ -8,7 +8,8 @@ import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
 import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
 import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch, GPS_LOCK_THRESHOLD_M } from '../gps.js';
-import { capturePhoto, savePhotoToDevice } from '../photo.js';
+import { capturePhoto } from '../photo.js';
+import { savePhotoOrAsk } from './file-handover.js';
 import { formatCoordinates } from '../util.js';
 
 /**
@@ -523,7 +524,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       let photoSaved = true;
       if (currentPhoto) {
         try {
-          await savePhotoToDevice(currentPhoto);
+          photoSaved = await savePhotoOrAsk(currentPhoto);
         } catch (err) {
           photoSaved = false;
           console.error('Photo save error:', err);

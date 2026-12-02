@@ -1253,6 +1253,16 @@ body.modal-open {
   margin-top: var(--spacing-xs);
 }
 
+/* File dialog ("Saved to Downloads", "Save the photo"): the file name is the
+   thing to find later, so it reads as main text and wraps at any character.
+   Theme tokens cover light and dark. */
+.modal-dialog .file-dialog-name {
+  color: var(--color-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin-bottom: 0;
+}
+
 .export-count {
   font-size: 0.875rem;
   color: var(--color-text-secondary);
