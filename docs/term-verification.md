@@ -92,3 +92,4 @@ Rows identical to Table A (Sample ID materialSampleID, Collection Date, Latitude
 - Turbidity / Secchi: no MIxS Secchi slot; split into two rows or footnote.
 - Rename column "MIxS v6.0 / FAIReDNA" to name real versions (MIxS v6.3.1 or v7.0.1; FAIRe checklist v1.0.3) and "FAIRe" not "FAIReDNA".
 - Counts: 32 distinct DwC terms (32 exist; 4 misused/weak: eventID, taxonRank, basisOfRecord, locationID). 37 distinct non-custom MIxS terms: 28 exist, 9 do not exist (decimalLatitude, decimalLongitude, coord_uncert, geodeticDatum, samp_collect_by, filter_material, associated_media, host_sci_name, samp_mat_type); of the 28 that exist, 5 are semantically wrong in their row (samp_type, env_broad_scale, misc_param, env_local_scale, host_body_product partial). 4 custom terms (qaqc_*), correctly marked.
+

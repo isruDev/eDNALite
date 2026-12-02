@@ -1,16 +1,39 @@
 # Example exports
 
-Exports from two example projects, one per built-in template, made with the app's own export code.
+Exports from two example projects, one for each built-in template. The app's own export code made them.
 
 | Template | CSV | SQLite | Template file |
 | --- | --- | --- | --- |
 | Aquatic eDNA | [aquatic.csv](aquatic.csv) | [aquatic.db](aquatic.db) | [aquatic_template.json](aquatic_template.json) |
 | Organismal / Tissue | [organismal.csv](organismal.csv) | [organismal.db](organismal.db) | [organismal_template.json](organismal_template.json) |
 
-Each project has 3 samples. The aquatic example includes a field negative control (blank). One sample in each project was corrected after collection, so the `edit_log` column shows an entry.
+Each project has 3 samples. The aquatic example includes a field negative control (a blank). One sample in each project was changed after collection, so its `edit_log` column has an entry. The sample values are illustrative. They are not real survey data.
 
-The column layout of the CSV and SQLite files is described in the [main README](../README.md#step-4-export-and-backup). Each SQLite file has one table, `samples`.
+## File layout
 
-The template files can be loaded in the app with **More → Import Template**. A template file is JSON: `format` (`ednalite-template`), `version` (`1`), the project `title`, the `templateId` (`aquatic`, `organismal`, `custom`, or `null`), and `fields`. Each field has a `key`, a `label`, a `type` (`text`, `number`, `choice`, or `checkbox`), and a `status` (`required`, `qaqc`, or `optional`); a `choice` field also lists its `options`, and `unit`, `dwc`, and `mixs` are optional.
+The [main README](../README.md#step-4-export-and-back-up) describes the columns of the CSV and SQLite files. Each SQLite file has one table, `samples`.
 
-The sample values are illustrative, not real survey data. To rebuild these files after an export change, run `npm run examples`. The test suite fails until the files match the current export code.
+To load a template file in the app, tap **More → Import Template**. A template file is JSON with these properties:
+
+| Property | Value |
+| --- | --- |
+| `format` | `ednalite-template` |
+| `version` | `1` |
+| `title` | The project title |
+| `templateId` | `aquatic`, `organismal`, `custom`, or `null` |
+| `fields` | The list of fields |
+
+Each field has these properties:
+
+| Property | Value |
+| --- | --- |
+| `key` | The name the app stores the value under. It does not change when the label changes. |
+| `label` | The name shown in the app and used as the CSV header |
+| `type` | `text`, `number`, `choice`, or `checkbox` |
+| `status` | `required`, `qaqc`, or `optional` |
+| `options` | The choices of a `choice` field |
+| `unit`, `dwc`, `mixs`, `description` | Optional: the unit, the Darwin Core term, the MIxS term, and help text |
+
+## Rebuild
+
+After a change to the export code, run `npm run examples`. `npm test` fails until the files match the export code.
