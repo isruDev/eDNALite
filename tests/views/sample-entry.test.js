@@ -193,6 +193,42 @@ describe('renderSampleEntry', () => {
     expect(stopScanner).toHaveBeenCalledWith(instance);
   });
 
+  it('keeps the typed ID when a camera that was still starting is stopped', async () => {
+    // The scanner library empties its element (#qr-reader) when it is stopped.
+    stopScanner.mockImplementation(async () => { document.getElementById('qr-reader').innerHTML = ''; });
+    let finishStart;
+    startScanner.mockImplementation(() => new Promise((resolve) => { finishStart = () => resolve({}); }));
+    const rendering = renderSampleEntry('proj-1');
+    await new Promise((r) => setTimeout(r, 0));
+
+    document.getElementById('manual-entry-btn').click();
+    document.getElementById('manual-sample-id').value = 'S-300';
+    finishStart();
+    await rendering;
+
+    expect(document.getElementById('manual-sample-id')?.value).toBe('S-300');
+  });
+
+  it('manual entry replaces the viewfinder and the Enter ID Manually button, and focuses the input', async () => {
+    await renderSampleEntry('proj-1');
+    document.getElementById('manual-entry-btn').click();
+
+    expect(document.getElementById('qr-reader').hidden).toBe(true);
+    expect(document.getElementById('manual-entry-btn').hidden).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById('manual-sample-id'));
+  });
+
+  it('a new visit shows the viewfinder again, without the earlier manual form', async () => {
+    await renderSampleEntry('proj-1');
+    document.getElementById('manual-entry-btn').click();
+
+    await renderSampleEntry('proj-1');
+
+    expect(document.getElementById('manual-sample-id')).toBeNull();
+    expect(document.getElementById('qr-reader').hidden).toBe(false);
+    expect(document.getElementById('manual-entry-btn').hidden).toBe(false);
+  });
+
   it('names the manual sample ID input for screen readers', async () => {
     await renderSampleEntry('proj-1');
     document.getElementById('manual-entry-btn').click();

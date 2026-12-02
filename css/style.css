@@ -107,6 +107,11 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* The hidden attribute wins over any display value set by a class. */
+[hidden] {
+  display: none !important;
+}
+
 img,
 svg {
   display: block;
@@ -1149,6 +1154,7 @@ button.empty-state:active,
 /* Typed sample ID: input above a full-width Submit. Colors are theme tokens,
    so the input reads on the black scanner box in light and dark. */
 .manual-id-form {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);
@@ -2090,11 +2096,6 @@ body.modal-open {
   display: grid;
   gap: var(--spacing-sm);
   margin: var(--spacing-sm) 0 var(--spacing-md);
-}
-
-.preset-picker[hidden],
-#preset-section[hidden] {
-  display: none;
 }
 
 .preset-choice {

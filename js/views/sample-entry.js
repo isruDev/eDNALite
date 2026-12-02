@@ -110,17 +110,14 @@ function toDatetimeLocalValue(date) {
 }
 
 /**
- * Replaces the camera viewfinder with a form for typing the sample ID.
+ * Builds the form for typing a sample ID.
  *
- * @param {HTMLElement} readerEl - The #qr-reader element.
  * @param {(sampleId: string) => void} onSampleId - Called with the trimmed ID. Blank input is ignored.
- * @returns {void}
+ * @returns {HTMLFormElement} The form; its input has id "manual-sample-id".
  * @remarks A form, so the keyboard Go key submits like the Submit button.
  * Autocorrect, autocapitalize, and autofill are off: they change typed IDs.
  */
-function renderManualIdForm(readerEl, onSampleId) {
-  readerEl.innerHTML = '';
-
+function buildManualIdForm(onSampleId) {
   const form = document.createElement('form');
   form.className = 'manual-id-form';
   form.noValidate = true;
@@ -148,7 +145,7 @@ function renderManualIdForm(readerEl, onSampleId) {
   };
 
   form.append(input, submitBtn);
-  readerEl.appendChild(form);
+  return form;
 }
 
 /**
@@ -183,6 +180,10 @@ export async function renderSampleEntry(projectId) {
   document.getElementById('sample-form').style.display = 'none';
   const readerEl = document.getElementById('qr-reader');
   readerEl.innerHTML = '';
+  readerEl.hidden = false;
+  const manualBtn = document.getElementById('manual-entry-btn');
+  manualBtn.hidden = false;
+  scannerContainer.querySelector('.manual-id-form')?.remove();
   removePhotoPrompt();
 
   /** @type {import('../scanner.js').Scanner|null} */
@@ -248,10 +249,17 @@ export async function renderSampleEntry(projectId) {
     navigate(`#/project/${projectId}`);
   };
 
-  document.getElementById('manual-entry-btn').onclick = () => {
+  // The form is a sibling of #qr-reader, never a child: the scanner library
+  // empties #qr-reader when it stops, which can be seconds after this tap on
+  // a phone whose camera is still starting.
+  manualBtn.onclick = () => {
     scannerUnwanted = true;
     releaseScanner();
-    renderManualIdForm(readerEl, handleSampleId);
+    readerEl.hidden = true;
+    manualBtn.hidden = true;
+    const manualForm = buildManualIdForm(handleSampleId);
+    scannerContainer.insertBefore(manualForm, manualBtn);
+    manualForm.querySelector('input').focus();
   };
 
   const started = await startScanner(
