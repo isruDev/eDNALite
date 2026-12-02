@@ -51,7 +51,11 @@ export async function renderHome() {
 
   if (actionsContainer) {
     clearElement(actionsContainer);
-    const newBtn = createElement('button', { className: 'btn-primary header-action-btn', id: 'new-project-btn' }, '');
+    const newBtn = createElement('button', {
+      type: 'button',
+      className: 'btn-primary header-action-btn',
+      id: 'new-project-btn',
+    }, '');
     newBtn.innerHTML = '<span class="btn-label-full">New Project</span><span class="btn-label-short">New</span>';
     newBtn.addEventListener('click', () => {
       navigate('#/project/new');
@@ -68,7 +72,6 @@ export async function renderHome() {
     const emptyState = createElement('button', {
       type: 'button',
       className: 'empty-state empty-state-cta',
-      'aria-label': 'Create your first project',
     }, 'No projects yet. Tap here to create your first project.');
     emptyState.addEventListener('click', () => {
       navigate('#/project/new');

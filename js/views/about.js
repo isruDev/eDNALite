@@ -1,24 +1,22 @@
 // js/views/about.js
+// About view: app name, version, description, and the repository link.
 import { showView, clearElement } from '../ui.js';
 import { navigate } from '../app.js';
 
 /**
- * Application version string.
- * Hardcoded here because this is a no-build-step project with no access to package.json at runtime.
+ * Application version shown to the user. Set by hand at each release: with no
+ * build step, package.json is not readable at runtime.
  *
  * @type {string}
  */
 const APP_VERSION = '1.5.0';
 
 /**
- * Renders the About view, populating the #about-content container with app name,
- * version, description, and a GitHub repository link.
- *
- * Wires the back button to navigate to home (#/).
+ * Renders the About view: app name, version, description, and a link to the
+ * GitHub repository (opens outside the app).
  *
  * @returns {Promise<void>}
  * @example
- * // Called by the router when route is 'about'
  * await renderAbout();
  */
 export async function renderAbout() {

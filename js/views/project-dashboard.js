@@ -94,15 +94,14 @@ function buildSampleCard(sample, labels) {
 }
 
 /**
- * Renders the project dashboard view for the given project.
- *
- * Populates the project title, field tags, sample list, and wires up
- * all action buttons (scan, export, edit, delete, back, sample navigation).
+ * Renders the project dashboard: title, field tags, sample count, one card
+ * per sample (newest first), and the scan, export, share, edit, and delete
+ * actions. Export is disabled while the project has no samples.
  *
  * @param {string} projectId - The ID of the project to display.
  * @returns {Promise<void>}
  * @example
- *   await renderProjectDashboard('proj-abc123');
+ * await renderProjectDashboard('proj-abc123');
  */
 export async function renderProjectDashboard(projectId) {
   const project = await getProject(projectId);

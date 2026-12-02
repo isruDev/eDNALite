@@ -1,30 +1,39 @@
 // js/views/offline-guide.js
+// Offline Access views: install steps and cache troubleshooting, per platform.
 import { showView, clearElement } from '../ui.js';
 import { navigate } from '../app.js';
 
 /**
- * Platform-specific install step definitions.
- * Each step is a plain string instruction.
+ * Steps that install the app to the home screen, per platform.
  *
  * @type {Record<'ios'|'android', string[]>}
  */
 const INSTALL_STEPS = {
   ios: [
-    'Open this page in Safari (not Chrome or other browsers).',
+    'Open this page in Safari.',
     'Tap the Share button (square with arrow) in the toolbar.',
     'Scroll down and tap "Add to Home Screen".',
     'Tap "Add" to confirm.',
   ],
   android: [
-    'Open this page in Chrome and browse for at least 30 seconds.',
+    'Open this page in Chrome.',
     'Tap the three-dot menu in the top-right corner.',
-    'Tap "Add to Home Screen" or "Install App" (may not appear until Chrome detects engagement).',
-    'Tap "Add" to confirm.',
+    'Tap "Add to Home screen" or "Install app".',
+    'Tap "Install" or "Add" to confirm.',
   ],
 };
 
 /**
- * Platform-specific troubleshooting instructions for clearing cache.
+ * Shown above the cache-clearing steps: on iOS, and in most browsers' "site
+ * data" options, clearing also deletes the app's IndexedDB, which holds every
+ * project and sample.
+ *
+ * @type {string}
+ */
+const CLEAR_DATA_WARNING = 'Export your data first. Clearing website data can delete every project and sample stored in this app on this device.';
+
+/**
+ * How to clear the cached copy of the app, per platform and browser.
  *
  * @type {Record<'ios'|'android', Array<{ browser: string, steps: string }>>}
  */
@@ -53,11 +62,11 @@ const TROUBLESHOOT = {
  * @returns {boolean} True if navigator.serviceWorker.controller is set.
  */
 function isOfflineReady() {
-  return !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+  return Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
 }
 
 /**
- * Builds and returns the offline status indicator pill element.
+ * Builds the offline status pill.
  *
  * @returns {HTMLElement} A div with class `offline-status` and either `ready` or `not-ready`.
  */
@@ -70,34 +79,40 @@ function buildStatusPill() {
 }
 
 /**
- * Builds and returns a numbered install step card.
+ * Builds the numbered list of install steps.
  *
- * @param {number} index - Zero-based step index (displayed as 1-based).
- * @param {string} text - Instruction text for the step.
- * @returns {HTMLElement} A div with class `install-step`.
+ * @param {string[]} steps - Instruction text, one entry per step.
+ * @returns {HTMLOListElement} An ordered list; each item has class `install-step`.
+ * @remarks The visible number is drawn by the stylesheet and hidden from
+ * screen readers, which announce the list position themselves.
  */
-function buildInstallStep(index, text) {
-  const step = document.createElement('div');
-  step.className = 'install-step';
+function buildInstallSteps(steps) {
+  const list = document.createElement('ol');
+  list.className = 'install-steps';
+  steps.forEach((text, index) => {
+    const number = document.createElement('span');
+    number.className = 'install-step-number';
+    number.setAttribute('aria-hidden', 'true');
+    number.textContent = String(index + 1);
 
-  const num = document.createElement('span');
-  num.className = 'install-step-number';
-  num.textContent = String(index + 1);
+    const label = document.createElement('p');
+    label.className = 'install-step-text';
+    label.textContent = text;
 
-  const label = document.createElement('p');
-  label.className = 'install-step-text';
-  label.textContent = text;
-
-  step.appendChild(num);
-  step.appendChild(label);
-  return step;
+    const step = document.createElement('li');
+    step.className = 'install-step';
+    step.append(number, label);
+    list.appendChild(step);
+  });
+  return list;
 }
 
 /**
- * Builds and returns the troubleshooting section for the given platform.
+ * Builds the troubleshooting section for the given platform: the data-loss
+ * warning, then cache-clearing instructions per browser.
  *
  * @param {'ios'|'android'} platform - The target platform.
- * @returns {HTMLElement} A section element containing per-browser cache-clearing instructions.
+ * @returns {HTMLElement} The section element.
  */
 function buildTroubleshootSection(platform) {
   const section = document.createElement('section');
@@ -106,7 +121,12 @@ function buildTroubleshootSection(platform) {
   const heading = document.createElement('h3');
   heading.className = 'troubleshoot-heading';
   heading.textContent = 'Troubleshooting: Clearing Cache';
-  section.appendChild(heading);
+
+  const warning = document.createElement('p');
+  warning.className = 'troubleshoot-warning';
+  warning.textContent = CLEAR_DATA_WARNING;
+
+  section.append(heading, warning);
 
   for (const entry of TROUBLESHOOT[platform]) {
     const browserLabel = document.createElement('p');
@@ -117,65 +137,48 @@ function buildTroubleshootSection(platform) {
     stepsText.className = 'troubleshoot-steps';
     stepsText.textContent = entry.steps;
 
-    section.appendChild(browserLabel);
-    section.appendChild(stepsText);
+    section.append(browserLabel, stepsText);
   }
 
   return section;
 }
 
 /**
- * Renders the Offline Access guide view for the specified platform.
- *
- * Populates the `#offline-{platform}-content` container with:
- *   1. An offline status indicator pill (green/red based on SW controller state).
- *   2. Numbered install step cards (platform-specific).
- *   3. A troubleshooting section for cache clearing (platform-specific).
- *
- * Wires the back button to navigate to home (#/).
+ * Renders the Offline Access guide for one platform: offline status, install
+ * steps, and cache troubleshooting.
  *
  * @param {'ios'|'android'} platform - The platform to render instructions for.
  * @returns {Promise<void>}
  * @example
- * // Called by the router for route 'offline-ios'
  * await renderOfflineGuide('ios');
  */
 export async function renderOfflineGuide(platform) {
   const viewName = `offline-${platform}`;
   showView(viewName);
 
-  const contentId = `offline-${platform}-content`;
-  const container = document.getElementById(contentId);
+  const container = document.getElementById(`offline-${platform}-content`);
   if (!container) return;
   clearElement(container);
-
-  const wrapper = document.createElement('div');
-  wrapper.className = 'offline-guide';
 
   const pageTitle = document.createElement('h2');
   pageTitle.className = 'offline-guide-title';
   pageTitle.textContent = platform === 'ios' ? 'Offline Access (iOS)' : 'Offline Access (Android)';
 
-  const statusPill = buildStatusPill();
-
   const stepsHeading = document.createElement('h3');
   stepsHeading.className = 'install-steps-heading';
   stepsHeading.textContent = 'Install to Home Screen';
 
-  wrapper.appendChild(pageTitle);
-  wrapper.appendChild(statusPill);
-  wrapper.appendChild(stepsHeading);
-
-  for (const [i, text] of INSTALL_STEPS[platform].entries()) {
-    wrapper.appendChild(buildInstallStep(i, text));
-  }
-
-  wrapper.appendChild(buildTroubleshootSection(platform));
-
+  const wrapper = document.createElement('div');
+  wrapper.className = 'offline-guide';
+  wrapper.append(
+    pageTitle,
+    buildStatusPill(),
+    stepsHeading,
+    buildInstallSteps(INSTALL_STEPS[platform]),
+    buildTroubleshootSection(platform),
+  );
   container.appendChild(wrapper);
 
   const backBtn = document.querySelector(`[data-view="${viewName}"] .btn-back`);
-  if (backBtn) {
-    backBtn.onclick = () => navigate('#/');
-  }
+  if (backBtn) backBtn.onclick = () => navigate('#/');
 }

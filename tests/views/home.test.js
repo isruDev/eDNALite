@@ -204,4 +204,13 @@ describe('renderHome', () => {
     const templateBtn = document.querySelector('.header-template-btn');
     expect(templateBtn).toBeNull();
   });
+
+  it('the empty state button is named by its visible text', async () => {
+    getAllProjects.mockResolvedValue([]);
+    await renderHome();
+    const emptyState = document.querySelector('.empty-state');
+    expect(emptyState.tagName).toBe('BUTTON');
+    expect(emptyState.hasAttribute('aria-label')).toBe(false);
+    expect(emptyState.textContent).toContain('create your first project');
+  });
 });

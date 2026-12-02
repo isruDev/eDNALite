@@ -14,7 +14,7 @@
   --color-success: #1b5e20;
   --color-success-fill: #2e7d32;
   --color-error: #c62828;
-  --color-warning: #e65100;
+  --color-warning: #b84300;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
   --color-gps-pill-bg: rgba(0, 0, 0, 0.25);
@@ -1420,6 +1420,13 @@ body.modal-open {
   overflow-wrap: anywhere;
 }
 
+/* ---------- GPS status line (sample entry / edit) ---------- */
+/* No fix, or a fix worse than the lock threshold. */
+.gps-warning {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
 /* ---------- Photo Prompt ---------- */
 .photo-prompt {
   text-align: center;
@@ -1689,6 +1696,13 @@ body.modal-open {
   margin-top: var(--spacing-sm);
 }
 
+.install-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
 .install-step {
   display: flex;
   align-items: flex-start;
@@ -1729,6 +1743,17 @@ body.modal-open {
 
 .troubleshoot-heading {
   font-size: 1rem;
+  font-weight: 600;
+}
+
+/* Text in --color-text on the warning tint: readable in both themes. */
+.troubleshoot-warning {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1.5px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -1774,6 +1799,9 @@ body.modal-open {
 }
 
 .about-link-row a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 0.9375rem;
   font-weight: 600;
   color: var(--color-link);
@@ -1799,7 +1827,7 @@ body.modal-open {
   --color-success: #1b5e20;
   --color-success-fill: #2e7d32;
   --color-error: #c62828;
-  --color-warning: #e65100;
+  --color-warning: #b84300;
   --color-warning-bg: #fff3e0;
   --color-danger-hover-bg: #fdecea;
   --color-gps-pill-bg: rgba(0, 0, 0, 0.25);

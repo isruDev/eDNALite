@@ -1,4 +1,6 @@
 // js/views/sample-detail.js
+// Sample detail view (read-only, with photo and delete actions) and the
+// sample edit form.
 import { getSample, getProject, updateSample, deleteSample } from '../db.js';
 import { projectSchema } from '../field-model.js';
 import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField } from './metadata-inputs.js';
@@ -29,8 +31,8 @@ function toDatetimeLocalValue(isoString) {
  * @returns {void}
  */
 function renderEditHistory(container, editLog, fields) {
-  const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   if (!editLog || editLog.length === 0) return;
+  const labels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   const section = document.createElement('section');
   section.id = 'edit-history';
   section.className = 'edit-history';
@@ -48,15 +50,16 @@ function renderEditHistory(container, editLog, fields) {
 }
 
 /**
- * Renders the sample detail read-only view.
- *
- * Displays all recorded fields for a sample including GPS, datetime, and
- * custom metadata. Provides edit, delete, and back navigation.
+ * Renders the read-only sample detail view: sample ID, date and time, GPS,
+ * one row per project field, the photo filename, and the edit history, with
+ * Edit, Add or Retake Photo, and two-tap Delete.
  *
  * @param {string} sampleId - The ID of the sample to display.
  * @returns {Promise<void>}
+ * @remarks A value stored under a field that was removed from the project is
+ * not shown here; exports still include it.
  * @example
- *   await renderSampleDetail('sample-abc');
+ * await renderSampleDetail('sample-abc');
  */
 export async function renderSampleDetail(sampleId) {
   const sample = await getSample(sampleId);
@@ -166,15 +169,15 @@ export async function renderSampleDetail(sampleId) {
 }
 
 /**
- * Renders the sample edit form pre-populated with existing sample data.
+ * Renders the sample edit form filled with the stored sample.
  *
- * Allows editing of datetime and custom metadata fields. Sample ID remains
- * read-only. GPS data from the original sample is displayed but not re-captured.
+ * The date and time and the metadata fields can be changed. The sample ID
+ * and the GPS fix are shown read-only and saved unchanged.
  *
  * @param {string} sampleId - The ID of the sample to edit.
  * @returns {Promise<void>}
  * @example
- *   await renderSampleEdit('sample-abc');
+ * await renderSampleEdit('sample-abc');
  */
 export async function renderSampleEdit(sampleId) {
   const sample = await getSample(sampleId);
