@@ -7,9 +7,10 @@ import {
 /**
  * Mocks navigator.geolocation with a controllable watchPosition.
  *
- * @param {Object} options - Configuration options.
- * @param {boolean} [options.unavailable=false] - If true, sets geolocation to undefined.
- * @returns {{ mock: Object, watchCallbacks: { success: Function|null, error: Function|null } }}
+ * @param {{ unavailable?: boolean }} [options={}] - unavailable: true removes navigator.geolocation.
+ * @returns {{ mock: { watchPosition: import('vitest').Mock, clearWatch: import('vitest').Mock },
+ *   watchCallbacks: { success: Function|null, error: Function|null } }} The fake API and the
+ *   callbacks the module registered with it.
  */
 function mockGeolocation(options = {}) {
   const watchCallbacks = { success: null, error: null };
@@ -20,7 +21,6 @@ function mockGeolocation(options = {}) {
       return 42;
     }),
     clearWatch: vi.fn(),
-    getCurrentPosition: vi.fn(),
   };
   Object.defineProperty(global.navigator, 'geolocation', {
     value: options.unavailable ? undefined : mock,
@@ -85,11 +85,8 @@ describe('getGpsStatus', () => {
     expect(status.latitude).toBeNull();
   });
 
-  it('exports a 15 m lock threshold', () => {
+  it('returns locking state when accuracy is just above the 15 m threshold', () => {
     expect(GPS_LOCK_THRESHOLD_M).toBe(15);
-  });
-
-  it('returns locking state when accuracy is just above 15 m', () => {
     const { watchCallbacks } = mockGeolocation();
     startGpsWatch();
     watchCallbacks.success({ coords: { latitude: 47.6, longitude: -122.3, accuracy: 15.5 } });
@@ -136,7 +133,7 @@ describe('getGpsStatus', () => {
   });
 });
 
-describe('getCurrentPosition (backward compat)', () => {
+describe('getCurrentPosition', () => {
   it('returns null before any position update', () => {
     mockGeolocation();
     startGpsWatch();
@@ -153,7 +150,49 @@ describe('getCurrentPosition (backward compat)', () => {
   });
 });
 
+describe('a GPS error', () => {
+  it('discards the fix, so a sample is never saved with coordinates from before the error', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    watchCallbacks.success({ coords: { latitude: 47.6, longitude: -122.3, accuracy: 8 } });
+    watchCallbacks.error({ code: 2, message: 'Position unavailable' });
+    expect(getCurrentPosition()).toBeNull();
+    expect(getGpsStatus()).toEqual({ latitude: null, longitude: null, accuracy: null, state: 'error' });
+  });
+
+  it('is replaced by the next fix from the same watch', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    watchCallbacks.error({ code: 2, message: 'Position unavailable' });
+    watchCallbacks.success({ coords: { latitude: 47.6, longitude: -122.3, accuracy: 8 } });
+    expect(getGpsStatus().state).toBe('locked');
+  });
+});
+
 describe('onGpsChange', () => {
+  it('keeps notifying the other listeners when one of them throws', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    const healthy = vi.fn();
+    onGpsChange(() => { throw new Error('listener bug'); });
+    onGpsChange(healthy);
+
+    watchCallbacks.success({ coords: { latitude: 1, longitude: 2, accuracy: 5 } });
+
+    expect(healthy).toHaveBeenCalledWith({ latitude: 1, longitude: 2, accuracy: 5, state: 'locked' });
+  });
+
+  it('gives each listener its own copy of the status', () => {
+    const { watchCallbacks } = mockGeolocation();
+    startGpsWatch();
+    onGpsChange((status) => { status.latitude = 999; });
+
+    watchCallbacks.success({ coords: { latitude: 1, longitude: 2, accuracy: 5 } });
+
+    expect(getGpsStatus().latitude).toBe(1);
+  });
+
   it('calls listener on each position update', () => {
     const { watchCallbacks } = mockGeolocation();
     startGpsWatch();
@@ -198,6 +237,19 @@ describe('stopGpsWatch', () => {
     stopGpsWatch();
     expect(mock.clearWatch).toHaveBeenCalledWith(42);
     expect(getGpsStatus().state).toBe('waiting');
+  });
+});
+
+describe('a browser without geolocation', () => {
+  it('reports the error to listeners and survives stop and restart', () => {
+    mockGeolocation({ unavailable: true });
+    const listener = vi.fn();
+    onGpsChange(listener);
+
+    startGpsWatch();
+    expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'error' }));
+    expect(() => restartGpsWatch()).not.toThrow();
+    expect(() => stopGpsWatch()).not.toThrow();
   });
 });
 
