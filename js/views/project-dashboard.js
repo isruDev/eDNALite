@@ -6,6 +6,55 @@ import { navigate } from '../app.js';
 import { showExportDialog } from './export-dialog.js';
 import { shareTemplate, copySummary } from './template-actions.js';
 
+/** How long an armed two-tap button waits for its second tap. Matches the CSS countdown. */
+const CONFIRM_WINDOW_MS = 5000;
+
+/**
+ * Pending disarm timer per armed button.
+ *
+ * @type {WeakMap<HTMLButtonElement, ReturnType<typeof setTimeout>>}
+ */
+const disarmTimers = new WeakMap();
+
+/**
+ * Makes a button act only on its second tap: the first tap arms it for
+ * CONFIRM_WINDOW_MS and shows "Tap again to confirm".
+ *
+ * @param {HTMLButtonElement} button - The button. Its click handler is replaced.
+ * @param {string} label - Text shown while the button is not armed.
+ * @param {() => Promise<void>} onConfirm - Runs on the second tap.
+ * @returns {void}
+ * @remarks The button stays in the page between visits, so each call disarms
+ * it first: a button armed for one record is never armed for the next one.
+ * @example
+ * wireTwoTapConfirm(deleteBtn, 'Delete Project', () => deleteProject(projectId));
+ */
+export function wireTwoTapConfirm(button, label, onConfirm) {
+  /**
+   * Returns the button to its resting state and cancels the pending timer.
+   *
+   * @returns {void}
+   */
+  const disarm = () => {
+    clearTimeout(disarmTimers.get(button));
+    disarmTimers.delete(button);
+    button.classList.remove('confirming');
+    button.textContent = label;
+  };
+
+  disarm();
+  button.onclick = async () => {
+    if (!button.classList.contains('confirming')) {
+      button.classList.add('confirming');
+      button.textContent = 'Tap again to confirm';
+      disarmTimers.set(button, setTimeout(disarm, CONFIRM_WINDOW_MS));
+      return;
+    }
+    disarm();
+    await onConfirm();
+  };
+}
+
 /**
  * Renders the project dashboard view for the given project.
  *
@@ -92,36 +141,17 @@ export async function renderProjectDashboard(projectId) {
   document.getElementById('edit-project-btn').onclick = () =>
     navigate(`#/project/${projectId}/edit`);
 
-  const deleteBtn = document.getElementById('delete-project-btn');
-  let deleteTimeout = null;
-
-  deleteBtn.onclick = async () => {
-    if (deleteBtn.classList.contains('confirming')) {
-      clearTimeout(deleteTimeout);
-      deleteBtn.classList.remove('confirming');
-      deleteBtn.textContent = 'Delete Project';
-
-      try {
-        await deleteProject(projectId);
-      } catch (err) {
-        showToast('Project not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
-        console.error('Project delete error:', err);
-        return;
-      }
-
-      showToast('Project deleted');
-      navigate('#/');
+  wireTwoTapConfirm(document.getElementById('delete-project-btn'), 'Delete Project', async () => {
+    try {
+      await deleteProject(projectId);
+    } catch (err) {
+      showToast('Project not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
+      console.error('Project delete error:', err);
       return;
     }
-
-    deleteBtn.classList.add('confirming');
-    deleteBtn.textContent = 'Tap again to confirm';
-
-    deleteTimeout = setTimeout(() => {
-      deleteBtn.classList.remove('confirming');
-      deleteBtn.textContent = 'Delete Project';
-    }, 5000);
-  };
+    showToast('Project deleted');
+    navigate('#/');
+  });
 
   showView('project-dashboard');
 }

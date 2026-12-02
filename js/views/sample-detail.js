@@ -7,6 +7,7 @@ import { navigate } from '../app.js';
 import { capturePhoto, savePhotoToDevice } from '../photo.js';
 import { formatEditLogEntry } from '../edit-log.js';
 import { formatCoordinates } from '../util.js';
+import { wireTwoTapConfirm } from './project-dashboard.js';
 
 /**
  * Formats a datetime string for a datetime-local input (YYYY-MM-DDTHH:MM).
@@ -149,35 +150,17 @@ export async function renderSampleDetail(sampleId) {
   document.getElementById('edit-sample-btn').onclick = () =>
     navigate(`#/sample/${sampleId}/edit`);
 
-  const deleteSampleBtn = document.getElementById('delete-sample-btn');
-  let deleteSampleTimeout = null;
-
-  deleteSampleBtn.onclick = async () => {
-    if (deleteSampleBtn.classList.contains('confirming')) {
-      clearTimeout(deleteSampleTimeout);
-      deleteSampleBtn.classList.remove('confirming');
-      deleteSampleBtn.textContent = 'Delete Sample';
-
-      try {
-        await deleteSample(sampleId);
-      } catch (err) {
-        showToast('Sample not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
-        console.error('Sample delete error:', err);
-        return;
-      }
-      showToast('Sample deleted');
-      navigate(`#/project/${sample.projectId}`);
+  wireTwoTapConfirm(document.getElementById('delete-sample-btn'), 'Delete Sample', async () => {
+    try {
+      await deleteSample(sampleId);
+    } catch (err) {
+      showToast('Sample not deleted. Close other tabs that have eDNALite open, then try again.', 'error');
+      console.error('Sample delete error:', err);
       return;
     }
-
-    deleteSampleBtn.classList.add('confirming');
-    deleteSampleBtn.textContent = 'Tap again to confirm';
-
-    deleteSampleTimeout = setTimeout(() => {
-      deleteSampleBtn.classList.remove('confirming');
-      deleteSampleBtn.textContent = 'Delete Sample';
-    }, 5000);
-  };
+    showToast('Sample deleted');
+    navigate(`#/project/${sample.projectId}`);
+  });
 
   showView('sample-detail');
 }

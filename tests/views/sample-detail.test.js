@@ -286,13 +286,29 @@ describe('renderSampleDetail', () => {
     expect(document.getElementById('edit-history')).toBeNull();
   });
 
-  it('delete button reverts if not confirmed (first tap only)', async () => {
+  it('the first tap on Delete arms it and deletes nothing', async () => {
+    await renderSampleDetail('sample-1');
+    const btn = document.getElementById('delete-sample-btn');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(btn.classList.contains('confirming')).toBe(true);
+    expect(btn.textContent).toBe('Tap again to confirm');
+    expect(deleteSample).not.toHaveBeenCalled();
+  });
+
+  it('a Delete armed on one sample is not armed on the next sample opened', async () => {
     await renderSampleDetail('sample-1');
     const btn = document.getElementById('delete-sample-btn');
     btn.click();
 
-    await new Promise((r) => setTimeout(r, 0));
+    getSample.mockResolvedValue({ ...MOCK_SAMPLE, id: 'sample-2' });
+    await renderSampleDetail('sample-2');
 
+    expect(btn.classList.contains('confirming')).toBe(false);
+    expect(btn.textContent).toBe('Delete Sample');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
     expect(deleteSample).not.toHaveBeenCalled();
   });
 });
