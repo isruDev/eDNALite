@@ -1902,6 +1902,22 @@ body.modal-open {
 [data-view="sample-edit"] .form-field label,
 [data-view="sample-edit"] .form-field .field-label {
   font-size: calc(1rem * var(--ui-scale));
+  /* At a large scale on a narrow phone one word ("Decontaminated?") can be
+     wider than its line: it is split with a hyphen, never cut mid-word. */
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  overflow-wrap: break-word;
+}
+
+/* A one-line control cannot wrap: a value or hint too long for it ends in
+   "..." instead of being cut off at the edge. */
+[data-view="sample-entry"] .form-field input[type="text"],
+[data-view="sample-entry"] .form-field select,
+[data-view="sample-edit"] .form-field input[type="text"],
+[data-view="sample-edit"] .form-field select {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 [data-view="sample-entry"] .form-field input[type="text"],
@@ -1922,6 +1938,13 @@ body.modal-open {
    line ("Nov 28, 2026 at 5:32 PM" on iOS) and must fit a phone-width input. */
 [data-view="sample-entry"] .form-field input[type="datetime-local"],
 [data-view="sample-edit"] .form-field input[type="datetime-local"] {
+  font-size: clamp(16px, calc(1rem * var(--ui-scale)), 1.25rem);
+}
+
+/* A pick list shows its value on one line too ("Field Negative Control
+   (Blank)"), so it also stops growing at 1.25rem; its box still grows. */
+[data-view="sample-entry"] .form-field select,
+[data-view="sample-edit"] .form-field select {
   font-size: clamp(16px, calc(1rem * var(--ui-scale)), 1.25rem);
 }
 
