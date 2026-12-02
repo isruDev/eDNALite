@@ -46,6 +46,7 @@ Some files are made from the code. Make them again when the code changes:
 5. **Cover the dark theme in every CSS change.** Every new or changed style must work in the dark theme and in the light theme. Check both under **More → Settings → Theme**.
 6. **No build step and no framework.** Third-party libraries are copied into `lib/`.
 7. **Take field labels, statuses, and pick-list values from [docs/eDNALite_Templates.md](./docs/eDNALite_Templates.md).** `js/templates.js` must match that file. `tests/template-presets.test.js` fails when they differ.
+8. **Tell the update when a form has unsaved input.** A new app version reloads the page by itself unless `hasUnsavedInput()` in `js/unsaved-input.js` returns true. Typing into a field inside a `<form>` counts until the screen changes. A form that holds other unsaved data (a scanned ID, a photo) calls `registerUnsavedInputCheck(() => boolean)` when it renders, and calls the returned function when it is saved or left. After a save that stays on the same screen, call `markInputSaved()`.
 
 ## Commits and pull requests
 
