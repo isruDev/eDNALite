@@ -65,9 +65,21 @@ const CHANGELOG_COMMITS = [
  *
  * Option `allowedConsoleErrors` (one RegExp, or null) matches errors a test expects, for
  * example the error the app logs when it reports a failed export.
+ *
+ * Option `camera` ('none' by default) makes every page act as a device without a
+ * camera, so the scanner shows its fallback message on every machine. 'device' keeps
+ * the browser's own camera (camera.spec.js uses Chromium's fake capture device).
  */
 export const test = base.extend({
   allowedConsoleErrors: [null, { option: true }],
+  camera: ['none', { option: true }],
+  cameraStub: [
+    async ({ context, camera }, use) => {
+      if (camera === 'none') await context.addInitScript(removeCamera);
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   githubStub: [
     async ({ context }, use) => {
       await context.route(GITHUB_API, (route) => route.fulfill({ json: CHANGELOG_COMMITS }));
@@ -92,6 +104,32 @@ export const test = base.extend({
     { auto: true },
   ],
 });
+
+/**
+ * Makes the page act as a device without a camera: getUserMedia rejects with
+ * NotFoundError and no video input is listed. Runs in the page, before app code.
+ *
+ * @returns {void}
+ * @remarks Browsers differ by host: WebKit on Windows and the headless Chromium
+ * shell have no camera, while WebKit on a Mac uses the Mac's built-in camera and
+ * waits on a permission prompt that never resolves in a test. The stub gives every
+ * host the same no-camera device. It replaces the methods on MediaDevices.prototype:
+ * in Mac WebKit an own property set on the navigator.mediaDevices instance does not
+ * reliably survive to the app's call.
+ */
+function removeCamera() {
+  if (typeof MediaDevices === 'undefined') return;
+  Object.defineProperty(MediaDevices.prototype, 'getUserMedia', {
+    configurable: true,
+    writable: true,
+    value: () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError')),
+  });
+  Object.defineProperty(MediaDevices.prototype, 'enumerateDevices', {
+    configurable: true,
+    writable: true,
+    value: () => Promise.resolve([]),
+  });
+}
 
 export { expect };
 export { startAppServer } from './app-server.js';

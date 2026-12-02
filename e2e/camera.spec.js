@@ -16,12 +16,13 @@ test.use({
     { scope: 'worker' },
   ],
   allowedConsoleErrors: /favicon\.ico/,
+  camera: 'device',
 });
 
-// Playwright's WebKit has no camera API at all (navigator.mediaDevices is
-// undefined), so only the "Camera unavailable" fallback can run there; it is
-// covered by text-inset.spec.js and themes.spec.js. Denied and granted camera
-// states on iOS are covered by the iOS Simulator and on-device test plans.
+// Playwright's WebKit cannot fake a camera or grant camera permission, so only
+// the "Camera unavailable" fallback runs there; it is covered by
+// text-inset.spec.js and themes.spec.js. Denied and granted camera states on
+// iOS are covered by the iOS Simulator and on-device test plans.
 test.skip(({ browserName }) => browserName !== 'chromium', 'Camera permission states need Chromium\'s fake capture device');
 
 /**
