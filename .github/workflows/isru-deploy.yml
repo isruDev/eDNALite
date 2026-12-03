@@ -1,0 +1,81 @@
+# Deploy every major version of eDNALite to isru.dev/ednalite/vN/.
+#
+# Started by isru-deploy-dispatch.yml when a release tag (v*.*.*) is pushed on
+# any branch, or by hand: Actions > "isru.dev deploy" > Run workflow.
+# Why a dispatch and not a tag trigger here: docs/deploy.md, "How the trigger works".
+# GitHub Pages (isrudev.github.io/eDNABook/) is separate and keeps serving main.
+name: isru.dev deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Why this deploy runs (the tag dispatch fills in "tag vX.Y.Z")
+        required: false
+        default: manual
+
+permissions:
+  contents: read
+
+# One deploy at a time. Every run rebuilds all majors, so a queued run is never stale.
+concurrency:
+  group: isru-deploy
+  cancel-in-progress: false
+
+env:
+  WRANGLER_VERSION: 4.171.0
+  WRANGLER_SEND_METRICS: 'false'
+  SITE: https://isru.dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out with full history and every tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build dist/ from the newest tag of each major
+        run: npm run build:site
+
+      - name: Cache-bump guard (stop if files changed without a new CACHE_NAME)
+        run: npm run guard:site
+
+      - name: Deploy to the ednalite Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes "wrangler@${WRANGLER_VERSION}" deploy
+
+      - name: Smoke test (200, no Access redirect)
+        run: |
+          set -euo pipefail
+          majors=$(node -p "require('./dist/ednalite/versions.json').versions.join(' ')")
+          urls="$SITE/ednalite/ $SITE/ednalite/versions.json"
+          for m in $majors; do
+            urls="$urls $SITE/ednalite/v$m/ $SITE/ednalite/v$m/sw.js $SITE/ednalite/v$m/manifest.json"
+          done
+          fail=0
+          for url in $urls; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-redirs 0 "$url")
+            echo "$code $url"
+            if [ "$code" != "200" ]; then fail=1; fi
+          done
+          if [ "$fail" != "0" ]; then
+            echo "Smoke test failed. 302 = Cloudflare Access is in front of /ednalite (see docs/deploy.md)."
+            exit 1
+          fi

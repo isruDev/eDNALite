@@ -1,0 +1,23 @@
+// Cloudflare Worker "ednalite": static files only, no Worker script.
+// Serves dist/ (npm run build:site) at isru.dev/ednalite/. See docs/deploy.md.
+{
+  "name": "ednalite",
+  "compatibility_date": "2026-12-01",
+  // Not secrets. Fixed here so wrangler never has to list accounts or look
+  // up the zone, which keeps the CI token to two permissions.
+  "account_id": "4eecc02ca96ee95437bd22c3eaee48b0",
+  "routes": [
+    // Matches /ednalite and everything below it. Needs the proxied A record on isru.dev.
+    { "pattern": "isru.dev/ednalite*", "zone_id": "c53d2f969f9ad6d409e79cfe87e25759" }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    // /ednalite/v2 -> 307 /ednalite/v2/ ; /ednalite/v2/ serves v2/index.html.
+    "html_handling": "auto-trailing-slash",
+    // Missing files are a real 404. Never the single-page fallback: it would
+    // answer a missing sw.js or lib file with index.html.
+    "not_found_handling": "none"
+  }
+}
