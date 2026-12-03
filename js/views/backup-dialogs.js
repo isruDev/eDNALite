@@ -2,7 +2,7 @@
 // More > Back up all data and More > Restore backup: the dialogs around the
 // backup file (js/backup.js) and the restore transaction (js/db.js).
 import { getAllRecords, planRestore, restoreRecords } from '../db.js';
-import { buildBackup, parseBackupFile, restoreSummary, plural, BackupFileError } from '../backup.js';
+import { buildBackup, backupFileName, parseBackupFile, restoreSummary, plural, BackupFileError } from '../backup.js';
 import { pickFile, showToast } from '../ui.js';
 import { shareOrDownloadFile, SHARE_OUTCOME } from '../file-share.js';
 import { goToRoute } from '../modal-history.js';
@@ -34,21 +34,26 @@ function photosLeftOutLine(photos) {
 }
 
 /**
- * Result of one tap on Save backup file.
+ * Result of one tap on Save backup file or Try again.
  *
- * @typedef {{ outcome: import('../file-share.js').SHARE_OUTCOME }|{ failed: true }} SaveAttempt
+ * @typedef {{ outcome: import('../file-share.js').SHARE_OUTCOME, fileName: string }|{ failed: true }} SaveAttempt
  */
 
 /**
- * Hands the backup file to the share sheet, or downloads it.
+ * Names the backup file after the moment of the tap, then hands it to the
+ * share sheet, or downloads it.
  *
- * @param {File} file - The backup file.
- * @returns {Promise<SaveAttempt>} What happened to the file. Never rejects:
- *   a failure is logged and returned as failed, so the dialog can ask again.
+ * @param {string} text - JSON text of the backup file (buildBackup).
+ * @returns {Promise<SaveAttempt>} What happened to the file, and the name it
+ *   was handed over under. Never rejects: a failure is logged and returned as
+ *   failed, so the dialog can ask again.
+ * @remarks A new name per save (backupFileName) keeps Chrome from asking
+ * "Download file again?" on Try again or a second backup the same day.
  */
-async function attemptBackupSave(file) {
+async function attemptBackupSave(text) {
   try {
-    return { outcome: await shareOrDownloadFile(file) };
+    const file = new File([text], backupFileName(new Date()), { type: 'application/json' });
+    return { outcome: await shareOrDownloadFile(file), fileName: file.name };
   } catch (err) {
     console.error('Backup save error:', err);
     return { failed: true };
@@ -78,21 +83,22 @@ function endedInDownload(attempt) {
  * Asks the user whether a downloaded backup file saved, because a download
  * gives the app no sign of it. Try again saves the file again inside the tap.
  *
- * @param {File} file - The backup file.
+ * @param {string} text - JSON text of the backup file.
  * @returns {Promise<SavedAnswer>} 'yes' when the user says it saved; 'retry'
  *   with the new attempt after Try again; 'skip' after Not now or a dismissal.
  * @remarks Try again is the main button: a habit tap must never mark a
- * cancelled download as a backup.
+ * cancelled download as a backup. The dialog names no exact file: the
+ * browser may have renamed the download ("(1)"), so only the name's start is
+ * certain.
  */
-function askIfBackupSaved(file) {
+function askIfBackupSaved(text) {
   return showChoiceDialog({
     title: 'Did the backup file save?',
-    fileName: file.name,
     message: 'If you tapped Cancel, it did not save. Tap Try again.',
-    details: ['A saved file is in the Downloads folder on this phone.'],
+    details: ['A saved file is in the Downloads folder on this phone. Its name starts with eDNALite-backup.'],
     dismissValue: 'skip',
     choices: [
-      { label: 'Try again', value: 'retry', primary: true, run: () => attemptBackupSave(file) },
+      { label: 'Try again', value: 'retry', primary: true, run: () => attemptBackupSave(text) },
       { label: 'Yes, it saved', value: 'yes' },
       { label: 'Not now', value: 'skip' },
     ],
@@ -102,7 +108,7 @@ function askIfBackupSaved(file) {
 /**
  * Records a backup the user can count on and says so.
  *
- * @param {string} toastText - Toast that names the file.
+ * @param {string} toastText - Toast that says how the backup left the app.
  * @returns {void}
  */
 function markBackedUp(toastText) {
@@ -114,26 +120,27 @@ function markBackedUp(toastText) {
  * Follows one save attempt until it is a backup, the user stops, or it needs
  * the Save backup file dialog again.
  *
- * @param {File} file - The backup file.
+ * @param {string} text - JSON text of the backup file.
  * @param {SaveAttempt} attempt - Result of the tap on Save backup file.
  * @returns {Promise<'saved'|'stopped'|SaveAttempt>} 'saved' when the backup
  *   is recorded; 'stopped' after Not now; otherwise the attempt that failed
  *   or was dismissed, for the "Backup not saved yet" dialog.
  * @remarks Only a share the share sheet took, or a download the user says
  * saved, records the backup (js/backup-status.js), which resets the backup
- * reminder.
+ * reminder. A share names its file (the share sheet got that exact name); a
+ * download does not, because the browser may have renamed it.
  */
-async function settleAttempt(file, attempt) {
+async function settleAttempt(text, attempt) {
   let current = attempt;
   for (;;) {
     if ('outcome' in current && current.outcome === SHARE_OUTCOME.SHARED) {
-      markBackedUp(`Backup sent: ${file.name}`);
+      markBackedUp(`Backup sent: ${current.fileName}`);
       return 'saved';
     }
     if (!endedInDownload(current)) return current;
-    const answer = await askIfBackupSaved(file);
+    const answer = await askIfBackupSaved(text);
     if (answer.value === 'yes') {
-      markBackedUp(`Backup saved: ${file.name}`);
+      markBackedUp('Backup saved.');
       return 'saved';
     }
     if (answer.value !== 'retry' || !answer.result) return 'stopped';
@@ -191,7 +198,6 @@ export async function backUpAllData() {
   }
 
   const backup = buildBackup(records, new Date());
-  const file = new File([backup.text], backup.fileName, { type: 'application/json' });
   const details = backup.photosLeftOut > 0 ? [photosLeftOutLine(backup.photosLeftOut)] : [];
   let title = 'Back up all data';
   let message = `${plural(backup.projectCount, 'project')} and ${plural(backup.sampleCount, 'sample')} go into one file. `
@@ -201,17 +207,16 @@ export async function backUpAllData() {
     /** @type {{ value: 'save'|'cancel', result?: SaveAttempt }} */
     const { value, result } = await showChoiceDialog({
       title,
-      fileName: file.name,
       message,
       details,
       dismissValue: 'cancel',
       choices: [
-        { label: 'Save backup file', value: 'save', primary: true, run: () => attemptBackupSave(file) },
+        { label: 'Save backup file', value: 'save', primary: true, run: () => attemptBackupSave(backup.text) },
         { label: 'Cancel', value: 'cancel' },
       ],
     });
     if (value === 'cancel' || !result) return;
-    const settled = await settleAttempt(file, result);
+    const settled = await settleAttempt(backup.text, result);
     if (settled === 'saved' || settled === 'stopped') return;
     title = 'Backup not saved yet';
     message = 'outcome' in settled

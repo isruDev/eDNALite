@@ -99,7 +99,7 @@ test.describe('Back up all data and restore it (#34)', () => {
     await expect(dialog(page)).toContainText('2 projects and 3 samples go into one file.');
     await expect(dialog(page)).toContainText('This file has no photos. 1 sample has a photo');
     const backup = await captureDownload(page, () => dialog(page).locator('button', { hasText: 'Save backup file' }).click());
-    expect(backup.filename).toMatch(/^eDNALite-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(backup.filename).toMatch(/^eDNALite-backup-\d{4}-\d{2}-\d{2}-\d{6}\.json$/);
     await expect(dialog(page).locator('h2')).toHaveText('Did the backup file save?');
     await dialog(page).locator('button', { hasText: 'Yes, it saved' }).click();
     await expect(toast(page, 'Backup saved')).toBeVisible();

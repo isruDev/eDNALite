@@ -105,6 +105,9 @@ test.describe('Backup warning (#41)', () => {
     await captureDownload(page, () => dialog.locator('button', { hasText: 'Save backup file' }).click());
     await expect(dialog.locator('h2')).toHaveText('Did the backup file save?');
     await expect(dialog.locator('.btn-primary')).toHaveText('Try again');
+    // A cancelled or renamed download has no name the app can know.
+    await expect(dialog.locator('.choice-dialog-name')).toHaveCount(0);
+    await expect(dialog).not.toContainText(/eDNALite-backup-\d/);
     for (const label of ['Try again', 'Yes, it saved']) {
       expect((await dialog.getByRole('button', { name: label }).boundingBox()).height).toBeGreaterThanOrEqual(52);
     }
@@ -116,9 +119,11 @@ test.describe('Backup warning (#41)', () => {
 
     // Try again downloads once more; "Yes, it saved" records the backup.
     await banner(page).locator('.btn-primary').click();
-    await captureDownload(page, () => dialog.locator('button', { hasText: 'Save backup file' }).click());
+    const first = await captureDownload(page, () => dialog.locator('button', { hasText: 'Save backup file' }).click());
     const again = await captureDownload(page, () => dialog.getByRole('button', { name: 'Try again' }).click());
-    expect(again.filename).toMatch(/^eDNALite-backup-/);
+    // A new name each save, so Chrome never asks "Download file again?".
+    expect(again.filename).toMatch(/^eDNALite-backup-\d{4}-\d{2}-\d{2}-\d{6}\.json$/);
+    expect(again.filename).not.toBe(first.filename);
     await expect(dialog.locator('h2')).toHaveText('Did the backup file save?');
     expect((await backupStatus(page)).samplesNotBackedUp).toBe(1);
     await dialog.getByRole('button', { name: 'Yes, it saved' }).click();

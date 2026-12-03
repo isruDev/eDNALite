@@ -34,7 +34,6 @@ const UNSTORABLE_KEYS = ['__proto__', 'constructor', 'prototype'];
  *
  * @typedef {Object} Backup
  * @property {string} text - JSON text of the backup file.
- * @property {string} fileName - Suggested file name, eDNALite-backup-YYYY-MM-DD.json.
  * @property {number} projectCount - Projects in the file.
  * @property {number} sampleCount - Samples in the file.
  * @property {number} photosLeftOut - Samples that name a photo file; the photos are not in the backup.
@@ -66,23 +65,30 @@ export class BackupFileError extends Error {
 }
 
 /**
- * Returns the backup file name for a date, in the device's local time.
+ * Returns the backup file name for a moment, in the device's local time.
  *
- * @param {Date} date - When the backup is made.
- * @returns {string} For example 'eDNALite-backup-2026-12-03.json'.
+ * @param {Date} date - When the file is saved.
+ * @returns {string} For example 'eDNALite-backup-2026-12-03-141502.json'.
+ * @remarks The time, to the second, makes each save a new name: Chrome on
+ * Android asks "Download file again?" for a name it already downloaded, and a
+ * download it then renames ("(1)") is a name the app cannot know. Try again
+ * comes at least DOWNLOAD_SETTLE_MS (1 s) after the last save, so it gets a
+ * new name too.
  * @example
- * backupFileName(new Date()); // 'eDNALite-backup-2026-12-03.json'
+ * backupFileName(new Date()); // 'eDNALite-backup-2026-12-03-141502.json'
  */
 export function backupFileName(date) {
-  return `eDNALite-backup-${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}.json`;
+  const day = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  const time = `${pad2(date.getHours())}${pad2(date.getMinutes())}${pad2(date.getSeconds())}`;
+  return `eDNALite-backup-${day}-${time}.json`;
 }
 
 /**
  * Serializes every project and sample as a backup file.
  *
  * @param {BackupRecords} records - All records of the app database.
- * @param {Date} now - When the backup is made (file name and header).
- * @returns {Backup} The file text, its name, and what it holds.
+ * @param {Date} now - When the backup is made (createdAt header). Each save names the file itself (backupFileName).
+ * @returns {Backup} The file text and what it holds.
  * @remarks Records are written as stored, so a restore puts back exactly the
  * same records (v1 projects included).
  * @example
@@ -99,7 +105,6 @@ export function buildBackup(records, now) {
   });
   return {
     text,
-    fileName: backupFileName(now),
     projectCount: records.projects.length,
     sampleCount: records.samples.length,
     photosLeftOut: records.samples.filter((s) => typeof s.photoFilename === 'string' && s.photoFilename !== '').length,

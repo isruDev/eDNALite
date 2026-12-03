@@ -93,12 +93,17 @@ function rejection(text) {
 }
 
 describe('backupFileName', () => {
-  it('names the file after the local date', () => {
-    expect(backupFileName(new Date(2026, 11, 3, 23, 30))).toBe('eDNALite-backup-2026-12-03.json');
+  it('names the file after the local date and time, to the second', () => {
+    expect(backupFileName(new Date(2026, 11, 3, 14, 15, 2))).toBe('eDNALite-backup-2026-12-03-141502.json');
   });
 
-  it('pads month and day', () => {
-    expect(backupFileName(new Date(2027, 0, 5))).toBe('eDNALite-backup-2027-01-05.json');
+  it('pads month, day, hours, minutes, and seconds', () => {
+    expect(backupFileName(new Date(2027, 0, 5, 9, 4, 7))).toBe('eDNALite-backup-2027-01-05-090407.json');
+  });
+
+  it('gives a second backup on the same day another name, so Chrome never asks "Download file again?" (#42)', () => {
+    const first = backupFileName(new Date(2026, 11, 3, 14, 15, 2));
+    expect(backupFileName(new Date(2026, 11, 3, 14, 15, 3))).not.toBe(first);
   });
 });
 
@@ -118,9 +123,9 @@ describe('buildBackup', () => {
     expect(data.samples).toEqual(records.samples);
   });
 
-  it('names the file and counts what it holds', () => {
+  it('counts what it holds and leaves the file name to each save (#42)', () => {
     const backup = buildBackup(records, new Date(2026, 11, 3));
-    expect(backup.fileName).toBe('eDNALite-backup-2026-12-03.json');
+    expect(backup).not.toHaveProperty('fileName');
     expect(backup.projectCount).toBe(2);
     expect(backup.sampleCount).toBe(2);
   });

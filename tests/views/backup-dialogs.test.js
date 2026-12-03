@@ -164,6 +164,8 @@ describe('backUpAllData', () => {
     expect(dialog().textContent).toContain('1 project and 2 samples go into one file.');
     expect(buttonLabels()).toEqual(['Save backup file', 'Cancel']);
     expect(dialog().querySelector('.btn-primary').textContent).toBe('Save backup file');
+    // The name is set at the tap; a name shown before it could be wrong.
+    expect(dialog().querySelector('.choice-dialog-name')).toBeNull();
   });
 
   it('says plainly that photos are not in the file when a sample has one', async () => {
@@ -187,7 +189,7 @@ describe('backUpAllData', () => {
 
     expect(shareOrDownloadFile).toHaveBeenCalledOnce();
     const [file] = shareOrDownloadFile.mock.calls[0];
-    expect(file.name).toMatch(/^eDNALite-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(file.name).toMatch(/^eDNALite-backup-\d{4}-\d{2}-\d{2}-\d{6}\.json$/);
     expect(file.type).toBe('application/json');
     const data = JSON.parse(await readText(file));
     expect(data.format).toBe('ednalite-backup');
@@ -220,8 +222,11 @@ describe('backUpAllData', () => {
         await tap('Save backup file');
 
         expect(dialog().querySelector('h2').textContent).toBe('Did the backup file save?');
-        expect(dialog().textContent).toContain('eDNALite-backup-');
         expect(dialog().textContent).toContain('If you tapped Cancel, it did not save.');
+        // The browser may have renamed the download ("(1)"): name no exact file.
+        expect(dialog().querySelector('.choice-dialog-name')).toBeNull();
+        expect(dialog().textContent).not.toMatch(/eDNALite-backup-\d/);
+        expect(dialog().textContent).toContain('Its name starts with eDNALite-backup.');
         expect(buttonLabels()).toEqual(['Try again', 'Yes, it saved', 'Not now']);
         expect(dialog().querySelector('.btn-primary').textContent).toBe('Try again');
         expect(readBackupStatus()).toMatchObject({ lastBackupAt: null, samplesNotBackedUp: 1 });
@@ -238,18 +243,25 @@ describe('backUpAllData', () => {
         const status = readBackupStatus();
         expect(Date.parse(status.lastBackupAt)).toBeGreaterThan(Date.now() - 60000);
         expect(status.samplesNotBackedUp).toBe(0);
-        expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/^Backup saved: eDNALite-backup-/));
+        expect(showToast).toHaveBeenCalledWith('Backup saved.');
         expect(dialog()).toBeNull();
       });
 
-      it('Try again saves the file again inside the tap, then asks again', async () => {
+      it('Try again saves the file again inside the tap, under a new name, then asks again', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 11, 3, 14, 15, 2));
         const done = backUpAllData();
         await flush();
         await tap('Save backup file');
+        vi.setSystemTime(new Date(2026, 11, 3, 14, 15, 9));
         await tap('Try again');
+        vi.useRealTimers();
 
         expect(shareOrDownloadFile).toHaveBeenCalledTimes(2);
-        expect(shareOrDownloadFile.mock.calls[1][0]).toBe(shareOrDownloadFile.mock.calls[0][0]);
+        const [first, second] = shareOrDownloadFile.mock.calls.map(([f]) => f);
+        expect(first.name).toBe('eDNALite-backup-2026-12-03-141502.json');
+        expect(second.name).toBe('eDNALite-backup-2026-12-03-141509.json');
+        expect(await readText(second)).toBe(await readText(first));
         expect(dialog().querySelector('h2').textContent).toBe('Did the backup file save?');
         expect(readBackupStatus().samplesNotBackedUp).toBe(1);
 
