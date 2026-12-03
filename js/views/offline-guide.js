@@ -4,16 +4,18 @@ import { showView, clearElement } from '../ui.js';
 import { navigate } from '../app.js';
 
 /**
- * Steps that install the app to the home screen, per platform.
+ * Steps that install the app to the home screen, per platform. iOS: Safari
+ * on iOS 26 moved the Share button into the "..." menu by the address bar.
  *
  * @type {Record<'ios'|'android', string[]>}
  */
 const INSTALL_STEPS = {
   ios: [
     'Open this page in Safari.',
-    'Tap the Share button (square with arrow) in the toolbar.',
+    'Tap the "..." button next to the address bar.',
+    'Tap "Share".',
     'Scroll down and tap "Add to Home Screen".',
-    'Tap "Add" to confirm.',
+    'Keep "Open as Web App" turned on, then tap "Add".',
   ],
   android: [
     'Open this page in Chrome.',
@@ -21,6 +23,16 @@ const INSTALL_STEPS = {
     'Tap "Add to Home screen" or "Install app".',
     'Tap "Install" or "Add" to confirm.',
   ],
+};
+
+/**
+ * Short note shown under the install steps, per platform: the way that
+ * differs on older system versions. A platform without a note has no entry.
+ *
+ * @type {Partial<Record<'ios'|'android', string>>}
+ */
+const INSTALL_NOTES = {
+  ios: 'Older iPhone or iPad (iOS 18 or earlier), or no "..." button: tap the Share button (square with an arrow) in the Safari toolbar, then go on at step 4.',
 };
 
 /**
@@ -175,8 +187,14 @@ export async function renderOfflineGuide(platform) {
     buildStatusPill(),
     stepsHeading,
     buildInstallSteps(INSTALL_STEPS[platform]),
-    buildTroubleshootSection(platform),
   );
+  if (INSTALL_NOTES[platform]) {
+    const note = document.createElement('p');
+    note.className = 'install-note';
+    note.textContent = INSTALL_NOTES[platform];
+    wrapper.appendChild(note);
+  }
+  wrapper.appendChild(buildTroubleshootSection(platform));
   container.appendChild(wrapper);
 
   const backBtn = document.querySelector(`[data-view="${viewName}"] .btn-back`);

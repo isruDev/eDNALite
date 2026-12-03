@@ -47,6 +47,47 @@ describe('settings storage', () => {
   });
 });
 
+describe('browser and status bar color (theme-color) follows the chosen theme', () => {
+  /** Header green of each theme (--color-primary in css/style.css). */
+  const LIGHT_GREEN = '#1a5632';
+  const DARK_GREEN = '#2a8449';
+
+  /**
+   * Puts the two theme-color tags of index.html in the document head.
+   *
+   * @returns {HTMLMetaElement[]} The light-scheme tag, then the dark-scheme tag.
+   */
+  function addThemeColorTags() {
+    document.head.innerHTML = `
+      <meta name="theme-color" content="${LIGHT_GREEN}" media="(prefers-color-scheme: light)" />
+      <meta name="theme-color" content="${DARK_GREEN}" media="(prefers-color-scheme: dark)" />`;
+    return [...document.head.querySelectorAll('meta[name="theme-color"]')];
+  }
+
+  it('Dark: both tags give the dark header green, whatever the system setting', () => {
+    const tags = addThemeColorTags();
+    setSetting('edna-theme', 'dark');
+    applyTheme();
+    expect(tags.map((t) => t.content)).toEqual([DARK_GREEN, DARK_GREEN]);
+  });
+
+  it('Light: both tags give the light header green', () => {
+    const tags = addThemeColorTags();
+    setSetting('edna-theme', 'light');
+    applyTheme();
+    expect(tags.map((t) => t.content)).toEqual([LIGHT_GREEN, LIGHT_GREEN]);
+  });
+
+  it('Auto: each tag gives the green of its own system setting again', () => {
+    const tags = addThemeColorTags();
+    setSetting('edna-theme', 'dark');
+    applyTheme();
+    setSetting('edna-theme', 'auto');
+    applyTheme();
+    expect(tags.map((t) => t.content)).toEqual([LIGHT_GREEN, DARK_GREEN]);
+  });
+});
+
 describe('stored values that are not valid settings', () => {
   it.each(['abc', 'NaN', '', '9', '0.1'])('scale "%s" is applied and shown as 100%%', async (stored) => {
     setSetting('edna-scale', stored);

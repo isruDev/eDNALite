@@ -5,6 +5,7 @@ import { startGpsWatch } from './gps.js';
 import { initGpsPill } from './gps-pill.js';
 import { openMoreModal } from './views/more-modal.js';
 import { applyTheme, applyScale } from './views/settings.js';
+import { trackVisualViewport } from './visual-viewport.js';
 import { watchForUpdates } from './sw-update.js';
 import { trackTypedInput } from './unsaved-input.js';
 import { allowRouteChange } from './views/unsaved-guard.js';
@@ -233,8 +234,8 @@ function wireHeader() {
 
 /**
  * Starts the app: typed-input tracking, service worker and update watch,
- * storage, saved display settings, GPS, the header, and the router. Called
- * once when the page loads.
+ * storage, saved display settings, the header's keyboard tracking (iOS),
+ * GPS, the header, and the router. Called once when the page loads.
  *
  * @returns {Promise<void>} Resolves when the first view has rendered.
  * @remarks Typed-input tracking starts first, so an update found at startup
@@ -248,6 +249,7 @@ export async function init() {
   await openStorage();
   applyTheme();
   applyScale();
+  trackVisualViewport();
   startGpsWatch();
   initGpsPill();
   wireHeader();

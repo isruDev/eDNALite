@@ -58,10 +58,26 @@ describe('renderOfflineGuide -- iOS', () => {
     expect(content.textContent).toContain('Safari');
   });
 
-  it('renders 4 install steps for iOS', async () => {
+  it('renders the iOS 26 Safari install steps: "..." menu, Share, Add to Home Screen, web app on', async () => {
     await renderOfflineGuide('ios');
-    const steps = document.querySelectorAll('#offline-ios-content .install-step');
-    expect(steps).toHaveLength(4);
+    const steps = [...document.querySelectorAll('#offline-ios-content .install-step-text')].map((s) => s.textContent);
+    expect(steps).toEqual([
+      'Open this page in Safari.',
+      'Tap the "..." button next to the address bar.',
+      'Tap "Share".',
+      'Scroll down and tap "Add to Home Screen".',
+      'Keep "Open as Web App" turned on, then tap "Add".',
+    ]);
+  });
+
+  it('tells users of older iOS where the Share button is, after the steps', async () => {
+    await renderOfflineGuide('ios');
+    const note = document.querySelector('#offline-ios-content .install-note');
+    expect(note.textContent).toBe(
+      'Older iPhone or iPad (iOS 18 or earlier), or no "..." button: tap the Share button (square with an arrow) in the Safari toolbar, then go on at step 4.',
+    );
+    const list = document.querySelector('#offline-ios-content .install-steps');
+    expect(list.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('renders troubleshooting section for iOS', async () => {
@@ -91,10 +107,20 @@ describe('renderOfflineGuide -- Android', () => {
     expect(content.textContent).toContain('Chrome');
   });
 
-  it('renders 4 install steps for Android', async () => {
+  it('renders the Chrome install steps seen on Android 16 (menu, Add to Home screen, Install)', async () => {
     await renderOfflineGuide('android');
-    const steps = document.querySelectorAll('#offline-android-content .install-step');
-    expect(steps).toHaveLength(4);
+    const steps = [...document.querySelectorAll('#offline-android-content .install-step-text')].map((s) => s.textContent);
+    expect(steps).toEqual([
+      'Open this page in Chrome.',
+      'Tap the three-dot menu in the top-right corner.',
+      'Tap "Add to Home screen" or "Install app".',
+      'Tap "Install" or "Add" to confirm.',
+    ]);
+  });
+
+  it('has no older-version note on Android', async () => {
+    await renderOfflineGuide('android');
+    expect(document.querySelector('#offline-android-content .install-note')).toBeNull();
   });
 
   it('renders troubleshooting section for Android', async () => {

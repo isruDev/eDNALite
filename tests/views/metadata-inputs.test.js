@@ -309,3 +309,101 @@ describe('sampleEntriesFromDraft', () => {
     },
   );
 });
+
+describe('minus sign on number fields (the iOS decimal keypad has no minus key)', () => {
+  const NUMBER_FIELDS = [
+    { key: 'water_temp_c', label: 'Water Temperature (°C)', type: 'number', status: 'optional', unit: '°C' },
+    { key: 'volume_filtered_ml', label: 'Volume Filtered (mL)', type: 'number', status: 'required', unit: 'mL' },
+    { key: 'ph', label: 'pH', type: 'number', status: 'optional' },
+    { key: 'f_custom', label: 'Air Temperature', type: 'number', status: 'optional' },
+    { key: 'notes', label: 'Notes', type: 'text', status: 'optional' },
+  ];
+
+  /**
+   * Renders NUMBER_FIELDS and returns the minus button of one field.
+   *
+   * @param {string} key - Field key.
+   * @param {Record<string, string>} [values] - Stored values.
+   * @returns {HTMLButtonElement|null} The field's minus button, or null when it has none.
+   */
+  function signButton(key, values = {}) {
+    renderMetadataInputs(container, NUMBER_FIELDS, values);
+    return container.querySelector(`[data-field="${key}"]`).closest('.form-field').querySelector('.btn-sign');
+  }
+
+  it('gives a minus button to temperature and to custom number fields', () => {
+    expect(signButton('water_temp_c')).not.toBeNull();
+    expect(signButton('f_custom')).not.toBeNull();
+  });
+
+  it('gives no minus button to amounts that cannot be negative, or to text fields', () => {
+    expect(signButton('volume_filtered_ml')).toBeNull();
+    expect(signButton('ph')).toBeNull();
+    expect(signButton('notes')).toBeNull();
+  });
+
+  it('is a plain button with a spoken name, so it never submits the form', () => {
+    const btn = signButton('water_temp_c');
+    expect(btn.type).toBe('button');
+    expect(btn.getAttribute('aria-label')).toBe('Minus sign for Water Temperature (°C)');
+    expect(btn.textContent).toBe('+/−');
+  });
+
+  it('keeps the decimal keypad on the field', () => {
+    signButton('water_temp_c');
+    expect(container.querySelector('[data-field="water_temp_c"]').getAttribute('inputmode')).toBe('decimal');
+  });
+
+  it('adds a minus sign, and a second tap takes it away', () => {
+    const btn = signButton('water_temp_c', { water_temp_c: '4.5' });
+    const input = container.querySelector('[data-field="water_temp_c"]');
+    btn.click();
+    expect(input.value).toBe('-4.5');
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    btn.click();
+    expect(input.value).toBe('4.5');
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the pressed state for a stored negative value, and follows typing', () => {
+    const btn = signButton('water_temp_c', { water_temp_c: '-2' });
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    const input = container.querySelector('[data-field="water_temp_c"]');
+    input.value = '2';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('puts a minus sign in an empty field so the number can be typed after it', () => {
+    const btn = signButton('water_temp_c');
+    btn.click();
+    expect(container.querySelector('[data-field="water_temp_c"]').value).toBe('-');
+  });
+
+  it('tells the form the value changed', () => {
+    const btn = signButton('water_temp_c', { water_temp_c: '3' });
+    let inputs = 0;
+    container.addEventListener('input', () => { inputs += 1; });
+    btn.click();
+    expect(inputs).toBe(1);
+  });
+
+  it('keeps the keyboard open: pressing the button does not take focus from the field', () => {
+    const btn = signButton('water_temp_c');
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    btn.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it('reads a negative number with a decimal comma as a decimal point', () => {
+    signButton('water_temp_c');
+    container.querySelector('[data-field="water_temp_c"]').value = '-1,5';
+    expect(readMetadataInputs(container).water_temp_c).toBe('-1.5');
+  });
+
+  it('reads a minus sign with no number as empty', () => {
+    signButton('water_temp_c');
+    container.querySelector('[data-field="water_temp_c"]').value = ' - ';
+    expect(readMetadataInputs(container).water_temp_c).toBe('');
+  });
+});

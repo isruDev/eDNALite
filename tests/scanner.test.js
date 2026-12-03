@@ -130,6 +130,65 @@ describe('startScanner', () => {
   });
 });
 
+describe('startScanner: waiting for the camera', () => {
+  /** Text shown while the browser asks for camera permission. */
+  const WAITING = 'Waiting for camera permission...';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="qr-reader"></div>';
+  });
+
+  /**
+   * Starts the scanner with a camera start that the test settles by hand.
+   *
+   * @returns {{ resolve: () => void, reject: (reason: unknown) => void, done: Promise<unknown> }}
+   *   Functions that settle the camera start, and the startScanner promise.
+   */
+  function startPending() {
+    const controls = {};
+    mockStart.mockImplementationOnce(() => {
+      // The library empties its container when start() is called.
+      document.getElementById('qr-reader').innerHTML = '';
+      return new Promise((resolve, reject) => {
+        controls.resolve = resolve;
+        controls.reject = reject;
+      });
+    });
+    controls.done = startScanner('qr-reader', vi.fn(), vi.fn());
+    return controls;
+  }
+
+  it('says it is waiting for camera permission while the camera starts', async () => {
+    const start = startPending();
+    const status = document.querySelector('#qr-reader .scanner-status');
+    expect(status.textContent).toBe(WAITING);
+    expect(status.getAttribute('role')).toBe('status');
+    start.resolve();
+    await start.done;
+  });
+
+  it('removes the waiting text once the camera shows', async () => {
+    const start = startPending();
+    start.resolve();
+    await start.done;
+    expect(document.querySelector('#qr-reader').textContent).not.toContain(WAITING);
+  });
+
+  it('removes the waiting text when the camera cannot start', async () => {
+    const start = startPending();
+    start.reject(new Error('NotAllowedError: Permission denied'));
+    await start.done;
+    expect(document.querySelector('#qr-reader').textContent).not.toContain(WAITING);
+  });
+
+  it('starts the camera when the container is missing', async () => {
+    document.body.innerHTML = '';
+    mockStart.mockResolvedValueOnce(undefined);
+    await expect(startScanner('qr-reader', vi.fn(), vi.fn())).resolves.toBeDefined();
+  });
+});
+
 describe('stopScanner', () => {
   beforeEach(() => {
     vi.clearAllMocks();
