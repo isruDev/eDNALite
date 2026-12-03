@@ -5,7 +5,7 @@ What this checks: on real simulator keyboards, a `|` (U+007C) or `｜` (U+FF5C) 
 Rule under test:
 
 - In the field: every `|` and `｜` becomes `/`. The caret stays right after the replaced character.
-- Under the field: the line `| is reserved by the app. Used / instead.` in the warning colour. The line goes away when you type another character in that field, or leave the field.
+- Above the field (over its label): the message `| is reserved by the app. Used / instead.` in the warning colour, on a warning-tinted box. Where there is no room above (the typed sample ID at the top of the scanner panel) it is below the field, in a gap kept free for it. It stays at least 4 s, then goes away when you type another character in that field; it goes at once when you leave the field. Showing or hiding it never moves any other element: a Save or Submit button being tapped stays still.
 - Code paths (scanner, template import, draft restore): `/` with no message.
 - In the CSV and SQLite files: the only `|` characters are the ` | ` separators inside `misc_param`. `｜` never appears.
 
@@ -71,7 +71,7 @@ Before each step: Hardware keyboard OFF (Simulator menu I/O > Keyboard > uncheck
 | :--- | :--- | :--- | :--- | :--- |
 | 1.1 | Home > New Project. Tap the title field. Tap keys `L`,`a`,`k`,`e`, then `123`, `#+=`, `\|`. | `Lake/` | Visible under the title | `pipe-ios-1-1.png` |
 | 1.2 | Same field: tap `ABC`, then `x`. | `Lake/x` | Gone | `pipe-ios-1-2.png` |
-| 1.3 | Pick preset Custom. Tap Add Field. In the field-name box tap `W`,`i`,`n`,`d`, `123`, `#+=`, `\|`. | `Wind/` | Visible under the field row (below any red field-name error) | `pipe-ios-1-3.png` |
+| 1.3 | Pick preset Custom. Tap Add Field. In the field-name box tap `W`,`i`,`n`,`d`, `123`, `#+=`, `\|`. | `Wind/` | Visible above the field row; no other element moves | `pipe-ios-1-3.png` |
 | 1.4 | Hardware keyboard ON (Shift+Cmd+K). In the field-name box press Shift+`\` on the Mac keyboard, then `N`. Then turn the hardware keyboard OFF. | `Wind//` after `\|`, then `Wind//N` | Visible after `\|`, gone after `N` | `pipe-ios-1-4.png` |
 | 1.5 | Host: `printf 'a \| b' \| xcrun simctl pbcopy booted`. Long-press the field-name box, tap Paste. | `Wind//Na / b` | Visible | `pipe-ios-1-5.png` |
 | 1.6 | Text replacement: Settings > General > Keyboard > Text Replacement > `+`. Phrase `x\|y`, Shortcut `zzp`. Back in Safari, tap the title field, End of text, type `zzp` then tap space. | ends with `x/y ` | Visible after the expansion | `pipe-ios-1-6.png` |
@@ -101,7 +101,7 @@ Record them as `K_123`, `K_MORE`, `K_PIPE`, `K_ABC`. Letter keys: same method.
 | 2.1 | New Project. Tap the title field. Tap `L`,`a`,`k`,`e`, then `K_123`, `K_MORE`, `K_PIPE`. | `Lake/` | Visible; the phone vibrates (emulator: no feel; check `adb logcat \| grep -i vibrat` shows a vibrate call) | `pipe-android-2-1.png` |
 | 2.2 | Tap `K_ABC`, then `x`. | `Lake/x` | Gone | `pipe-android-2-2.png` |
 | 2.3 | Composition: tap ` ` then `h`,`e`,`l`,`l`,`o` so Gboard shows `hello` underlined with suggestions. Then `K_123`, `K_MORE`, `K_PIPE`. | `Lake/x hello/` | Visible; the word `hello` is committed whole, not split or duplicated | `pipe-android-2-3.png` |
-| 2.4 | Custom preset > Add Field. In the field-name box: `W`,`i`,`n`,`d`, `K_123`, `K_MORE`, `K_PIPE`. | `Wind/` | Visible under the field row | `pipe-android-2-4.png` |
+| 2.4 | Custom preset > Add Field. In the field-name box: `W`,`i`,`n`,`d`, `K_123`, `K_MORE`, `K_PIPE`. | `Wind/` | Visible above the field row; no other element moves | `pipe-android-2-4.png` |
 | 2.5 | Clipboard: put `a \| b` on the emulator clipboard. Either copy it on the host (Extended controls > Settings > "Enable clipboard sharing" ON), or `adb shell cmd clipboard set text "a \| b"` where the image supports it. Long-press the field-name box > Paste. | `Wind/a / b` | Visible | `pipe-android-2-5.png` |
 | 2.6 | Gboard clipboard strip: open Gboard's clipboard (clipboard icon in the top strip), tap the `a \| b` clip. | `Wind/a / ba / b` | Visible | `pipe-android-2-6.png` |
 | 2.7 | Autofill: Chrome > Settings > Addresses and more > add an address with Organization `Lab\|North`. Tap the title field and look for a suggestion in Gboard's strip. | If offered and tapped: `Lab/North` | Visible | `pipe-android-2-7.png` |
