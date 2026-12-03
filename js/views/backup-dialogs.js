@@ -183,6 +183,23 @@ async function reportUnusableFile(fileName, message) {
 }
 
 /**
+ * Says what a finished restore did and shows the project list.
+ *
+ * @param {import('../backup.js').RestoreCounts} done - What the restore stored.
+ * @returns {Promise<void>} Never rejects: the records are already stored, so a
+ *   failed redraw only asks for a reload.
+ */
+async function reportRestored(done) {
+  showToast(`Backup restored: ${done.added} new, ${done.replaced} replaced.`);
+  try {
+    await showProjectList();
+  } catch (err) {
+    console.error('Project list error after restore:', err);
+    showToast('Backup restored. Reload the app to see the projects.', 'warning');
+  }
+}
+
+/**
  * Asks before restoring checked records, then restores them in one transaction.
  *
  * @param {string} fileName - Name of the picked file.
@@ -192,6 +209,8 @@ async function reportUnusableFile(fileName, message) {
  * transaction) and ends in a dialog whose Try again runs this again.
  */
 async function confirmAndRestore(fileName, records) {
+  /** @type {import('../backup.js').RestoreCounts} */
+  let done;
   try {
     const counts = await planRestore(records);
     const summary = restoreSummary({ projects: records.projects.length, samples: records.samples.length }, counts);
@@ -219,9 +238,7 @@ async function confirmAndRestore(fileName, records) {
       ],
     });
     if (value !== 'restore') return;
-    const done = await restoreRecords(records);
-    showToast(`Backup restored: ${done.added} new, ${done.replaced} replaced.`);
-    await showProjectList();
+    done = await restoreRecords(records);
   } catch (err) {
     console.error('Restore error:', err);
     await showChoiceDialog({
@@ -234,7 +251,9 @@ async function confirmAndRestore(fileName, records) {
         { label: 'Close', value: 'close' },
       ],
     });
+    return;
   }
+  await reportRestored(done);
 }
 
 /**

@@ -409,6 +409,20 @@ describe('restoreBackup', () => {
     expect(showToast).toHaveBeenCalledWith('Backup restored: 3 new, 0 replaced.');
   });
 
+  it('a failure after the records are stored is not reported as a failed restore', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    pickFile.mockResolvedValue(pickedFile(VALID));
+    renderHome.mockRejectedValueOnce(new Error('render failed'));
+    const done = restoreBackup();
+    await flush();
+    await tap('Restore');
+    await done;
+
+    expect(dialog()).toBeNull();
+    expect(restoreRecords).toHaveBeenCalledOnce();
+    expect(showToast).toHaveBeenCalledWith('Backup restored. Reload the app to see the projects.', 'warning');
+  });
+
   it('on another screen, goes to the project list after a restore', async () => {
     window.location.hash = '#/settings';
     await flush();
