@@ -17,9 +17,10 @@ test.use({ viewport: PHONE_VIEWPORT });
  */
 function fakeKeyboardViewport() {
   const vv = new EventTarget();
+  let keyboardHeight = 0;
   Object.assign(vv, { offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 });
   Object.defineProperty(vv, 'width', { get: () => window.innerWidth });
-  Object.defineProperty(vv, 'height', { get: () => window.innerHeight });
+  Object.defineProperty(vv, 'height', { get: () => window.innerHeight - keyboardHeight });
   Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
   /**
    * Pans the fake visible area to a distance below the layout viewport top.
@@ -31,6 +32,32 @@ function fakeKeyboardViewport() {
     vv.offsetTop = px;
     vv.dispatchEvent(new Event('scroll'));
   };
+  /**
+   * Opens a fake keyboard: the visible area gets shorter by its height and
+   * is panned down, then the resize event iOS fires is sent.
+   *
+   * @param {number} keyboard - Keyboard height in CSS px; 0 closes it.
+   * @param {number} px - offsetTop in CSS px.
+   * @returns {void}
+   */
+  window.__openKeyboard = (keyboard, px) => {
+    keyboardHeight = keyboard;
+    vv.offsetTop = px;
+    vv.dispatchEvent(new Event('resize'));
+  };
+}
+
+/**
+ * Shows the "Update ready" banner on the open page.
+ *
+ * @param {import('@playwright/test').Page} page - Page with the app loaded.
+ * @returns {Promise<void>} Resolves when the banner is in the page.
+ */
+async function showBanner(page) {
+  await page.evaluate(async () => {
+    const { showUpdateBanner } = await import('./js/update-banner.js');
+    showUpdateBanner(() => {});
+  });
 }
 
 /**
@@ -97,6 +124,47 @@ test.describe('header while typing in a lower field', () => {
     const header = page.locator('#app-header');
     await expect.poll(() => topOf(header)).toBeCloseTo(120, 0);
     expect(await topOf(page.locator('#home-actions'))).toBeCloseTo(120, 0);
+  });
+});
+
+test.describe('"Update ready" banner while the keyboard is open', () => {
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(fakeKeyboardViewport);
+  });
+
+  test('sits on the bottom of the visible area, not under the keyboard', async ({ page }) => {
+    await openApp(page);
+    await showBanner(page);
+    const banner = page.locator('#update-banner');
+    const height = await page.evaluate(() => document.documentElement.clientHeight);
+    await expect.poll(() => banner.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(height, 0);
+
+    // A 336px keyboard opens with the visible area panned 100px: it ends at 608px.
+    await page.evaluate(() => window.__openKeyboard(336, 100));
+    await expect.poll(() => banner.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(100 + height - 336, 0);
+    await expect(banner.getByRole('button', { name: 'Reload now' })).toBeInViewport();
+
+    // The keyboard closes: back on the page bottom.
+    await page.evaluate(() => window.__openKeyboard(0, 0));
+    await expect.poll(() => banner.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(height, 0);
+  });
+
+  test('never grows above the visible area; the content scrolls inside it', async ({ page }) => {
+    await openApp(page);
+    await showBanner(page);
+    const banner = page.locator('#update-banner');
+    // A tiny visible area (landscape, large text): 120px tall, panned 600px down.
+    await page.evaluate(() => window.__openKeyboard(document.documentElement.clientHeight - 120, 600));
+    await expect.poll(() => banner.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(720, 0);
+    expect(await banner.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(600 - 0.5);
+    expect(await banner.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
+  });
+
+  test('pads by the safe area on the top and the bottom', async ({ page }) => {
+    await openApp(page);
+    const rule = await ruleText(page, '.update-banner');
+    expect(rule).toContain('safe-area-inset-bottom');
+    expect(rule).toContain('safe-area-inset-top');
   });
 });
 
