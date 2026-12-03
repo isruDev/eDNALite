@@ -290,7 +290,7 @@ describe('generateCSV: current presets', () => {
       turbidity: '2.1 nephelometric turbidity units',
       depth: '0.5 meter',
       misc_param: 'GPS accuracy;5 m | Site photo;River_Study_S-001.jpg | Filter material;Sterivex (PES)'
-        + ' | Secchi depth;1.2 m | Visual species observed;Common loon, painted turtle | Field notes;Windy'
+        + ' | Secchi depth;1.2 m | Visual species observed;Common loon; painted turtle | Field notes;Windy'
         + ' | QA/QC: Sterile Gloves Worn?;true | QA/QC: Gear Decontaminated?;true | QA/QC: Sample Sealed & Shaded?;true',
       edit_log: '',
     });
@@ -459,7 +459,7 @@ describe('generateSQLite', () => {
     const samples = [{ ...SAMPLES[1], metadata: { [label]: "'); DELETE FROM samples" } }];
     const bytes = await generateSQLite(project, samples, locateSqlWasm);
     const result = await query(bytes, 'SELECT misc_param FROM samples');
-    expect(result.values[0][0]).toBe(`x"), DROP TABLE samples, --;'), DELETE FROM samples`);
+    expect(result.values[0][0]).toBe(`x"), DROP TABLE samples, --;'); DELETE FROM samples`);
   });
 });
 

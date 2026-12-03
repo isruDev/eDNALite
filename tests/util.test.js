@@ -41,6 +41,16 @@ describe('replaceUnsafeFilenameChars', () => {
   it('replaces a run of unsafe characters with a single underscore', () => {
     expect(replaceUnsafeFilenameChars('https://x')).toBe('https_x');
   });
+
+  it('replaces the full-width pipe "｜" (reserved by the app) too', () => {
+    expect(replaceUnsafeFilenameChars('S｜001')).toBe('S_001');
+  });
+});
+
+describe('file names never hold a reserved pipe', () => {
+  it('sanitizeFilename drops "|" and "｜"', () => {
+    expect(sanitizeFilename('Lake|North｜2026')).toBe('Lake_North_2026');
+  });
 });
 
 describe('formatCoordinates', () => {

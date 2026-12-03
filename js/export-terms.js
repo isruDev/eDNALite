@@ -3,6 +3,7 @@
 // docs/data-dictionary.md describes every column for people reading an export.
 import { resolveChoiceAlias } from './field-model.js';
 import { ENV_MEDIUM_TERMS, STORAGE_TEMPERATURES } from './vocabularies.js';
+import { sanitizePipes } from './reserved-pipe.js';
 
 /**
  * One column of an export.
@@ -35,8 +36,14 @@ import { ENV_MEDIUM_TERMS, STORAGE_TEMPERATURES } from './vocabularies.js';
 /** Separates a misc_param name from its value (MIxS: "{text};{float} {unit}"). */
 export const MISC_PARAM_NAME_SEPARATOR = ';';
 
-/** Separates misc_param entries within the one misc_param cell. */
+/**
+ * Separates misc_param entries within the one misc_param cell. These are the
+ * only "|" characters in any export (js/reserved-pipe.js).
+ */
 export const MISC_PARAM_ENTRY_SEPARATOR = ' | ';
+
+/** Joins two values that fill the same column (for example Sampler(s) and Collector(s)). */
+export const SHARED_COLUMN_SEPARATOR = '; ';
 
 /**
  * Every column an export can have, in export order.
@@ -398,13 +405,25 @@ export function formatLatLon(latitude, longitude) {
 }
 
 /**
- * Makes text safe inside a misc_param entry.
+ * Makes a misc_param value safe inside its entry.
  *
- * @param {string} text - Name or value.
- * @returns {string} The text with "|" as "/", ";" as ",", and line breaks as spaces.
+ * @param {string} text - The value.
+ * @returns {string} The text with the reserved pipes "|" and "｜" as "/" and
+ *   line breaks as spaces, trimmed. ";" is kept: a reader splits each entry on
+ *   its first ";", and names never hold one (see miscName).
  */
-function miscSafe(text) {
-  return text.replace(/\|/g, '/').replace(/;/g, ',').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+function miscValue(text) {
+  return sanitizePipes(text).replace(/\s*[\r\n]+\s*/g, ' ').trim();
+}
+
+/**
+ * Makes a misc_param name safe inside its entry.
+ *
+ * @param {string} text - The name, for example a custom field label.
+ * @returns {string} The text as miscValue() writes it, with ";" also written as ",".
+ */
+function miscName(text) {
+  return miscValue(text).replace(/;/g, ',');
 }
 
 /**
@@ -412,14 +431,16 @@ function miscSafe(text) {
  *
  * @param {Array<[string, string]>} entries - [name, value] pairs in order.
  * @returns {string} "name;value | name;value"; entries with a blank value are left out.
- * @remarks "|" and ";" inside a name or value are replaced (see miscSafe), so
- * splitting on " | " and then on ";" always gives back each name and value.
+ * @remarks The " | " separators are the only "|" characters an export holds:
+ * "|" and "｜" inside a name or value are written as "/", and ";" inside a name
+ * as ",". Splitting on " | " and then on the first ";" always gives back each
+ * name and value.
  * @example
  * formatMiscParam([['Secchi depth', '1.2 m'], ['Field notes', 'windy']]); // 'Secchi depth;1.2 m | Field notes;windy'
  */
 export function formatMiscParam(entries) {
   return entries
     .filter(([, value]) => String(value ?? '').trim() !== '')
-    .map(([name, value]) => `${miscSafe(name)}${MISC_PARAM_NAME_SEPARATOR}${miscSafe(String(value))}`)
+    .map(([name, value]) => `${miscName(name)}${MISC_PARAM_NAME_SEPARATOR}${miscValue(String(value))}`)
     .join(MISC_PARAM_ENTRY_SEPARATOR);
 }

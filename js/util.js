@@ -22,15 +22,16 @@ export function sanitizeFilename(name) {
  * Replaces the characters that file systems reject, keeping the rest of the text.
  *
  * @param {string} text - Raw text, for example a scanned sample ID.
- * @returns {string} The text with every run of \ / : * ? " < > | and control
- *   characters replaced by one underscore.
+ * @returns {string} The text with every run of \ / : * ? " < > | ｜ and control
+ *   characters replaced by one underscore. "｜" (full-width) is reserved by the
+ *   app like "|" (js/reserved-pipe.js), so neither reaches a file name.
  * @remarks Gentler than sanitizeFilename: hyphens, dots, and spaces survive, so
  * a sample ID stays recognizable in a photo filename.
  * @example
  * replaceUnsafeFilenameChars('S-001/A'); // 'S-001_A'
  */
 export function replaceUnsafeFilenameChars(text) {
-  return text.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_');
+  return text.replace(/[\\/:*?"<>|｜\u0000-\u001f]+/g, '_');
 }
 
 /**
