@@ -7,6 +7,7 @@ import { pickFile, showToast } from '../ui.js';
 import { shareOrDownloadFile, SHARE_OUTCOME } from '../file-share.js';
 import { goToRoute } from '../modal-history.js';
 import { showChoiceDialog } from './choice-dialog.js';
+import { askIfDownloadSaved } from './file-handover.js';
 import { recordBackup } from '../backup-status.js';
 import { isIOSDevice } from '../platform.js';
 
@@ -74,34 +75,19 @@ function endedInDownload(attempt) {
 }
 
 /**
- * Answer to "Did the backup file save?".
- *
- * @typedef {{ value: 'yes'|'skip' }|{ value: 'retry', result?: SaveAttempt }} SavedAnswer
- */
-
-/**
- * Asks the user whether a downloaded backup file saved, because a download
- * gives the app no sign of it. Try again saves the file again inside the tap.
+ * Asks the user whether a downloaded backup file saved. Try again saves the
+ * file again, under a new name, inside the tap.
  *
  * @param {string} text - JSON text of the backup file.
- * @returns {Promise<SavedAnswer>} 'yes' when the user says it saved; 'retry'
- *   with the new attempt after Try again; 'skip' after Not now or a dismissal.
- * @remarks Try again is the main button: a habit tap must never mark a
- * cancelled download as a backup. The dialog names no exact file: the
- * browser may have renamed the download ("(1)"), so only the name's start is
- * certain.
+ * @returns {Promise<import('./file-handover.js').DownloadAnswer<SaveAttempt>>}
+ *   'yes' when the user says it saved; 'retry' with the new attempt after Try
+ *   again; 'skip' after Not now or a dismissal.
  */
 function askIfBackupSaved(text) {
-  return showChoiceDialog({
+  return askIfDownloadSaved({
     title: 'Did the backup file save?',
-    message: 'If you tapped Cancel, it did not save. Tap Try again.',
-    details: ['A saved file is in the Downloads folder on this phone. Its name starts with eDNALite-backup.'],
-    dismissValue: 'skip',
-    choices: [
-      { label: 'Try again', value: 'retry', primary: true, run: () => attemptBackupSave(text) },
-      { label: 'Yes, it saved', value: 'yes' },
-      { label: 'Not now', value: 'skip' },
-    ],
+    namePrefix: 'eDNALite-backup',
+    retry: () => attemptBackupSave(text),
   });
 }
 

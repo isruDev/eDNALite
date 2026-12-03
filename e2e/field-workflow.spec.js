@@ -289,6 +289,37 @@ test.describe('Scan, photo, and save', () => {
     expect((await readStore(page, 'samples'))[0].photoFilename).toBe('Photo_Lake_PH-001.jpg');
   });
 
+  test('a photo download counts only after "Yes, it saved"; Try again downloads again; Not now drops it (#44)', async ({ page }) => {
+    await stubShare(page, 'share');
+    await openApp(page);
+    test.skip(await isIOSPage(page), 'Save to phone opens the share sheet on iPhone and iPad, which reports a cancel');
+    await createProject(page, { title: 'Cancel Photo' });
+    await beginSample(page, 'CP-001');
+    await takePhoto(page, () => page.click('#take-photo-btn'));
+    await page.click('#sample-form button[type="submit"]');
+
+    // The page cannot tell a saved download from Chrome's "Download file again?" Cancel.
+    await captureDownload(page, () => photoDialog(page, 'Save the photo').getByRole('button', { name: 'Save to phone' }).click());
+    const question = photoDialog(page, 'Did the photo save?');
+    await expect(question.getByRole('button')).toHaveText(['Try again', 'Yes, it saved', 'Not now']);
+    await expect(question.locator('.btn-primary')).toHaveText('Try again');
+    for (const label of ['Try again', 'Yes, it saved']) {
+      expect((await question.getByRole('button', { name: label }).boundingBox()).height).toBeGreaterThanOrEqual(52);
+    }
+    await expect(question.locator('.choice-dialog-name')).toHaveCount(0);
+    await expect(question).not.toContainText('Cancel_Photo_CP-001.jpg');
+    await expect(question).toContainText('Its name starts with Cancel_Photo_CP-001.');
+    await expect(toast(page, 'Sample and photo saved')).toHaveCount(0);
+
+    const again = await captureDownload(page, () => question.getByRole('button', { name: 'Try again' }).click());
+    expect(again.filename).toBe('Cancel_Photo_CP-001.jpg');
+    await question.getByRole('button', { name: 'Not now' }).click();
+
+    await expect(toast(page, 'The photo was not saved to this phone')).toBeVisible();
+    await expect(toast(page, 'Sample and photo saved')).toHaveCount(0);
+    expect((await readStore(page, 'samples'))[0].photoFilename).toBeNull();
+  });
+
   test('Send / share hands the photo to the share sheet', async ({ page }) => {
     await stubShare(page, 'share');
     await openApp(page);

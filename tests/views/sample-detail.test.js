@@ -243,6 +243,8 @@ describe('renderSampleDetail', () => {
 
     document.getElementById('add-photo-detail-btn').click();
     await tapChoice('Save to phone');
+    // A download gives no sign that it saved: the user confirms it (#44).
+    await tapChoice('Yes, it saved');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Photo added'));
 
     expect(capturePhoto).toHaveBeenCalledWith('River Study', 'S-001');

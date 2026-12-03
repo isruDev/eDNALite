@@ -502,6 +502,8 @@ describe('photo prompt after scan', () => {
 
     document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
     await tapPhotoChoice('Save to phone');
+    // A download gives no sign that it saved: the user confirms it (#44).
+    await tapPhotoChoice('Yes, it saved');
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
 
     expect(downloadPhoto).toHaveBeenCalledWith(mockFile);
@@ -594,6 +596,7 @@ describe('renderEntryForm', () => {
     expect(showToast).not.toHaveBeenCalled();
 
     await tapPhotoChoice('Save to phone');
+    await tapPhotoChoice('Yes, it saved');
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
     expect(showToast).toHaveBeenCalledWith('Sample and photo saved');
     expect(updateSample).not.toHaveBeenCalled();

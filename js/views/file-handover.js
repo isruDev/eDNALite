@@ -81,9 +81,70 @@ export async function reportHandover(outcome, fileName, { refusedMessage, action
 }
 
 /**
+ * Answer to the "did the file save?" question.
+ *
+ * @template R
+ * @typedef {{ value: 'yes'|'skip' }|{ value: 'retry', result?: R }} DownloadAnswer
+ */
+
+/**
+ * Asks the user whether a downloaded file saved, because a download gives the
+ * page no sign of it: Chrome's "Download file again?" Cancel looks the same
+ * as a saved file.
+ *
+ * @template R
+ * @param {{ title: string, namePrefix: string, retry: () => Promise<R>|R }} options -
+ *   title is the question ('Did the photo save?'); namePrefix is the part of
+ *   the file name the browser keeps when it renames a download ('Lake_S-1'
+ *   for 'Lake_S-1 (1).jpg'); retry saves the file again and runs inside the
+ *   tap on Try again, which keeps the user activation a download needs.
+ * @returns {Promise<DownloadAnswer<R>>} 'yes' after "Yes, it saved"; 'retry'
+ *   with retry()'s result after Try again; 'skip' after Not now, Escape, the
+ *   backdrop, or Back.
+ * @throws {unknown} Rejects with the error of a retry() that throws.
+ * @remarks Try again is the main button, so a habit tap never counts a
+ * cancelled download as saved. The dialog names no exact file: the browser
+ * may have renamed the download, so only the name's start is certain.
+ * @example
+ * const answer = await askIfDownloadSaved({ title: 'Did the photo save?', namePrefix: 'Lake_S-1', retry: () => save(file) });
+ * if (answer.value === 'yes') markSaved();
+ */
+export function askIfDownloadSaved({ title, namePrefix, retry }) {
+  return showChoiceDialog({
+    title,
+    message: 'If you tapped Cancel, it did not save. Tap Try again.',
+    details: [`A saved file is in the Downloads folder on this phone. Its name starts with ${namePrefix}.`],
+    dismissValue: 'skip',
+    choices: [
+      { label: 'Try again', value: 'retry', primary: true, run: retry },
+      { label: 'Yes, it saved', value: 'yes' },
+      { label: 'Not now', value: 'skip' },
+    ],
+  });
+}
+
+/**
+ * Returns a file name without its extension.
+ *
+ * @param {string} name - File name, for example 'Lake_S-1.jpg'.
+ * @returns {string} The name before the last dot ('Lake_S-1'), or the whole name when it has none.
+ */
+function nameWithoutExtension(name) {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/**
  * Result of one tap in the photo dialog.
  *
- * @typedef {{ saved: true }|{ saved: false, reason: string }} PhotoAttempt
+ * - saved: the share sheet took the photo, or the user said a download saved.
+ * - downloaded: the photo was downloaded; save is the function that did it,
+ *   for Try again. The browser gives no sign whether the file was written.
+ * - not saved: why, for "Photo not saved yet".
+ *
+ * @typedef {{ saved: true }
+ *   |{ saved: false, downloaded: true, save: () => Promise<import('../file-share.js').SHARE_OUTCOME> }
+ *   |{ saved: false, reason: string }} PhotoAttempt
  */
 
 /** Sentence under "Photo not saved yet", per way a save can fail. */
@@ -97,14 +158,16 @@ const PHOTO_NOT_SAVED = Object.freeze({
  * Runs one save of the photo dialog and says whether the photo is now safe.
  *
  * @param {() => Promise<import('../file-share.js').SHARE_OUTCOME>} save - downloadPhoto or sharePhoto, bound to the photo.
- * @returns {Promise<PhotoAttempt>} saved true for a share or a download; otherwise why not.
+ * @returns {Promise<PhotoAttempt>} saved true for a finished share; downloaded
+ *   (with save, for Try again) for a download; otherwise why not.
  * @remarks Never rejects: a failure is logged and reported as not saved, so
  * the dialog can offer the other button.
  */
 async function attemptPhotoSave(save) {
   try {
     const outcome = await save();
-    if (outcome === SHARE_OUTCOME.SHARED || outcome === SHARE_OUTCOME.DOWNLOADED) return { saved: true };
+    if (outcome === SHARE_OUTCOME.SHARED) return { saved: true };
+    if (outcome === SHARE_OUTCOME.DOWNLOADED) return { saved: false, downloaded: true, save };
     return { saved: false, reason: PHOTO_NOT_SAVED[outcome] ?? PHOTO_NOT_SAVED.failed };
   } catch (err) {
     console.error('Photo save error:', err);
@@ -147,19 +210,50 @@ const SAVE_BY_SHARE_SHEET = Object.freeze({
 });
 
 /**
+ * Follows one photo save until it is saved, the user stops, or it needs the
+ * photo dialog again.
+ *
+ * @param {File} file - The photo.
+ * @param {PhotoAttempt} attempt - Result of the tap in the photo dialog.
+ * @returns {Promise<PhotoAttempt|{ stopped: true }>} saved true after a
+ *   finished share or "Yes, it saved"; stopped after Not now or a dismissal of
+ *   the question; otherwise the attempt that failed, for "Photo not saved yet".
+ * @remarks A download gives no sign that the file was written, so the user is
+ * asked (askIfDownloadSaved). Try again repeats the save that downloaded.
+ */
+async function settlePhotoAttempt(file, attempt) {
+  let current = attempt;
+  for (;;) {
+    if (!('downloaded' in current)) return current;
+    const { save } = current;
+    const answer = await askIfDownloadSaved({
+      title: 'Did the photo save?',
+      namePrefix: nameWithoutExtension(file.name),
+      retry: () => attemptPhotoSave(save),
+    });
+    if (answer.value === 'yes') return { saved: true };
+    if (answer.value !== 'retry' || !answer.result) return { stopped: true };
+    current = answer.result;
+  }
+}
+
+/**
  * Asks how to keep a new photo: "Save to phone" or "Send / share" (share
  * sheet). Asks again until the photo is saved or the user taps Not now.
  *
  * @param {File} file - The photo to save.
- * @returns {Promise<boolean>} True when the photo was downloaded or shared;
- *   false when the user tapped Not now or dismissed the dialog.
+ * @returns {Promise<boolean>} True when the share sheet took the photo, or
+ *   the user said a download saved; false when the user tapped Not now or
+ *   dismissed a dialog.
  * @remarks "Save to phone" downloads the photo, except on iOS: there it opens
  * the share sheet (Save Image), because a download in the installed app only
  * opens a preview and saves nothing. Every attempt starts inside a tap on the
  * dialog, which gives the fresh user activation that iOS needs for a share or
  * a download. A closed share sheet, a refused share, or a failed save is NOT
  * a save: the dialog comes back as "Photo not saved yet" with the same
- * buttons, "Save to phone" as the big primary one.
+ * buttons, "Save to phone" as the big primary one. A download gives no sign
+ * that the file was written, so the user is asked "Did the photo save?"
+ * (askIfDownloadSaved) and only "Yes, it saved" counts.
  * @example
  * if (!(await askToSavePhoto(photo))) showToast('The photo was not saved to this phone.', 'warning');
  */
@@ -182,8 +276,10 @@ export async function askToSavePhoto(file) {
       ],
     });
     if (value === 'skip' || !result) return false;
-    if (result.saved) return true;
+    const settled = await settlePhotoAttempt(file, result);
+    if ('stopped' in settled) return false;
+    if (settled.saved) return true;
     title = 'Photo not saved yet';
-    message = `${result.reason} ${way.retryHint}`;
+    message = `${'reason' in settled ? settled.reason : PHOTO_NOT_SAVED.failed} ${way.retryHint}`;
   }
 }

@@ -466,18 +466,24 @@ export function isIOSPage(page) {
 /**
  * Taps "Save to phone" in the photo dialog and returns the saved photo. On
  * iOS with file sharing the photo goes to the share sheet (Save Image);
- * elsewhere it is downloaded.
+ * elsewhere it is downloaded, and the helper answers "Yes, it saved" to the
+ * "Did the photo save?" question that follows (#44).
  *
  * @param {import('@playwright/test').Page} page - Page prepared with stubShare.
  * @param {import('@playwright/test').Locator} button - The "Save to phone" button.
  * @returns {Promise<{ filename: string, buffer: Buffer }>} Name and contents of the saved photo.
- * @throws {Error} When no download starts or nothing reaches the share sheet.
+ * @throws {Error} When no download starts, the question does not show, or
+ *   nothing reaches the share sheet.
  * @example
  * const saved = await saveToPhone(page, dialog.getByRole('button', { name: 'Save to phone' }));
  */
 export async function saveToPhone(page, button) {
   const viaShareSheet = await isIOSPage(page) && await page.evaluate(() => typeof navigator.canShare === 'function');
-  if (!viaShareSheet) return captureDownload(page, () => button.click());
+  if (!viaShareSheet) {
+    const file = await captureDownload(page, () => button.click());
+    await page.getByRole('dialog', { name: 'Did the photo save?' }).getByRole('button', { name: 'Yes, it saved' }).click();
+    return file;
+  }
   const before = (await sharedFiles(page)).length;
   await button.click();
   await expect.poll(async () => (await sharedFiles(page)).length).toBeGreaterThan(before);

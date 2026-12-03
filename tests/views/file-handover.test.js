@@ -26,7 +26,9 @@ import { showToast } from '../../js/ui.js';
 import { downloadPhoto, sharePhoto } from '../../js/photo.js';
 import { isIOSDevice } from '../../js/platform.js';
 import { SHARE_OUTCOME } from '../../js/file-share.js';
-import { showFileDialog, reportHandover, askToSavePhoto } from '../../js/views/file-handover.js';
+import {
+  showFileDialog, reportHandover, askToSavePhoto, askIfDownloadSaved,
+} from '../../js/views/file-handover.js';
 
 const PHOTO = new File(['data'], 'Lake_S-1.jpg', { type: 'image/jpeg' });
 
@@ -177,16 +179,80 @@ describe('reportHandover', () => {
   });
 });
 
+/**
+ * Lists the labels of the open dialog's buttons.
+ *
+ * @returns {string[]} Button texts, top to bottom.
+ */
+const buttonLabels = () => [...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent);
+
+/**
+ * Returns the heading of the open dialog.
+ *
+ * @returns {string|undefined} The title text, or undefined when no dialog shows.
+ */
+const dialogTitle = () => document.getElementById('choice-dialog-title')?.textContent;
+
+describe('askIfDownloadSaved (#42, #44)', () => {
+  /** Buttons of the question, top to bottom. */
+  const QUESTION_BUTTONS = ['Try again', 'Yes, it saved', 'Not now'];
+
+  it('asks plainly, with Try again as the main button, and names no exact file', async () => {
+    askIfDownloadSaved({ title: 'Did the photo save?', namePrefix: 'Lake_S-1', retry: vi.fn() });
+    await settle();
+    expect(dialogTitle()).toBe('Did the photo save?');
+    expect(buttonLabels()).toEqual(QUESTION_BUTTONS);
+    expect(document.querySelector('.modal-dialog .btn-primary').textContent).toBe('Try again');
+    const text = document.querySelector('.modal-dialog').textContent;
+    expect(text).toContain('If you tapped Cancel, it did not save. Tap Try again.');
+    expect(text).toContain('A saved file is in the Downloads folder on this phone. Its name starts with Lake_S-1.');
+    expect(document.querySelector('.choice-dialog-name')).toBeNull();
+  });
+
+  it('Try again runs retry inside the tap and resolves with its result', async () => {
+    const retry = vi.fn(() => 'attempt');
+    const answer = askIfDownloadSaved({ title: 'T', namePrefix: 'p', retry });
+    await settle();
+    dialogButton('Try again').click();
+    expect(retry).toHaveBeenCalledOnce();
+    await expect(answer).resolves.toEqual({ value: 'retry', result: 'attempt' });
+  });
+
+  it.each([
+    ['Yes, it saved', 'yes'],
+    ['Not now', 'skip'],
+  ])('%s resolves with %s and runs nothing', async (label, value) => {
+    const retry = vi.fn();
+    const answer = askIfDownloadSaved({ title: 'T', namePrefix: 'p', retry });
+    await settle();
+    dialogButton(label).click();
+    await expect(answer).resolves.toEqual({ value });
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  it('Escape is not a yes', async () => {
+    const answer = askIfDownloadSaved({ title: 'T', namePrefix: 'p', retry: vi.fn() });
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await expect(answer).resolves.toEqual({ value: 'skip' });
+  });
+});
+
 describe('askToSavePhoto', () => {
   /** Buttons of the photo dialog, top to bottom. */
   const PHOTO_BUTTONS = ['Save to phone', 'Send / share', 'Not now'];
 
   /**
-   * Lists the labels of the open dialog's buttons.
+   * Waits for the "Did the photo save?" question and answers it.
    *
-   * @returns {string[]} Button texts, top to bottom.
+   * @param {string} label - Button to tap: 'Yes, it saved', 'Try again', or 'Not now'.
+   * @returns {Promise<void>} Resolves after the tap.
    */
-  const buttonLabels = () => [...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent);
+  const answerQuestion = async (label) => {
+    await vi.waitFor(() => expect(dialogTitle()).toBe('Did the photo save?'));
+    dialogButton(label).click();
+    await settle();
+  };
 
   beforeEach(() => {
     downloadPhoto.mockReset();
@@ -209,6 +275,7 @@ describe('askToSavePhoto', () => {
     dialogButton('Save to phone').click();
     expect(downloadPhoto).toHaveBeenCalledWith(PHOTO);
     expect(sharePhoto).not.toHaveBeenCalled();
+    await answerQuestion('Yes, it saved');
     await expect(saved).resolves.toBe(true);
   });
 
@@ -274,18 +341,82 @@ describe('askToSavePhoto', () => {
     expect(sharePhoto).not.toHaveBeenCalled();
   });
 
-  it('Save to phone downloads the photo inside the tap and counts as saved', async () => {
-    downloadPhoto.mockResolvedValue(SHARE_OUTCOME.DOWNLOADED);
-    const saved = askToSavePhoto(PHOTO);
-    await settle();
-    dialogButton('Save to phone').click();
-    expect(downloadPhoto).toHaveBeenCalledWith(PHOTO);
-    await expect(saved).resolves.toBe(true);
-    expect(document.querySelector('.modal-overlay')).toBeNull();
+  describe('a download gives no sign that the photo saved (#44)', () => {
+    beforeEach(() => {
+      downloadPhoto.mockResolvedValue(SHARE_OUTCOME.DOWNLOADED);
+    });
+
+    it('Save to phone downloads inside the tap, then asks; the photo is not saved before the answer', async () => {
+      let resolved = false;
+      const saved = askToSavePhoto(PHOTO);
+      saved.then(() => { resolved = true; });
+      await settle();
+      dialogButton('Save to phone').click();
+      expect(downloadPhoto).toHaveBeenCalledWith(PHOTO);
+      await vi.waitFor(() => expect(dialogTitle()).toBe('Did the photo save?'));
+      expect(resolved).toBe(false);
+      expect(buttonLabels()).toEqual(['Try again', 'Yes, it saved', 'Not now']);
+      expect(document.querySelector('.modal-dialog .btn-primary').textContent).toBe('Try again');
+      expect(document.querySelector('.modal-dialog').textContent).toContain('Its name starts with Lake_S-1.');
+      expect(document.querySelector('.choice-dialog-name')).toBeNull();
+      expect(document.querySelector('.modal-dialog').textContent).not.toContain('Lake_S-1.jpg');
+    });
+
+    it('Yes, it saved counts the photo as saved', async () => {
+      const saved = askToSavePhoto(PHOTO);
+      await settle();
+      dialogButton('Save to phone').click();
+      await answerQuestion('Yes, it saved');
+      await expect(saved).resolves.toBe(true);
+      expect(document.querySelector('.modal-overlay')).toBeNull();
+    });
+
+    it('Not now leaves the photo not saved', async () => {
+      const saved = askToSavePhoto(PHOTO);
+      await settle();
+      dialogButton('Save to phone').click();
+      await answerQuestion('Not now');
+      await expect(saved).resolves.toBe(false);
+    });
+
+    it('Try again downloads again inside the tap, then asks again', async () => {
+      const saved = askToSavePhoto(PHOTO);
+      await settle();
+      dialogButton('Save to phone').click();
+      await answerQuestion('Try again');
+      expect(downloadPhoto).toHaveBeenCalledTimes(2);
+      await answerQuestion('Yes, it saved');
+      await expect(saved).resolves.toBe(true);
+    });
+
+    it('Send / share that ends in a download asks too, and Try again shares again', async () => {
+      sharePhoto.mockResolvedValueOnce(SHARE_OUTCOME.DOWNLOADED).mockResolvedValueOnce(SHARE_OUTCOME.SHARED);
+      const saved = askToSavePhoto(PHOTO);
+      await settle();
+      dialogButton('Send / share').click();
+      await answerQuestion('Try again');
+      expect(sharePhoto).toHaveBeenCalledTimes(2);
+      expect(downloadPhoto).not.toHaveBeenCalled();
+      await expect(saved).resolves.toBe(true);
+    });
+
+    it('a failed Try again brings back the photo dialog as "Photo not saved yet"', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const saved = askToSavePhoto(PHOTO);
+      await settle();
+      dialogButton('Save to phone').click();
+      downloadPhoto.mockRejectedValueOnce(new Error('no space'));
+      await answerQuestion('Try again');
+      await vi.waitFor(() => expect(dialogTitle()).toBe('Photo not saved yet'));
+      expect(buttonLabels()).toEqual(PHOTO_BUTTONS);
+      dialogButton('Not now').click();
+      await expect(saved).resolves.toBe(false);
+      consoleError.mockRestore();
+    });
   });
 
-  it.each([SHARE_OUTCOME.SHARED, SHARE_OUTCOME.DOWNLOADED])('Send / share counts %s as saved', async (outcome) => {
-    sharePhoto.mockResolvedValue(outcome);
+  it('Send / share counts a finished share as saved at once', async () => {
+    sharePhoto.mockResolvedValue(SHARE_OUTCOME.SHARED);
     const saved = askToSavePhoto(PHOTO);
     await settle();
     dialogButton('Send / share').click();
@@ -310,6 +441,7 @@ describe('askToSavePhoto', () => {
     expect(document.querySelector('.choice-dialog-name').textContent).toBe('Lake_S-1.jpg');
 
     dialogButton('Save to phone').click();
+    await answerQuestion('Yes, it saved');
     await expect(saved).resolves.toBe(true);
     consoleError.mockRestore();
   });
