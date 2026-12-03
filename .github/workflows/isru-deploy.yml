@@ -89,13 +89,27 @@ jobs:
           for m in $majors; do
             urls="$urls $SITE/ednalite/v$m/ $SITE/ednalite/v$m/sw.js $SITE/ednalite/v$m/manifest.json"
           done
+          # Cloudflare can answer 429 (rate limit) to GitHub's runner IPs when runs
+          # come close together. 429 is retried with a growing wait; any other
+          # non-200 fails at once. A 429 that never clears is a warning, not a
+          # failure: the deploy step already succeeded.
           fail=0
+          limited=0
           for url in $urls; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-redirs 0 "$url")
+            code=000
+            for wait in 0 10 20 40; do
+              sleep "$wait"
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-redirs 0 "$url")
+              if [ "$code" != "429" ]; then break; fi
+            done
             echo "$code $url"
-            if [ "$code" != "200" ]; then fail=1; fi
+            if [ "$code" = "429" ]; then limited=1
+            elif [ "$code" != "200" ]; then fail=1; fi
           done
           if [ "$fail" != "0" ]; then
             echo "Smoke test failed. 302 = Cloudflare Access is in front of /ednalite (see docs/deploy.md)."
             exit 1
+          fi
+          if [ "$limited" != "0" ]; then
+            echo "::warning::Cloudflare rate-limited the smoke test (429). Check the URLs above by hand."
           fi
