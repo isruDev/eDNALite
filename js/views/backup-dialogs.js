@@ -6,7 +6,6 @@ import { buildBackup, parseBackupFile, restoreSummary, plural, BackupFileError }
 import { pickFile, showToast } from '../ui.js';
 import { shareOrDownloadFile, SHARE_OUTCOME } from '../file-share.js';
 import { goToRoute } from '../modal-history.js';
-import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
 import { showChoiceDialog } from './choice-dialog.js';
 import { recordBackup } from '../backup-status.js';
 import { isIOSDevice } from '../platform.js';
@@ -57,6 +56,92 @@ async function attemptBackupSave(file) {
 }
 
 /**
+ * Tells whether a save attempt ended in a download: the browser gives no sign
+ * whether the file reached the phone (Chrome's "Download file again?" Cancel
+ * looks the same as a saved file).
+ *
+ * @param {SaveAttempt} attempt - Result of one tap on Save backup file or Try again.
+ * @returns {boolean} True for DOWNLOADED and REFUSED_DOWNLOADED.
+ */
+function endedInDownload(attempt) {
+  return 'outcome' in attempt
+    && (attempt.outcome === SHARE_OUTCOME.DOWNLOADED || attempt.outcome === SHARE_OUTCOME.REFUSED_DOWNLOADED);
+}
+
+/**
+ * Answer to "Did the backup file save?".
+ *
+ * @typedef {{ value: 'yes'|'skip' }|{ value: 'retry', result?: SaveAttempt }} SavedAnswer
+ */
+
+/**
+ * Asks the user whether a downloaded backup file saved, because a download
+ * gives the app no sign of it. Try again saves the file again inside the tap.
+ *
+ * @param {File} file - The backup file.
+ * @returns {Promise<SavedAnswer>} 'yes' when the user says it saved; 'retry'
+ *   with the new attempt after Try again; 'skip' after Not now or a dismissal.
+ * @remarks Try again is the main button: a habit tap must never mark a
+ * cancelled download as a backup.
+ */
+function askIfBackupSaved(file) {
+  return showChoiceDialog({
+    title: 'Did the backup file save?',
+    fileName: file.name,
+    message: 'If you tapped Cancel, it did not save. Tap Try again.',
+    details: ['A saved file is in the Downloads folder on this phone.'],
+    dismissValue: 'skip',
+    choices: [
+      { label: 'Try again', value: 'retry', primary: true, run: () => attemptBackupSave(file) },
+      { label: 'Yes, it saved', value: 'yes' },
+      { label: 'Not now', value: 'skip' },
+    ],
+  });
+}
+
+/**
+ * Records a backup the user can count on and says so.
+ *
+ * @param {string} toastText - Toast that names the file.
+ * @returns {void}
+ */
+function markBackedUp(toastText) {
+  recordBackup(new Date());
+  showToast(toastText);
+}
+
+/**
+ * Follows one save attempt until it is a backup, the user stops, or it needs
+ * the Save backup file dialog again.
+ *
+ * @param {File} file - The backup file.
+ * @param {SaveAttempt} attempt - Result of the tap on Save backup file.
+ * @returns {Promise<'saved'|'stopped'|SaveAttempt>} 'saved' when the backup
+ *   is recorded; 'stopped' after Not now; otherwise the attempt that failed
+ *   or was dismissed, for the "Backup not saved yet" dialog.
+ * @remarks Only a share the share sheet took, or a download the user says
+ * saved, records the backup (js/backup-status.js), which resets the backup
+ * reminder.
+ */
+async function settleAttempt(file, attempt) {
+  let current = attempt;
+  for (;;) {
+    if ('outcome' in current && current.outcome === SHARE_OUTCOME.SHARED) {
+      markBackedUp(`Backup sent: ${file.name}`);
+      return 'saved';
+    }
+    if (!endedInDownload(current)) return current;
+    const answer = await askIfBackupSaved(file);
+    if (answer.value === 'yes') {
+      markBackedUp(`Backup saved: ${file.name}`);
+      return 'saved';
+    }
+    if (answer.value !== 'retry' || !answer.result) return 'stopped';
+    current = answer.result;
+  }
+}
+
+/**
  * Reports a backup that could not be made, with one Try again button.
  *
  * @returns {Promise<void>} Resolves when the dialog closes (after a retry, when that one ends).
@@ -83,9 +168,11 @@ async function reportBackupNotMade() {
  * recovery button. The share starts inside the tap on Save backup file, which
  * gives the share sheet the fresh user activation iOS needs. A closed share
  * screen or a failed save is NOT a backup: the dialog comes back as "Backup
- * not saved yet". A share the phone refused is downloaded and reported with
- * the Saved to Downloads dialog. A file handed over records the backup time
- * (js/backup-status.js), which resets the backup reminder.
+ * not saved yet". A download (no file sharing, or a share the phone refused)
+ * gives no sign that the file saved, so the user is asked "Did the backup
+ * file save?" and only "Yes, it saved" counts. A share the share sheet took,
+ * or a confirmed download, records the backup time (js/backup-status.js),
+ * which resets the backup reminder.
  * @example
  * menuButton.onclick = () => backUpAllData();
  */
@@ -124,14 +211,10 @@ export async function backUpAllData() {
       ],
     });
     if (value === 'cancel' || !result) return;
-    if ('outcome' in result && result.outcome !== SHARE_OUTCOME.DISMISSED) {
-      recordBackup(new Date());
-      if (result.outcome === SHARE_OUTCOME.SHARED) showToast(`Backup sent: ${file.name}`);
-      await reportHandover(result.outcome, file.name, { refusedMessage: IN_DOWNLOADS_MESSAGE });
-      return;
-    }
+    const settled = await settleAttempt(file, result);
+    if (settled === 'saved' || settled === 'stopped') return;
     title = 'Backup not saved yet';
-    message = 'outcome' in result
+    message = 'outcome' in settled
       ? 'The share screen closed before the file was sent. Tap Save backup file to try again.'
       : 'The phone could not save the file. Check the free storage on this phone, then tap Save backup file.';
   }

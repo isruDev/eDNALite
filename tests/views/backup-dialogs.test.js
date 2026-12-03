@@ -205,23 +205,94 @@ describe('backUpAllData', () => {
     expect(dialog()).toBeNull();
   });
 
-  it('a refused share that was downloaded shows the Saved to Downloads dialog', async () => {
-    shareOrDownloadFile.mockResolvedValue(SHARE_OUTCOME.REFUSED_DOWNLOADED);
-    backUpAllData();
-    await flush();
-    await tap('Save backup file');
-    expect(dialog().querySelector('h2').textContent).toBe('Saved to Downloads');
-    expect(dialog().textContent).toContain('Downloads folder');
-  });
+  describe.each([SHARE_OUTCOME.DOWNLOADED, SHARE_OUTCOME.REFUSED_DOWNLOADED])(
+    'a download gives no sign that the file saved (%s)',
+    (outcome) => {
+      beforeEach(() => {
+        localStorage.clear();
+        recordNewSample(new Date('2026-06-01T09:00:00.000Z'));
+        shareOrDownloadFile.mockResolvedValue(outcome);
+      });
 
-  it('a plain download is reported with a toast that names the file', async () => {
-    shareOrDownloadFile.mockResolvedValue(SHARE_OUTCOME.DOWNLOADED);
-    const done = backUpAllData();
-    await flush();
-    await tap('Save backup file');
-    await done;
-    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/^Saved to Downloads: eDNALite-backup-/));
-  });
+      it('asks whether the file saved, with Try again as the main button, and records nothing yet', async () => {
+        backUpAllData();
+        await flush();
+        await tap('Save backup file');
+
+        expect(dialog().querySelector('h2').textContent).toBe('Did the backup file save?');
+        expect(dialog().textContent).toContain('eDNALite-backup-');
+        expect(dialog().textContent).toContain('If you tapped Cancel, it did not save.');
+        expect(buttonLabels()).toEqual(['Try again', 'Yes, it saved', 'Not now']);
+        expect(dialog().querySelector('.btn-primary').textContent).toBe('Try again');
+        expect(readBackupStatus()).toMatchObject({ lastBackupAt: null, samplesNotBackedUp: 1 });
+        expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('Saved'));
+      });
+
+      it('Yes, it saved records the backup and says so', async () => {
+        const done = backUpAllData();
+        await flush();
+        await tap('Save backup file');
+        await tap('Yes, it saved');
+        await done;
+
+        const status = readBackupStatus();
+        expect(Date.parse(status.lastBackupAt)).toBeGreaterThan(Date.now() - 60000);
+        expect(status.samplesNotBackedUp).toBe(0);
+        expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/^Backup saved: eDNALite-backup-/));
+        expect(dialog()).toBeNull();
+      });
+
+      it('Try again saves the file again inside the tap, then asks again', async () => {
+        const done = backUpAllData();
+        await flush();
+        await tap('Save backup file');
+        await tap('Try again');
+
+        expect(shareOrDownloadFile).toHaveBeenCalledTimes(2);
+        expect(shareOrDownloadFile.mock.calls[1][0]).toBe(shareOrDownloadFile.mock.calls[0][0]);
+        expect(dialog().querySelector('h2').textContent).toBe('Did the backup file save?');
+        expect(readBackupStatus().samplesNotBackedUp).toBe(1);
+
+        await tap('Yes, it saved');
+        await done;
+        expect(readBackupStatus().samplesNotBackedUp).toBe(0);
+      });
+
+      it('Not now records no backup', async () => {
+        const done = backUpAllData();
+        await flush();
+        await tap('Save backup file');
+        await tap('Not now');
+        await done;
+
+        expect(dialog()).toBeNull();
+        expect(readBackupStatus()).toMatchObject({ lastBackupAt: null, samplesNotBackedUp: 1 });
+      });
+
+      it('closing the question (Escape) records no backup', async () => {
+        const done = backUpAllData();
+        await flush();
+        await tap('Save backup file');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await done;
+
+        expect(dialog()).toBeNull();
+        expect(readBackupStatus()).toMatchObject({ lastBackupAt: null, samplesNotBackedUp: 1 });
+      });
+
+      it('Try again that the phone then shares records the backup at once', async () => {
+        const done = backUpAllData();
+        await flush();
+        await tap('Save backup file');
+        shareOrDownloadFile.mockResolvedValueOnce(SHARE_OUTCOME.SHARED);
+        await tap('Try again');
+        await done;
+
+        expect(dialog()).toBeNull();
+        expect(readBackupStatus().samplesNotBackedUp).toBe(0);
+      });
+    },
+  );
 
   it('a closed share screen asks again, and the second tap shares again', async () => {
     shareOrDownloadFile.mockResolvedValueOnce(SHARE_OUTCOME.DISMISSED);
@@ -250,20 +321,19 @@ describe('backUpAllData', () => {
     expect(dialog().querySelector('.btn-primary').textContent).toBe('Save backup file');
   });
 
-  it.each([SHARE_OUTCOME.SHARED, SHARE_OUTCOME.DOWNLOADED, SHARE_OUTCOME.REFUSED_DOWNLOADED])(
-    'a backup file handed over (%s) records the backup time and clears the sample count',
-    async (outcome) => {
-      localStorage.clear();
-      recordNewSample(new Date('2026-06-01T09:00:00.000Z'));
-      shareOrDownloadFile.mockResolvedValue(outcome);
-      backUpAllData();
-      await flush();
-      await tap('Save backup file');
-      const status = readBackupStatus();
-      expect(Date.parse(status.lastBackupAt)).toBeGreaterThan(Date.now() - 60000);
-      expect(status.samplesNotBackedUp).toBe(0);
-    },
-  );
+  it('a file the share sheet took records the backup time and clears the sample count at once', async () => {
+    localStorage.clear();
+    recordNewSample(new Date('2026-06-01T09:00:00.000Z'));
+    shareOrDownloadFile.mockResolvedValue(SHARE_OUTCOME.SHARED);
+    const done = backUpAllData();
+    await flush();
+    await tap('Save backup file');
+    await done;
+    const status = readBackupStatus();
+    expect(Date.parse(status.lastBackupAt)).toBeGreaterThan(Date.now() - 60000);
+    expect(status.samplesNotBackedUp).toBe(0);
+    expect(dialog()).toBeNull();
+  });
 
   it('Cancel or a closed share screen records no backup', async () => {
     localStorage.clear();

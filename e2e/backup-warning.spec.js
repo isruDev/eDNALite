@@ -6,7 +6,7 @@
 // cannot be made to refuse persistence or run out of disk.
 import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
-  openApp, createProject, addSample, stubShare, captureDownload, toast,
+  openApp, createProject, addSample, stubShare, setShareMode, captureDownload, toast,
 } from './helpers.js';
 
 test.use({ viewport: PHONE_VIEWPORT, permissions: ['geolocation'], geolocation: { latitude: 44.5, longitude: -76.3, accuracy: 5 } });
@@ -45,6 +45,16 @@ function banner(page) {
 }
 
 /**
+ * Reads the stored backup status (js/backup-status.js).
+ *
+ * @param {import('@playwright/test').Page} page - Page with the app loaded.
+ * @returns {Promise<{ lastBackupAt: string|null, samplesNotBackedUp: number }>} The stored status.
+ */
+function backupStatus(page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('edna-backup-status')));
+}
+
+/**
  * Makes a project and saves one sample in it, ending on its dashboard.
  *
  * @param {import('@playwright/test').Page} page - Page on the home screen.
@@ -79,22 +89,63 @@ test.describe('Backup warning (#41)', () => {
     await expect(banner(page)).toHaveCount(0);
   });
 
-  test('Back up now saves the backup file and the warning goes away', async ({ page }) => {
-    await stubShare(page, 'download');
+  test('a download counts only after "Yes, it saved"; Not now keeps the warning (#42)', async ({ page }) => {
+    // Chrome Android: canShare says yes, share() refuses .json, the app downloads.
+    // The page cannot tell a saved download from Chrome's "Download file again?"
+    // Cancel, so both runs below look the same to the app until the user answers.
+    await stubShare(page, 'chrome-android');
     await stubStorage(page, { persist: false, free: 900 * MB });
     await openApp(page);
     await oneSample(page);
-
-    await banner(page).locator('.btn-primary').click();
     const dialog = page.locator('.modal-overlay .modal-dialog');
+
+    // Cancelled download: the user says it did not save (Not now).
+    await banner(page).locator('.btn-primary').click();
     await expect(dialog.locator('h2')).toHaveText('Back up all data');
-    const file = await captureDownload(page, () => dialog.locator('button', { hasText: 'Save backup file' }).click());
-    expect(file.filename).toMatch(/^eDNALite-backup-/);
-    await expect(toast(page, 'Saved to Downloads')).toBeVisible();
+    await captureDownload(page, () => dialog.locator('button', { hasText: 'Save backup file' }).click());
+    await expect(dialog.locator('h2')).toHaveText('Did the backup file save?');
+    await expect(dialog.locator('.btn-primary')).toHaveText('Try again');
+    for (const label of ['Try again', 'Yes, it saved']) {
+      expect((await dialog.getByRole('button', { name: label }).boundingBox()).height).toBeGreaterThanOrEqual(52);
+    }
+    await expect(toast(page, 'Saved to Downloads')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Not now' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(banner(page)).toBeVisible();
+    expect(await backupStatus(page)).toMatchObject({ lastBackupAt: null, samplesNotBackedUp: 1 });
+
+    // Try again downloads once more; "Yes, it saved" records the backup.
+    await banner(page).locator('.btn-primary').click();
+    await captureDownload(page, () => dialog.locator('button', { hasText: 'Save backup file' }).click());
+    const again = await captureDownload(page, () => dialog.getByRole('button', { name: 'Try again' }).click());
+    expect(again.filename).toMatch(/^eDNALite-backup-/);
+    await expect(dialog.locator('h2')).toHaveText('Did the backup file save?');
+    expect((await backupStatus(page)).samplesNotBackedUp).toBe(1);
+    await dialog.getByRole('button', { name: 'Yes, it saved' }).click();
+    await expect(toast(page, 'Backup saved')).toBeVisible();
     await expect(banner(page)).toHaveCount(0);
-    const status = await page.evaluate(() => JSON.parse(localStorage.getItem('edna-backup-status')));
+    const status = await backupStatus(page);
     expect(status.samplesNotBackedUp).toBe(0);
     expect(Date.parse(status.lastBackupAt)).toBeGreaterThan(Date.now() - 60000);
+  });
+
+  test('a closed share sheet is not a backup; a finished share is (#42)', async ({ page }) => {
+    await stubShare(page, 'abort');
+    await stubStorage(page, { persist: false, free: 900 * MB });
+    await openApp(page);
+    await oneSample(page);
+    const dialog = page.locator('.modal-overlay .modal-dialog');
+
+    await banner(page).locator('.btn-primary').click();
+    await dialog.locator('button', { hasText: 'Save backup file' }).click();
+    await expect(dialog.locator('h2')).toHaveText('Backup not saved yet');
+    expect(await backupStatus(page)).toMatchObject({ lastBackupAt: null, samplesNotBackedUp: 1 });
+
+    await setShareMode(page, 'share');
+    await dialog.locator('button', { hasText: 'Save backup file' }).click();
+    await expect(toast(page, 'Backup sent')).toBeVisible();
+    await expect(banner(page)).toHaveCount(0);
+    expect((await backupStatus(page)).samplesNotBackedUp).toBe(0);
   });
 
   test('low free space is said plainly before more samples are saved', async ({ page }) => {
