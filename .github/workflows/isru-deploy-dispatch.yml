@@ -1,12 +1,15 @@
-# Tag push -> start the isru.dev deploy on the default branch.
+# Tag push -> start the isru.dev deploy on branch v2-prod.
 #
 # GitHub runs a tag-push workflow from the TAGGED commit. A tag on release/v1
 # can therefore only start a workflow that exists on release/v1. This stub is
 # that workflow: it exists on every branch that gets release tags and starts
-# isru-deploy.yml on the default branch, where the build tools live. The deploy
-# rebuilds every major from its newest tag, so it does not matter which tag
-# started it. A workflow_dispatch sent with GITHUB_TOKEN always creates a run.
-# Full explanation: docs/deploy.md (on the default branch).
+# isru-deploy.yml on DEPLOY_REF, the branch that carries the build tools. The
+# deploy rebuilds every major (vN-prod branch, else newest vN.*.* tag), so it
+# does not matter which tag started it. A workflow_dispatch sent with
+# GITHUB_TOKEN always creates a run. GitHub also needs isru-deploy.yml on the
+# default branch before it accepts any dispatch of it.
+# When a newer vN-prod carries the deploy workflow, change DEPLOY_REF in every copy.
+# Full explanation: docs/deploy.md (on v2-prod).
 name: isru.dev deploy (tag dispatch)
 
 on:
@@ -21,9 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Start isru-deploy.yml on the default branch
+      - name: Start isru-deploy.yml on v2-prod
         env:
           GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DEPLOY_REF: v2-prod
           TAG: ${{ github.ref_name }}
-        run: gh workflow run isru-deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f reason="tag $TAG"
+        run: gh workflow run isru-deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$DEPLOY_REF" -f reason="tag $TAG"
