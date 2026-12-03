@@ -3,7 +3,10 @@
 // record the sample's date, GPS fix, and metadata.
 import { getProject, getSample, getSampleBySampleId, createSample, updateSample } from '../db.js';
 import { projectSchema } from '../field-model.js';
-import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField } from './metadata-inputs.js';
+import {
+  renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField, readSampleEntries, sampleEntriesFromDraft,
+} from './metadata-inputs.js';
+import { guardFormState, readFormDraft, confirmLeave } from './unsaved-guard.js';
 import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
 import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
@@ -37,6 +40,44 @@ function fixFromStatus(status) {
     accuracy: status.accuracy ?? 0,
     stale: status.stale === true,
   };
+}
+
+/**
+ * The entry form's entries, as stored in a draft.
+ *
+ * @typedef {object} EntryFormState
+ * @property {string} sampleId - The scanned or typed sample ID.
+ * @property {string|null} existingId - UUID of the sample the form updates, or null for a new sample.
+ * @property {string} scannedAt - Date and time as in the datetime-local input.
+ * @property {Record<string, string>} metadata - Metadata control values by field key.
+ * @property {boolean} useLiveGps - True when the live GPS fix is saved (new sample, or after Retake GPS).
+ * @property {string|null} photoName - File name of the form's photo, or null.
+ */
+
+/**
+ * The photo of the entry form on screen, kept in memory so Keep editing after
+ * Android Back reopens the form with it. A page reload loses it: a File does
+ * not fit in a localStorage draft.
+ *
+ * @type {File|null}
+ */
+let draftPhoto = null;
+
+/**
+ * Checks entry form entries read back from a stored draft.
+ *
+ * @param {unknown} state - Draft state from storage.
+ * @returns {EntryFormState|null} The entries, or null when the draft is damaged.
+ */
+function entryStateFromDraft(state) {
+  const entries = sampleEntriesFromDraft(state);
+  if (!entries) return null;
+  const { sampleId, existingId, useLiveGps, photoName } = /** @type {Record<string, unknown>} */ (state);
+  if (typeof sampleId !== 'string' || !sampleId) return null;
+  if (existingId !== null && typeof existingId !== 'string') return null;
+  if (typeof useLiveGps !== 'boolean') return null;
+  if (photoName !== null && typeof photoName !== 'string') return null;
+  return { ...entries, sampleId, existingId, useLiveGps, photoName };
 }
 
 /**
@@ -227,6 +268,8 @@ function buildManualIdForm(onSampleId) {
  * @remarks The camera, the form's GPS listener, and the photo prompt are
  * released on every way out: the Back button, Cancel, a save, and any route
  * change (the system back button or back gesture runs no handler of this view).
+ * When the route has a form draft (a reload, or Keep editing after a route
+ * change), the entry form opens from it and the camera does not start.
  * @example
  * await renderSampleEntry('abc-123');
  */
@@ -313,9 +356,22 @@ export async function renderSampleEntry(projectId) {
   // Handlers are attached before the scanner starts: starting (or failing to
   // start) the camera can take seconds, and manual entry must work meanwhile.
   document.querySelector('[data-view="sample-entry"] .btn-back').onclick = async () => {
+    if (!(await confirmLeave())) return;
     await leaveEntryView();
     navigate(`#/project/${projectId}`);
   };
+
+  // A draft left by a reload or by Keep editing reopens the form, not the camera.
+  const draft = readFormDraft();
+  const restored = draft ? entryStateFromDraft(draft.state) : null;
+  if (restored) {
+    sampleIdAccepted = true;
+    scannerUnwanted = true;
+    scannerContainer.style.display = 'none';
+    const photo = restored.photoName && draftPhoto?.name === restored.photoName ? draftPhoto : null;
+    await renderEntryForm(projectId, fields, restored.sampleId, restored.existingId ?? undefined, photo, title, draft);
+    return;
+  }
 
   // The form is a sibling of #qr-reader, never a child: the scanner library
   // empties #qr-reader when it stops, which can be seconds after this tap on
@@ -407,11 +463,18 @@ function showPhotoPrompt(projectId, projectTitle, sampleId, fields) {
  * @param {string} [existingId] - When provided, the form updates the existing sample instead of creating one.
  * @param {File|null} [photoFile=null] - Captured photo file, or null if no photo.
  * @param {string} [projectTitle=''] - The project title for photo filename generation.
+ * @param {import('./unsaved-guard.js').FormDraft|null} [draft=null] - Draft to
+ *   restore (after a reload or Keep editing); its entries replace the defaults.
  * @returns {Promise<void>}
+ * @remarks The form is guarded: Back or Cancel with entries asks "Discard this
+ * sample?" (an update: "Discard your changes?"), and a draft brings the
+ * entries back after a page reload. A photo counts as an entry. The draft is
+ * dropped once the sample is stored and on Discard.
  * @example
  * await renderEntryForm(project.id, schema.fields, 'S-001', undefined, photoFile, schema.title);
  */
-export async function renderEntryForm(projectId, fields, sampleId, existingId, photoFile = null, projectTitle = '') {
+export async function renderEntryForm(projectId, fields, sampleId, existingId, photoFile = null, projectTitle = '', draft = null) {
+  const restored = draft ? entryStateFromDraft(draft.state) : null;
   /** @type {import('../db.js').Sample|null|undefined} The stored sample this form updates, if any. */
   let existing = null;
   if (existingId) {
@@ -446,7 +509,8 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
 
   // An update keeps the stored coordinates, like the sampling time: the live
   // fix is used only for a new sample or after Retake GPS.
-  let useLiveGps = !existing;
+  const initialUseLiveGps = !existing;
+  let useLiveGps = restored ? restored.useLiveGps : initialUseLiveGps;
   const gpsEl = document.getElementById('gps-value');
   /** @type {FormFix|null} */
   let position = null;
@@ -475,12 +539,40 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   const metaContainer = document.getElementById('metadata-fields');
   renderMetadataInputs(metaContainer, fields, existing?.metadata ?? {});
 
+  /** @type {File|null} The form's photo, saved with the sample. */
+  let currentPhoto = photoFile;
+  draftPhoto = photoFile;
+
+  /**
+   * Reads the form's entries for the unsaved check and the draft.
+   *
+   * @returns {EntryFormState} The entries.
+   */
+  const readEntryState = () => ({
+    sampleId,
+    existingId: existingId ?? null,
+    ...readSampleEntries(metaContainer, datetimeInput),
+    useLiveGps,
+    photoName: currentPhoto ? currentPhoto.name : null,
+  });
+
+  // The baseline has no photo: a photo taken at the prompt is an entry.
+  const baseline = restored
+    ? draft.baseline
+    : { ...readEntryState(), useLiveGps: initialUseLiveGps, photoName: null };
+  if (restored) {
+    datetimeInput.value = restored.scannedAt;
+    renderMetadataInputs(metaContainer, fields, restored.metadata);
+    if (restored.photoName && !photoFile) {
+      showToast('Your entries are back, but not the photo. Tap Add Photo to take it again.', 'warning');
+    }
+  }
+
   // The photo section is a sibling of #metadata-fields, so rendering the
   // fields does not replace the section of the previous sample.
   const previousSection = document.getElementById('photo-section');
   if (previousSection) previousSection.remove();
 
-  let currentPhoto = photoFile;
   const photoSection = document.createElement('div');
   photoSection.id = 'photo-section';
   photoSection.className = 'form-field';
@@ -510,7 +602,9 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
     const file = await capturePhoto(projectTitle, sampleId);
     if (file) {
       currentPhoto = file;
+      draftPhoto = file;
       renderPhotoSection();
+      guarded.persist();
     }
   };
 
@@ -545,6 +639,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
     const removeBtn = photoButton('Remove');
     removeBtn.onclick = () => {
       currentPhoto = null;
+      draftPhoto = null;
       renderPhotoSection();
     };
     const btnRow = document.createElement('div');
@@ -557,7 +652,16 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   renderPhotoSection();
   metaContainer.after(photoSection);
 
-  document.getElementById('cancel-sample-btn').onclick = () => {
+  const guarded = guardFormState({
+    root: document.querySelector('[data-view="sample-entry"]'),
+    read: readEntryState,
+    baseline,
+    title: existing ? 'Discard your changes?' : 'Discard this sample?',
+    message: existing ? 'Your changes to this sample will be lost.' : 'Your entries will be lost.',
+  });
+
+  document.getElementById('cancel-sample-btn').onclick = async () => {
+    if (!(await confirmLeave())) return;
     stopFormGpsUpdates();
     navigate(`#/project/${projectId}`);
   };
@@ -610,6 +714,8 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
         return false;
       }
       stopFormGpsUpdates();
+      guarded.saved();
+      draftPhoto = null;
 
       // The sample is stored; only now is the user asked about the photo.
       const photoSaved = currentPhoto ? await askToSavePhoto(currentPhoto) : true;

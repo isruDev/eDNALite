@@ -76,6 +76,9 @@ async function tapPhotoChoice(label) {
   button.click();
 }
 import { renderSampleEntry, renderEntryForm } from '../../js/views/sample-entry.js';
+import { releaseForm, readFormDraft } from '../../js/views/unsaved-guard.js';
+import { hasUnsavedInput } from '../../js/unsaved-input.js';
+import { saveDraft } from '../../js/form-draft.js';
 
 const MOCK_PROJECT = {
   id: 'proj-1',
@@ -137,6 +140,8 @@ function buildDOM() {
 beforeEach(() => {
   buildDOM();
   vi.clearAllMocks();
+  localStorage.clear();
+  releaseForm();
   getProject.mockResolvedValue(MOCK_PROJECT);
   parseProject.mockReturnValue(MOCK_PARSED);
   getSampleBySampleId.mockResolvedValue(null);
@@ -891,7 +896,7 @@ describe('renderEntryForm', () => {
     getCurrentPosition.mockResolvedValue(null);
     await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
     document.getElementById('cancel-sample-btn').click();
-    expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
   });
 
   it('Retake Time resets the date/time to now', async () => {
@@ -976,8 +981,9 @@ describe('renderEntryForm', () => {
   it('stops listening to GPS updates when the form is cancelled', async () => {
     getCurrentPosition.mockReturnValue(null);
     await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
+    gpsUnsubscribe.mockClear();
     document.getElementById('cancel-sample-btn').click();
-    expect(gpsUnsubscribe).toHaveBeenCalled();
+    await vi.waitFor(() => expect(gpsUnsubscribe).toHaveBeenCalled());
   });
 
   it('stops listening to GPS updates after saving', async () => {
@@ -1070,5 +1076,123 @@ describe('renderEntryForm', () => {
     document.getElementById('field-Site').dispatchEvent(event);
 
     expect(event.defaultPrevented).toBe(true);
+  });
+});
+
+describe('unsaved sample entries', () => {
+  const SITE = [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }];
+
+  /**
+   * Types into the first metadata input the way the keyboard does.
+   *
+   * @param {string} value - New value.
+   * @returns {void}
+   */
+  function typeSite(value) {
+    const input = document.querySelector('#metadata-fields input');
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  /**
+   * Simulates a page reload: stores the draft, rebuilds the page, drops the guard.
+   *
+   * @returns {void}
+   */
+  function reloadPage() {
+    window.dispatchEvent(new Event('pagehide'));
+    releaseForm();
+    buildDOM();
+  }
+
+  it('Cancel with typed entries asks first; Keep editing stays on the form', async () => {
+    await renderEntryForm('proj-1', SITE, 'S-100');
+    typeSite('River A');
+    gpsUnsubscribe.mockClear();
+    document.getElementById('cancel-sample-btn').click();
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Discard this sample?'));
+    expect(document.querySelector('.modal-dialog').textContent).toContain('Your entries will be lost.');
+    expect([...document.querySelectorAll('.modal-dialog button')].map((b) => [b.textContent, b.className]))
+      .toEqual([['Keep editing', 'btn-primary'], ['Discard', 'btn-secondary']]);
+    await tapPhotoChoice('Keep editing');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(gpsUnsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('Back on the form with typed entries asks first, then Discard leaves and drops the draft', async () => {
+    await renderSampleEntry('proj-1');
+    await startScanner.mock.calls[0][1]('S-100');
+    await new Promise((r) => setTimeout(r, 0));
+    document.getElementById('skip-photo-btn').click();
+    await vi.waitFor(() => expect(document.querySelector('#metadata-fields input')).not.toBeNull());
+    typeSite('River A');
+
+    document.querySelector('[data-view="sample-entry"] .btn-back').click();
+    await tapPhotoChoice('Discard');
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
+    expect(readFormDraft()).toBeNull();
+  });
+
+  it('a photo taken at the prompt counts as an entry', async () => {
+    const file = new File(['data'], 'River_Study_S-100.jpg', { type: 'image/jpeg' });
+    await renderEntryForm('proj-1', SITE, 'S-100', undefined, file);
+    expect(hasUnsavedInput()).toBe(true);
+  });
+
+  it('a reload opens the form again with the entries, without the camera', async () => {
+    await renderEntryForm('proj-1', SITE, 'S-100');
+    typeSite('River A');
+    document.getElementById('sample-datetime').value = '2026-02-01T08:00';
+    reloadPage();
+
+    await renderSampleEntry('proj-1');
+
+    expect(startScanner).not.toHaveBeenCalled();
+    expect(document.getElementById('scanner-container').style.display).toBe('none');
+    expect(document.getElementById('sample-form').style.display).toBe('');
+    expect(document.getElementById('display-sample-id').textContent).toBe('S-100');
+    expect(document.getElementById('sample-datetime').value).toBe('2026-02-01T08:00');
+    expect(hasUnsavedInput()).toBe(true);
+  });
+
+  it('Keep editing after Android Back keeps the photo', async () => {
+    const file = new File(['data'], 'River_Study_S-100.jpg', { type: 'image/jpeg' });
+    await renderEntryForm('proj-1', SITE, 'S-100', undefined, file);
+    reloadPage();
+
+    await renderSampleEntry('proj-1');
+
+    expect(document.getElementById('photo-section').textContent).toContain('River_Study_S-100.jpg');
+  });
+
+  it('a restored update still updates the same sample', async () => {
+    getSample.mockResolvedValue({ id: 'existing-s1', sampleId: 'S-100', scannedAt: '2026-01-15T09:30', latitude: 44.5, longitude: -76.3, gpsAccuracy: 6, metadata: { Site: 'Old' } });
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', SITE, 'S-100', 'existing-s1');
+    typeSite('New');
+    reloadPage();
+
+    await renderSampleEntry('proj-1');
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(updateSample).toHaveBeenCalledTimes(1));
+    expect(updateSample.mock.calls[0][0]).toBe('existing-s1');
+    expect(updateSample.mock.calls[0][1].metadata).toMatchObject({ Site: 'New' });
+    expect(createSample).not.toHaveBeenCalled();
+  });
+
+  it('a save drops the draft', async () => {
+    await renderEntryForm('proj-1', SITE, 'S-100');
+    typeSite('River A');
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/proj-1'));
+    expect(readFormDraft()).toBeNull();
+    expect(hasUnsavedInput()).toBe(false);
+  });
+
+  it('a damaged draft is ignored and the camera starts', async () => {
+    saveDraft(window.location.hash, { state: { sampleId: 5 }, baseline: {} });
+    await renderSampleEntry('proj-1');
+    expect(startScanner).toHaveBeenCalledTimes(1);
   });
 });
