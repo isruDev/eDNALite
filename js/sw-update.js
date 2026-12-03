@@ -4,8 +4,12 @@
 // module it would show the old version forever.
 //
 // Rules:
-// 1. Check for a new sw.js at startup, when the app comes back on screen, and
-//    when iOS restores the page from the back-forward cache.
+// 1. Check for a new sw.js at startup, when the app comes back on screen,
+//    when iOS restores the page from the back-forward cache, and when the
+//    device comes back online. A new version whose files did not all download
+//    is not installed (sw.js), so each check is also its next try. At the same
+//    times the active worker is asked to fetch offline files it lacks
+//    (PRECACHE_TOP_UP), which only a first install can leave out.
 // 2. A new worker that is waiting is told to take over (SKIP_WAITING).
 // 3. When a new worker controls the page (controllerchange, or a controller
 //    change noticed on return to the screen): reload once if no form holds
@@ -27,6 +31,9 @@ export const RELOAD_GUARD_MS = 30000;
 
 /** Message that tells a waiting worker to activate (handled in sw.js). */
 export const SKIP_WAITING_MESSAGE = Object.freeze({ type: 'SKIP_WAITING' });
+
+/** Message that asks the active worker to fetch missing offline files (handled in sw.js). */
+export const TOP_UP_MESSAGE = Object.freeze({ type: 'PRECACHE_TOP_UP' });
 
 /**
  * Worker that controlled the page when this module was evaluated, which is
@@ -204,7 +211,8 @@ export function watchForUpdates(registration, {
 
   /**
    * Catches a controller change whose event was missed, activates a waiting
-   * worker, and asks the browser for a new sw.js.
+   * worker, asks the active worker to fetch missing offline files, and asks
+   * the browser for a new sw.js.
    *
    * @returns {void}
    */
@@ -215,6 +223,7 @@ export function watchForUpdates(registration, {
       onUpdateReady();
     }
     registration.waiting?.postMessage(SKIP_WAITING_MESSAGE);
+    current?.postMessage(TOP_UP_MESSAGE);
     requestUpdateCheck(registration);
   };
 
@@ -254,6 +263,7 @@ export function watchForUpdates(registration, {
   registration.addEventListener('updatefound', onUpdateFound);
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pageshow', onPageShow);
+  window.addEventListener('online', checkForUpdate);
   checkForUpdate();
 
   return () => {
@@ -261,6 +271,7 @@ export function watchForUpdates(registration, {
     registration.removeEventListener('updatefound', onUpdateFound);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('pageshow', onPageShow);
+    window.removeEventListener('online', checkForUpdate);
     stopWatchingInput?.();
   };
 }
