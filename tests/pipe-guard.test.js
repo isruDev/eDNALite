@@ -232,6 +232,34 @@ describe('vibration', () => {
   });
 });
 
+describe('works alongside other input listeners', () => {
+  it('the +/- button of a number field still switches the sign of a cleaned value', async () => {
+    const { renderMetadataInputs } = await import('../js/views/metadata-inputs.js');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    renderMetadataInputs(container, [{ key: 'reading', label: 'Reading', type: 'number', status: 'optional' }]);
+    const input = /** @type {HTMLInputElement} */ (container.querySelector('[data-field="reading"]'));
+    userInput(input, '5|', 2);
+    expect(input.value).toBe('5/');
+    container.querySelector('.btn-sign').click();
+    expect(input.value).toBe('-5/');
+    expect(container.querySelector('.btn-sign').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('unsaved-input tracking still marks the form as typed into', async () => {
+    const { trackTypedInput, hasUnsavedInput } = await import('../js/unsaved-input.js');
+    const stop = trackTypedInput();
+    const form = document.createElement('form');
+    form.innerHTML = '<input type="text" id="u">';
+    document.body.appendChild(form);
+    const input = /** @type {HTMLInputElement} */ (form.querySelector('input'));
+    userInput(input, 'a|', 2);
+    expect(input.value).toBe('a/');
+    expect(hasUnsavedInput()).toBe(true);
+    stop();
+  });
+});
+
 describe('values set from code (draft restore, scanner, defaults)', () => {
   it('writes "|" and "｜" as "/" when code sets .value, with no message', () => {
     const field = addField();
