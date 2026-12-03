@@ -20,6 +20,7 @@ import { trapModal } from './more-modal.js';
  * @property {string} title - Dialog heading.
  * @property {string} [fileName] - Name of the file the dialog is about, shown on its own line.
  * @property {string} message - One or two sentences: what happened and what to do.
+ * @property {string[]} [details] - Short extra lines under the message, one paragraph each.
  * @property {Array<Choice<V, R>>} choices - The buttons, top to bottom.
  * @property {V} dismissValue - Value for Escape, a tap on the backdrop, or a
  *   route change (Android Back). Pick the answer that loses nothing.
@@ -61,7 +62,7 @@ function choiceButton(text, primary) {
  *   choices: [{ label: 'Keep editing', value: 'keep', primary: true }, { label: 'Discard', value: 'discard' }],
  * });
  */
-export function showChoiceDialog({ title, fileName, message, choices, dismissValue, className }) {
+export function showChoiceDialog({ title, fileName, message, details = [], choices, dismissValue, className }) {
   return new Promise((resolve, reject) => {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
@@ -86,10 +87,16 @@ export function showChoiceDialog({ title, fileName, message, choices, dismissVal
 
     const messageEl = document.createElement('p');
     messageEl.textContent = message;
+    const detailEls = details.map((text) => {
+      const detailEl = document.createElement('p');
+      detailEl.className = 'choice-dialog-detail';
+      detailEl.textContent = text;
+      return detailEl;
+    });
 
     const btnRow = document.createElement('div');
     btnRow.className = 'modal-btn-row';
-    dialog.append(messageEl, btnRow);
+    dialog.append(messageEl, ...detailEls, btnRow);
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
 

@@ -59,6 +59,15 @@ describe('showChoiceDialog', () => {
     expect(document.querySelector('.choice-dialog-name').textContent).toBe('Lake_S-1.jpg');
   });
 
+  it('shows each detail line as its own paragraph after the message, before the buttons', () => {
+    showChoiceDialog({ ...KEEP_OR_DISCARD, details: ['First note.', 'Second note.'] });
+    const dialog = document.querySelector('.modal-dialog');
+    const paragraphs = [...dialog.querySelectorAll('p')].map((p) => p.textContent);
+    expect(paragraphs).toEqual(['Your entries will be lost.', 'First note.', 'Second note.']);
+    expect([...dialog.querySelectorAll('.choice-dialog-detail')]).toHaveLength(2);
+    expect(dialog.lastElementChild.className).toBe('modal-btn-row');
+  });
+
   it('resolves with the tapped choice and removes the dialog', async () => {
     const pending = showChoiceDialog(KEEP_OR_DISCARD);
     dialogButton('Discard').click();
