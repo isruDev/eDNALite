@@ -149,14 +149,17 @@ export function guardFormState({ root, read, baseline, title, message }) {
 
   guardForm(guard);
   persist();
-  return {
-    persist,
-    saved: () => {
-      releaseForm(guard);
-      clearDraft(hash);
-      markInputSaved();
-    },
+  /**
+   * Drops the guard and the draft after the form's record was stored.
+   *
+   * @returns {void}
+   */
+  const saved = () => {
+    releaseForm(guard);
+    clearDraft(hash);
+    markInputSaved();
   };
+  return { persist, saved };
 }
 
 /**
