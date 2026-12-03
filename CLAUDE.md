@@ -70,3 +70,5 @@ All work is tracked in GitHub issues; known bugs live there, not in this file.
 - Dark mode is mandatory — every CSS change must cover the dark theme.
 - Compact/tight layouts, minimal whitespace.
 - Commit messages < 80 chars, no attribution. Ask before commit/push.
+- App must work end-to-end on all recent Apple iPhones and Android phones/tablets; 
+  tests should be done e2e on simulators when feasible and on-device before major public releases
