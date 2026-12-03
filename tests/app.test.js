@@ -25,6 +25,8 @@ vi.mock('../js/modal-history.js', async (importOriginal) => ({
   ...(await importOriginal()),
   dropStaleModalEntries: vi.fn(),
 }));
+vi.mock('../js/sw-update.js', () => ({ watchForUpdates: vi.fn() }));
+vi.mock('../js/unsaved-input.js', () => ({ trackTypedInput: vi.fn() }));
 
 import { parseRoute, navigate, onRouteChange, init } from '../js/app.js';
 import { initDB, requestPersistentStorage } from '../js/db.js';
@@ -42,6 +44,8 @@ import { renderAbout } from '../js/views/about.js';
 import { renderChangelog } from '../js/views/changelog.js';
 import { openModalEntry, dropStaleModalEntries, resetModalHistory } from '../js/modal-history.js';
 import { installFakeHistory } from './support/fake-history.js';
+import { watchForUpdates } from '../js/sw-update.js';
+import { trackTypedInput } from '../js/unsaved-input.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -192,6 +196,27 @@ describe('init', () => {
     Object.defineProperty(navigator, 'serviceWorker', { value: { register }, configurable: true });
     await init();
     expect(register).toHaveBeenCalledWith('./sw.js');
+  });
+
+  it('watches the registered service worker for a new app version', async () => {
+    const registration = { scope: '/' };
+    const register = vi.fn().mockResolvedValue(registration);
+    Object.defineProperty(navigator, 'serviceWorker', { value: { register }, configurable: true });
+    await init();
+    expect(watchForUpdates).toHaveBeenCalledWith(registration);
+  });
+
+  it('does not watch for updates when the service worker could not register', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const register = vi.fn().mockRejectedValue(new Error('insecure origin'));
+    Object.defineProperty(navigator, 'serviceWorker', { value: { register }, configurable: true });
+    await init();
+    expect(watchForUpdates).not.toHaveBeenCalled();
+  });
+
+  it('tracks typed form input, so an update never reloads over it', async () => {
+    await init();
+    expect(trackTypedInput).toHaveBeenCalledTimes(1);
   });
 
   it('starts the app when service worker registration fails', async () => {

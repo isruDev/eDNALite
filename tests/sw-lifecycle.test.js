@@ -66,6 +66,21 @@ describe('service worker activate', () => {
   });
 });
 
+describe('service worker messages', () => {
+  it('takes over at once when a page reports it is waiting (SKIP_WAITING)', () => {
+    const { handlers, self } = loadServiceWorker();
+    handlers.message({ data: { type: 'SKIP_WAITING' } });
+    expect(self.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores other messages', () => {
+    const { handlers, self } = loadServiceWorker();
+    handlers.message({ data: 'hello' });
+    handlers.message({ data: null });
+    expect(self.skipWaiting).not.toHaveBeenCalled();
+  });
+});
+
 /**
  * Reads the cache name the worker uses by running its install handler.
  *

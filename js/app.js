@@ -6,6 +6,8 @@ import { initGpsPill } from './gps-pill.js';
 import { openMoreModal } from './views/more-modal.js';
 import { applyTheme, applyScale } from './views/settings.js';
 import { goToRoute, dropStaleModalEntries } from './modal-history.js';
+import { watchForUpdates } from './sw-update.js';
+import { trackTypedInput } from './unsaved-input.js';
 
 /**
  * @typedef {{ route: string, params: Record<string, string> }} ParsedRoute
@@ -171,7 +173,8 @@ export async function onRouteChange() {
 }
 
 /**
- * Registers the service worker that makes the app work offline.
+ * Registers the service worker that makes the app work offline, and watches
+ * it for new app versions (see js/sw-update.js).
  *
  * @returns {Promise<void>} Resolves when registration succeeds or fails.
  * @remarks Never rejects: without a service worker (unsupported browser or an
@@ -180,7 +183,8 @@ export async function onRouteChange() {
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   try {
-    await navigator.serviceWorker.register('./sw.js');
+    const registration = await navigator.serviceWorker.register('./sw.js');
+    watchForUpdates(registration);
   } catch (err) {
     console.warn('Service worker registration failed:', err);
   }
@@ -228,14 +232,18 @@ function wireHeader() {
 }
 
 /**
- * Starts the app: service worker, storage, saved display settings, GPS, the
- * header, and the router. Called once when the page loads.
+ * Starts the app: typed-input tracking, service worker and update watch,
+ * storage, saved display settings, GPS, the header, and the router. Called
+ * once when the page loads.
  *
  * @returns {Promise<void>} Resolves when the first view has rendered.
+ * @remarks Typed-input tracking starts first, so an update found at startup
+ * never reloads over a form the user has started typing into.
  * @example
  * await init();
  */
 export async function init() {
+  trackTypedInput();
   await registerServiceWorker();
   await openStorage();
   applyTheme();

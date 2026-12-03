@@ -22,33 +22,47 @@ const CONTENT_TYPES = Object.freeze({
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /**
- * Answers one request with a file from the repo root.
+ * Changes a served file's contents on the way out; the file on disk stays as is.
  *
- * @param {import('node:http').IncomingMessage} request - The request.
- * @param {import('node:http').ServerResponse} response - The response to fill.
- * @returns {Promise<void>} Resolves when the response has ended.
+ * @callback Rewrite
+ * @param {string} file - Path of the served file relative to the repo root, with
+ *   forward slashes (for example 'sw.js' or 'index.html').
+ * @param {Buffer} body - The file's contents on disk.
+ * @returns {Buffer|string} What to send.
+ */
+
+/**
+ * Builds the request handler that answers with files from the repo root.
+ *
+ * @param {Rewrite} [rewrite] - Optional change applied to every served file.
+ * @returns {(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse) => Promise<void>}
+ *   The handler. It resolves when the response has ended.
  * @remarks A path that ends in '/' gets its index.html. A missing file, or a
  * path outside the repo root, gets 404.
  */
-async function serveFile(request, response) {
-  const { pathname } = new URL(request.url, 'http://localhost');
-  const relative = decodeURIComponent(pathname.endsWith('/') ? `${pathname}index.html` : pathname);
-  const file = join(ROOT, relative);
-  try {
-    if (!file.startsWith(ROOT)) throw new Error('outside the app folder');
-    const body = await readFile(file);
-    response.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' });
-    response.end(body);
-  } catch {
-    response.writeHead(404);
-    response.end();
-  }
+function fileHandler(rewrite) {
+  return async (request, response) => {
+    const { pathname } = new URL(request.url, 'http://localhost');
+    const relative = decodeURIComponent(pathname.endsWith('/') ? `${pathname}index.html` : pathname);
+    const file = join(ROOT, relative);
+    try {
+      if (!file.startsWith(ROOT)) throw new Error('outside the app folder');
+      const body = await readFile(file);
+      response.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' });
+      response.end(rewrite ? rewrite(relative.replace(/^[\\/]+/, '').replaceAll('\\', '/'), body) : body);
+    } catch {
+      response.writeHead(404);
+      response.end();
+    }
+  };
 }
 
 /**
  * Serves the app from the repo root on localhost.
  *
  * @param {number} [port=0] - Port to listen on. 0 picks a free port.
+ * @param {{ rewrite?: Rewrite }} [options={}] - rewrite changes served files, for
+ *   example to publish a test-only new version without editing sw.js.
  * @returns {Promise<{ origin: string, stop: () => Promise<void> }>} The server's
  *   origin (for example 'http://localhost:51234') and a function that closes
  *   the server and its open connections. Calling stop() again does nothing.
@@ -59,8 +73,8 @@ async function serveFile(request, response) {
  * await page.goto(server.origin);
  * await server.stop(); // the app is now offline
  */
-export async function startAppServer(port = 0) {
-  const server = createServer(serveFile);
+export async function startAppServer(port = 0, { rewrite } = {}) {
+  const server = createServer(fileHandler(rewrite));
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, 'localhost', resolve);
