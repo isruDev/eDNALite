@@ -1,0 +1,29 @@
+# Tag push -> start the isru.dev deploy on the default branch.
+#
+# GitHub runs a tag-push workflow from the TAGGED commit. A tag on release/v1
+# can therefore only start a workflow that exists on release/v1. This stub is
+# that workflow: it exists on every branch that gets release tags and starts
+# isru-deploy.yml on the default branch, where the build tools live. The deploy
+# rebuilds every major from its newest tag, so it does not matter which tag
+# started it. A workflow_dispatch sent with GITHUB_TOKEN always creates a run.
+# Full explanation: docs/deploy.md (on the default branch).
+name: isru.dev deploy (tag dispatch)
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start isru-deploy.yml on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run isru-deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f reason="tag $TAG"

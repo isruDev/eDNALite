@@ -10,6 +10,9 @@ WORKPLAN.md
 .superpowers/
 .playwright-mcp/
 test-results/
+# isru.dev build output (npm run build:site) and wrangler state.
+/dist/
+.wrangler/
 # Playwright MCP debug screenshots saved to the repo root during dev sessions.
 # Does not touch icons/ or any PNG inside a subdirectory.
 /*.png
