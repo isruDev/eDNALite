@@ -1,12 +1,19 @@
 # Deploy every major version of eDNALite to isru.dev/ednalite/vN/.
 #
-# Started by isru-deploy-dispatch.yml when a release tag (v*.*.*) is pushed on
-# any branch, or by hand: Actions > "isru.dev deploy" > Run workflow.
-# Why a dispatch and not a tag trigger here: docs/deploy.md, "How the trigger works".
-# GitHub Pages (isrudev.github.io/eDNABook/) is separate and keeps serving main.
+# Starts on:
+# - a push to a vN-prod branch (v2-prod = /ednalite/v2/). GitHub reads this
+#   file from the pushed commit, so it lives on v2-prod.
+# - a dispatch from isru-deploy-dispatch.yml (release tag pushed, for example
+#   v1.1.1 on release/v1), sent to ref v2-prod.
+# - by hand: Actions > "isru.dev deploy" > Run workflow (needs this file on
+#   the default branch too; GitHub only lists dispatchable workflows from there).
+# Every run rebuilds ALL majors: vN-prod branch if it exists, else newest vN.*.* tag.
+# Full explanation: docs/deploy.md. GitHub Pages (isrudev.github.io/eDNABook/) is separate.
 name: isru.dev deploy
 
 on:
+  push:
+    branches: ['v*-prod']
   workflow_dispatch:
     inputs:
       reason:
@@ -32,11 +39,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Check out with full history and every tag
+      - name: Check out the pushed commit with full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # checkout does not promise every branch; the build needs origin/vN-prod
+      # for each major and every release tag. The repo is public, so no token.
+      - name: Fetch every vN-prod branch and release tag
+        run: git fetch --no-tags --force origin '+refs/heads/v*-prod:refs/remotes/origin/v*-prod' '+refs/tags/v*:refs/tags/v*'
+
+      # Build the pushed branch from the commit this run tests, even if a newer
+      # commit arrived meanwhile (its own queued run deploys that one).
+      - name: Pin the pushed vN-prod branch to the tested commit
+        run: |
+          case "$GITHUB_REF_NAME" in
+            v*-prod) git update-ref "refs/remotes/origin/$GITHUB_REF_NAME" "$GITHUB_SHA" ;;
+          esac
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -47,13 +67,13 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Unit tests
+      - name: Unit tests (of the checked-out commit)
         run: npm test
 
-      - name: Build dist/ from the newest tag of each major
+      - name: Build dist/ (logs the branch or tag of each major)
         run: npm run build:site
 
-      - name: Cache-bump guard (stop if files changed without a new CACHE_NAME)
+      - name: Cache-bump guard (stop if files changed without a new CACHE_NAME, or a live major is missing)
         run: npm run guard:site
 
       - name: Deploy to the ednalite Worker
