@@ -36,6 +36,7 @@ const PRECACHE_ASSETS = [
   './js/field-model.js',
   './js/edit-log.js',
   './js/template-share.js',
+  './js/backup.js',
   './js/modal-history.js',
   './js/views/metadata-inputs.js',
   './js/views/template-actions.js',
