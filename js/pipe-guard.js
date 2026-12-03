@@ -7,16 +7,21 @@
 //   autofill all fire `input`, so one listener covers every route.
 // - During an IME composition (Gboard's underlined word, CJK input) nothing is
 //   changed; the field is cleaned at compositionend.
-// - A line under the field says what happened. It stays at least
-//   PIPE_NOTICE_MIN_MS, then goes on the next keystroke in that field; leaving
-//   the field removes it at once. The page scrolls so the field and the line
-//   are above the keyboard (js/keep-in-view.js). Android phones also vibrate.
+// - A message says what happened. It stays at least PIPE_NOTICE_MIN_MS, then
+//   goes on the next keystroke in that field; leaving the field removes it at
+//   once. The page scrolls so the field and the message are above the keyboard
+//   (js/keep-in-view.js). Android phones also vibrate.
+// - The message is an overlay: absolutely positioned just above the field
+//   (over the field's own label), so showing or hiding it never moves any
+//   other element. A Save button under the field cannot jump away from a
+//   finger that is tapping it when the message goes on focusout. Only when
+//   there is no room above the field in the visible area does it go below.
 // - The `value` setter of inputs and textareas is wrapped, so a value set from
 //   code (draft restore, scanner, defaults) is cleaned too, silently.
 // `beforeinput` is not used: Android keyboards send composition text without
 // beforeinput data, so only `input` sees every route.
 import { sanitizePipes, hasReservedPipe } from './reserved-pipe.js';
-import { keepInView } from './keep-in-view.js';
+import { keepInView, visibleArea } from './keep-in-view.js';
 
 /** The message shown under a field after a "|" was replaced. */
 export const PIPE_NOTICE_TEXT = '| is reserved by the app. Used / instead.';
@@ -30,6 +35,49 @@ export const PIPE_NOTICE_MIN_MS = 4000;
 
 /** Class of the message element (styled in css/style.css). */
 export const PIPE_NOTICE_CLASS = 'pipe-notice';
+
+/**
+ * Class of the element that holds a shown message (position: relative in
+ * css/style.css), so the message is positioned against it and scrolls with it.
+ */
+export const PIPE_NOTICE_HOST_CLASS = 'pipe-notice-host';
+
+/** Space (CSS px) between the message and the field box. */
+export const PIPE_NOTICE_GAP_PX = 2;
+
+/** Tolerance (CSS px) for sub-pixel rounding when checking the room above a field. */
+const ROOM_TOLERANCE_PX = 0.5;
+
+/**
+ * Box of an element inside its host, in CSS px (offsetTop/offsetLeft based).
+ *
+ * @typedef {{ top: number, left: number, width: number, height: number }} HostBox
+ */
+
+/**
+ * Side of the field box the message is placed on.
+ *
+ * @typedef {'above'|'below'} NoticeSide
+ */
+
+/**
+ * Computes where the message overlay goes in its host.
+ *
+ * @param {HostBox} box - The field box (field or its row) inside the host.
+ * @param {number} noticeHeight - Height of the message at the box's width.
+ * @param {NoticeSide} side - Above or below the box.
+ * @returns {{ top: number, left: number, width: number }} Position and width
+ *   of the message, in CSS px inside the host.
+ * @example
+ * noticePlacement({ top: 100, left: 12, width: 366, height: 64 }, 24, 'above');
+ * // { top: 74, left: 12, width: 366 }
+ */
+export function noticePlacement(box, noticeHeight, side) {
+  const top = side === 'above'
+    ? box.top - noticeHeight - PIPE_NOTICE_GAP_PX
+    : box.top + box.height + PIPE_NOTICE_GAP_PX;
+  return { top, left: box.left, width: box.width };
+}
 
 /** Vibration length (ms) on devices that support navigator.vibrate (Android). */
 const VIBRATE_MS = 50;
@@ -69,17 +117,38 @@ function isRowLayout(el) {
 }
 
 /**
- * Finds the element the message goes after: the field, or the row it sits in.
+ * Finds the box the message is placed against: the field, or the row it sits in.
  *
  * @param {HTMLInputElement|HTMLTextAreaElement} field - The field.
- * @returns {Element} The element to insert the message after.
- * @remarks Existing .field-error lines directly under that element stay
- * first: views find their own error as the next sibling of the row.
+ * @returns {HTMLElement} The field, or its parent when that is a row layout.
+ */
+function fieldBox(field) {
+  return isRowLayout(field.parentElement) ? /** @type {HTMLElement} */ (field.parentElement) : field;
+}
+
+/**
+ * Finds the element the message goes after in the DOM.
+ *
+ * @param {HTMLInputElement|HTMLTextAreaElement} field - The field.
+ * @returns {Element} The field box, or the last .field-error directly after it.
+ * @remarks Existing .field-error lines directly under the box stay first:
+ * views find their own error as the next sibling of the row.
  */
 function noticeAnchor(field) {
-  let anchor = isRowLayout(field.parentElement) ? /** @type {Element} */ (field.parentElement) : field;
+  /** @type {Element} */
+  let anchor = fieldBox(field);
   while (anchor.nextElementSibling?.classList.contains('field-error')) anchor = anchor.nextElementSibling;
   return anchor;
+}
+
+/**
+ * Reads an element's box inside its offset parent.
+ *
+ * @param {HTMLElement} el - The element.
+ * @returns {HostBox} offsetTop, offsetLeft, offsetWidth, and offsetHeight.
+ */
+function hostBox(el) {
+  return { top: el.offsetTop, left: el.offsetLeft, width: el.offsetWidth, height: el.offsetHeight };
 }
 
 /**
@@ -181,27 +250,101 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
   const cleanedValue = new WeakMap();
   /** @type {WeakMap<Element, number>} Time (Date.now) each field's message was last shown. */
   const shownAt = new WeakMap();
+  /** @type {Set<HTMLElement>} Hosts this guard gave PIPE_NOTICE_HOST_CLASS. */
+  const markedHosts = new Set();
+
+  /**
+   * Places a field's message in its host, above or below the field box.
+   *
+   * @param {HTMLInputElement|HTMLTextAreaElement} field - The field.
+   * @param {HTMLElement} el - The field's message.
+   * @param {NoticeSide} side - Side of the field box.
+   * @returns {void}
+   * @remarks The width is set first, so the measured height includes any
+   * line wrap at that width.
+   */
+  const place = (field, el, side) => {
+    const box = hostBox(fieldBox(field));
+    el.style.width = `${box.width}px`;
+    const { top, left, width } = noticePlacement(box, el.offsetHeight, side);
+    el.style.top = `${top}px`;
+    el.style.left = `${left}px`;
+    el.style.width = `${width}px`;
+    el.dataset.side = side;
+  };
+
+  /**
+   * Places every shown message again (after a host changed size).
+   *
+   * @returns {void}
+   */
+  const placeAll = () => {
+    for (const [field, el] of notices) {
+      if (el.isConnected) place(/** @type {HTMLInputElement} */ (field), el, el.dataset.side === 'below' ? 'below' : 'above');
+    }
+  };
+
+  /** @type {ResizeObserver|null} Watches marked hosts; null where ResizeObserver is missing. */
+  const resizeWatch = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(placeAll) : null;
+
+  /**
+   * Makes a host the positioning box of its messages, unless it already is one.
+   *
+   * @param {HTMLElement} host - Parent of the field box.
+   * @returns {void}
+   * @remarks A host that is already positioned (relative, absolute, fixed,
+   * sticky) is left alone: overriding its position would move it.
+   */
+  const markHost = (host) => {
+    if (markedHosts.has(host)) return;
+    const position = typeof win.getComputedStyle === 'function' ? win.getComputedStyle(host).position : '';
+    if (position && position !== 'static') return;
+    host.classList.add(PIPE_NOTICE_HOST_CLASS);
+    markedHosts.add(host);
+    resizeWatch?.observe(host);
+  };
+
+  /**
+   * Removes the host mark once no shown message is left in that host.
+   *
+   * @param {HTMLElement|null} host - Host of a message that was removed.
+   * @returns {void}
+   */
+  const unmarkHost = (host) => {
+    if (!host || !markedHosts.has(host)) return;
+    for (const el of notices.values()) if (el.parentElement === host) return;
+    host.classList.remove(PIPE_NOTICE_HOST_CLASS);
+    markedHosts.delete(host);
+    resizeWatch?.unobserve(host);
+  };
 
   /**
    * Removes a field's message.
    *
    * @param {Element} field - The field.
    * @returns {void}
+   * @remarks The message is an overlay, so removing it moves nothing.
    */
   const hideNotice = (field) => {
-    notices.get(field)?.remove();
+    const el = notices.get(field);
+    const host = el?.parentElement ?? null;
+    el?.remove();
     notices.delete(field);
     cleanedValue.delete(field);
     shownAt.delete(field);
+    unmarkHost(host);
   };
 
   /**
-   * Shows (or re-announces) the message under a field, scrolls both into
-   * view, and vibrates.
+   * Shows (or re-announces) the message as an overlay above a field, scrolls
+   * both into view, and vibrates.
    *
    * @param {HTMLInputElement|HTMLTextAreaElement} field - The field.
    * @returns {void}
-   * @remarks Each call starts the minimum showing time again.
+   * @remarks Each call starts the minimum showing time again. The message
+   * goes above the field box, over the field's label, so it never covers the
+   * field or a button under it. Only when the page cannot scroll it into the
+   * visible area (a field at the very top) does it go below the box.
    */
   const showNotice = (field) => {
     let el = notices.get(field);
@@ -210,14 +353,21 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
       el.className = PIPE_NOTICE_CLASS;
       el.setAttribute('aria-live', 'polite');
       if (field.id) el.id = `${field.id}-pipe-notice`;
-      noticeAnchor(field).after(el);
+      const anchor = noticeAnchor(field);
+      if (anchor.parentElement) markHost(anchor.parentElement);
+      anchor.after(el);
       notices.set(field, el);
     }
     el.textContent = '';
     el.textContent = PIPE_NOTICE_TEXT;
     cleanedValue.set(field, field.value);
     shownAt.set(field, Date.now());
-    keepInView(field, el, win, doc);
+    place(field, el, 'above');
+    keepInView(el, field, win, doc);
+    if (el.getBoundingClientRect().top < visibleArea(win, doc).top - ROOM_TOLERANCE_PX) {
+      place(field, el, 'below');
+      keepInView(field, el, win, doc);
+    }
     buzz(win.navigator);
   };
 
@@ -302,6 +452,9 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
     restoreSetters.forEach((restore) => restore());
     for (const el of notices.values()) el.remove();
     notices.clear();
+    for (const host of markedHosts) host.classList.remove(PIPE_NOTICE_HOST_CLASS);
+    markedHosts.clear();
+    resizeWatch?.disconnect();
     activeUninstall = null;
   };
   return activeUninstall;

@@ -1,9 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-vi.mock('../js/keep-in-view.js', () => ({ keepInView: vi.fn() }));
+vi.mock('../js/keep-in-view.js', () => ({
+  keepInView: vi.fn(),
+  visibleArea: vi.fn(() => ({ top: 0, bottom: 1000 })),
+}));
 
-import { installPipeGuard, PIPE_NOTICE_TEXT, PIPE_NOTICE_CLASS, PIPE_NOTICE_MIN_MS } from '../js/pipe-guard.js';
-import { keepInView } from '../js/keep-in-view.js';
+import {
+  installPipeGuard, noticePlacement, PIPE_NOTICE_TEXT, PIPE_NOTICE_CLASS, PIPE_NOTICE_HOST_CLASS,
+  PIPE_NOTICE_MIN_MS, PIPE_NOTICE_GAP_PX,
+} from '../js/pipe-guard.js';
+import { keepInView, visibleArea } from '../js/keep-in-view.js';
 
 /** Native value setters, captured before any guard is installed. */
 const NATIVE_SET = {
@@ -65,6 +71,18 @@ function addField(html = '<input type="text" id="f">') {
 function notice() {
   return document.querySelector(`.${PIPE_NOTICE_CLASS}`);
 }
+
+describe('noticePlacement', () => {
+  const box = { top: 100, left: 12, width: 366, height: 64 };
+
+  it('puts the message just above the field box, as wide as the box', () => {
+    expect(noticePlacement(box, 24, 'above')).toEqual({ top: 100 - 24 - PIPE_NOTICE_GAP_PX, left: 12, width: 366 });
+  });
+
+  it('puts the message just below the field box', () => {
+    expect(noticePlacement(box, 24, 'below')).toEqual({ top: 164 + PIPE_NOTICE_GAP_PX, left: 12, width: 366 });
+  });
+});
 
 describe('typing and pasting', () => {
   it('replaces "|" with "/" and keeps the caret right after it', () => {
@@ -219,10 +237,49 @@ describe('message', () => {
     expect(notice()).toBeNull();
   });
 
-  it('scrolls the field and its message into the visible area', () => {
+  it('scrolls the message above the field and the field into the visible area', () => {
     const field = addField();
     userInput(field, 'a|', 2);
-    expect(keepInView).toHaveBeenCalledWith(field, notice(), window, document);
+    expect(keepInView).toHaveBeenCalledWith(notice(), field, window, document);
+    expect(notice()?.dataset.side).toBe('above');
+  });
+
+  it('goes under the field when there is no room above it in the visible area', () => {
+    vi.mocked(visibleArea).mockReturnValueOnce({ top: 50, bottom: 1000 });
+    const field = addField();
+    userInput(field, 'a|', 2);
+    expect(notice()?.dataset.side).toBe('below');
+    expect(keepInView).toHaveBeenLastCalledWith(field, notice(), window, document);
+  });
+
+  it('is an overlay: positioned in its host, which is marked while it shows', () => {
+    const field = addField();
+    const host = /** @type {HTMLElement} */ (field.parentElement);
+    userInput(field, 'a|', 2);
+    expect(host.classList.contains(PIPE_NOTICE_HOST_CLASS)).toBe(true);
+    expect(notice()?.style.top).toMatch(/px$/);
+    expect(notice()?.style.left).toMatch(/px$/);
+    expect(notice()?.style.width).toMatch(/px$/);
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(host.classList.contains(PIPE_NOTICE_HOST_CLASS)).toBe(false);
+  });
+
+  it('keeps the host marked while another field in it still shows its message', () => {
+    const wrapper = addField('<input type="text" id="h1">').parentElement;
+    wrapper.insertAdjacentHTML('beforeend', '<input type="text" id="h2">');
+    const [a, b] = /** @type {HTMLInputElement[]} */ ([...wrapper.querySelectorAll('input')]);
+    userInput(a, 'a|', 2);
+    userInput(b, 'b|', 2);
+    a.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(wrapper.classList.contains(PIPE_NOTICE_HOST_CLASS)).toBe(true);
+  });
+
+  it('uninstall removes the host mark', () => {
+    const field = addField();
+    userInput(field, 'a|', 2);
+    uninstall();
+    expect(field.parentElement?.classList.contains(PIPE_NOTICE_HOST_CLASS)).toBe(false);
+    uninstall = installPipeGuard();
   });
 
   it('goes away when the user leaves the field', () => {

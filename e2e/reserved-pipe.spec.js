@@ -297,6 +297,9 @@ test.describe('Reserved "|" character', () => {
     await page.locator('#manual-sample-id').click();
     await page.keyboard.type('s|');
     await expect(page.locator('#scanner-container .pipe-notice')).toHaveText(NOTICE);
+    await expectClear(page.locator('#scanner-container .pipe-notice'), [
+      page.locator('#manual-sample-id'), page.locator('#scanner-container .btn-primary'),
+    ]);
     for (const scheme of /** @type {const} */ (['light', 'dark'])) {
       await page.emulateMedia({ colorScheme: scheme });
       expect(await contrastRatio(page.locator('#scanner-container .pipe-notice')), scheme).toBeGreaterThanOrEqual(4.5);
@@ -328,4 +331,143 @@ test.describe('Reserved "|" character', () => {
     // Chrome's autofill bar (48 px) covers the bottom of the visible area.
     expect(box.message.bottom).toBeLessThanOrEqual(box.bottom - 48);
   });
+
+  test('showing and hiding the message never moves Save or any other element (iOS SE finding)', async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(fakeKeyboardViewport);
+    await stubShare(page, 'download');
+    await openApp(page);
+    await createProject(page, { title: 'Still', customFields: [{ name: 'Notes' }, { name: 'Last' }] });
+    await openEntryForm(page, 'STILL-1');
+    const field = page.locator('#metadata-fields input[type="text"]').last();
+    const save = page.locator('#sample-form button[type="submit"]');
+
+    // A 330 px keyboard opens and the visible area pans so the field sits just
+    // above it, as iOS does at the bottom of a page that cannot scroll further.
+    await field.focus();
+    await field.evaluate(/**
+     * Opens the fake keyboard, panned so the field bottom is 60 px above it.
+     *
+     * @param {Element} el - The field.
+     * @returns {void}
+     */ (el) => {
+      const keyboard = 330;
+      const pan = Math.max(0, el.getBoundingClientRect().bottom - (window.innerHeight - keyboard - 60));
+      window.__openKeyboard(keyboard, pan);
+    });
+    const before = await formLayout(page);
+
+    // Showing: the message is readable and nothing else moved in the page.
+    await page.keyboard.type('a|');
+    await expect(notice(page)).toHaveText(NOTICE);
+    await expect(notice(page)).toBeVisible();
+    expect(await formLayout(page)).toEqual(before);
+    await expectReadable(page, field, save);
+
+    // Hiding on leaving the field: Save stays where the finger is.
+    const shown = await save.boundingBox();
+    await field.blur();
+    await expect(notice(page)).toHaveCount(0);
+    expect(await save.boundingBox()).toEqual(shown);
+    expect(await formLayout(page)).toEqual(before);
+
+    // Hiding on the next keystroke after the minimum time: Save stays too.
+    await field.focus();
+    await page.keyboard.type('|');
+    await expect(notice(page)).toBeVisible();
+    const shownAgain = await save.boundingBox();
+    await page.clock.fastForward(NOTICE_MIN_MS);
+    await page.keyboard.type('x');
+    await expect(notice(page)).toHaveCount(0);
+    expect(await save.boundingBox()).toEqual(shownAgain);
+
+    // A tap on Save while the message shows saves the sample at the first tap.
+    await page.keyboard.type('|');
+    await expect(notice(page)).toBeVisible();
+    await save.click();
+    await expect(page.locator('.sample-card', { hasText: 'STILL-1' })).toBeVisible();
+  });
 });
+
+/**
+ * Reads the page position (scroll included) and size of every element of the
+ * sample form except the message, so any reflow shows up as a difference.
+ *
+ * @param {import('@playwright/test').Page} page - Page showing the sample form.
+ * @returns {Promise<string[]>} One "index TAG x,y,w,h" line per element.
+ */
+async function formLayout(page) {
+  return page.evaluate(/**
+   * Lists the form elements' page boxes, in document order.
+   *
+   * @returns {string[]} One line per element.
+   */ () => [...document.querySelectorAll('#sample-form *')]
+    .filter(/**
+     * Skips the message and its content.
+     *
+     * @param {Element} el - A form element.
+     * @returns {boolean} True when the element is not part of the message.
+     */ (el) => !el.closest('.pipe-notice'))
+    .map(/**
+     * Formats one element's page box.
+     *
+     * @param {Element} el - A form element.
+     * @param {number} i - Its index in document order.
+     * @returns {string} "index TAG x,y,w,h" in page coordinates.
+     */ (el, i) => {
+      const r = el.getBoundingClientRect();
+      return `${i} ${el.tagName} ${r.left + scrollX},${r.top + scrollY},${r.width},${r.height}`;
+    }));
+}
+
+/**
+ * Checks the message box does not cover any of the given elements.
+ *
+ * @param {import('@playwright/test').Locator} message - The shown message.
+ * @param {import('@playwright/test').Locator[]} others - Elements that must stay uncovered.
+ * @returns {Promise<void>}
+ */
+async function expectClear(message, others) {
+  const msg = await message.boundingBox();
+  for (const other of others) {
+    const box = await other.boundingBox();
+    const overlaps = msg.x < box.x + box.width && box.x < msg.x + msg.width
+      && msg.y < box.y + box.height && box.y < msg.y + msg.height;
+    expect(overlaps, `message covers ${other}`).toBe(false);
+  }
+}
+
+/**
+ * Checks the shown message is readable: inside the visible area above the
+ * keyboard, on an opaque background, and covering neither the field nor Save.
+ *
+ * @param {import('@playwright/test').Page} page - Page showing the message.
+ * @param {import('@playwright/test').Locator} field - The field typed into.
+ * @param {import('@playwright/test').Locator} save - The Save button.
+ * @returns {Promise<void>}
+ */
+async function expectReadable(page, field, save) {
+  const area = await page.evaluate(/**
+   * Reads the visible area: below the header, above the keyboard and Chrome's 48 px autofill bar.
+   *
+   * @returns {{ top: number, bottom: number }} Area in layout viewport coordinates.
+   */ () => {
+    const vv = window.visualViewport;
+    const header = document.getElementById('app-header').getBoundingClientRect();
+    return { top: Math.max(vv.offsetTop, header.bottom), bottom: vv.offsetTop + vv.height - 48 };
+  });
+  const msg = await notice(page).boundingBox();
+  expect(msg.y).toBeGreaterThanOrEqual(area.top - 1);
+  expect(msg.y + msg.height).toBeLessThanOrEqual(area.bottom + 1);
+  await expectClear(notice(page), [field, save]);
+  const alpha = await notice(page).evaluate(/**
+   * Reads the alpha of the message background.
+   *
+   * @param {Element} el - The message.
+   * @returns {number} Alpha 0-1 (1 for an rgb() colour).
+   */ (el) => {
+    const parts = getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
+    return parts.length > 3 ? parts[3] : 1;
+  });
+  expect(alpha).toBe(1);
+}
