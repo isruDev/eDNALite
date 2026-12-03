@@ -1417,10 +1417,19 @@ body.modal-open {
 }
 
 /* ---------- GPS status line (sample entry / edit) ---------- */
-/* No fix, or a fix worse than the lock threshold. */
+/* No fix, or a fix worse than the lock threshold: a tinted box like .toast.warning.
+   The warning tokens switch for dark mode (prefers-color-scheme and data-theme). */
 .gps-warning {
   color: var(--color-warning);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning);
+  border-radius: 6px;
+  padding: 4px 8px;
   font-weight: 600;
+}
+
+.gps-warning::before {
+  content: '\26A0\00A0';
 }
 
 /* ---------- Photo Prompt ---------- */
