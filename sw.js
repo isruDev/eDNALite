@@ -1,7 +1,7 @@
 // Service worker: precaches the whole app so it runs offline, and serves it cache-first.
 // A changed file reaches installed clients only when CACHE_NAME changes (npm run hotfix).
 
-const CACHE_NAME = 'ednalite-v35';
+const CACHE_NAME = 'ednalite-v36';
 
 /**
  * Name prefixes of this app's caches, current and earlier. Cache Storage is
