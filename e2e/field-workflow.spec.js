@@ -4,6 +4,7 @@ import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
   openApp, createProject, beginSample, openEntryForm, fillFields, saveSample, addSample,
   openSampleDetail, detailValue, stubShare, sharedFiles, captureDownload, takePhoto, toast, readStore,
+  saveToPhone, setShareMode, isIOSPage,
 } from './helpers.js';
 
 test.use({ viewport: PHONE_VIEWPORT, timezoneId: 'America/Toronto', locale: 'en-US' });
@@ -279,11 +280,12 @@ test.describe('Scan, photo, and save', () => {
     }
     expect(await readStore(page, 'samples')).toHaveLength(1);
 
-    const saved = await captureDownload(page, () => dialog.getByRole('button', { name: 'Save to phone' }).click());
+    const saved = await saveToPhone(page, dialog.getByRole('button', { name: 'Save to phone' }));
     expect(saved.filename).toBe('Photo_Lake_PH-001.jpg');
     expect(saved.buffer.equals(photo)).toBe(true);
     await expect(toast(page, 'Sample and photo saved')).toBeVisible();
-    expect(await sharedFiles(page)).toEqual([]);
+    // iOS: the share sheet (Save Image); elsewhere a download and no share.
+    expect((await sharedFiles(page)).length).toBe((await isIOSPage(page)) ? 1 : 0);
     expect((await readStore(page, 'samples'))[0].photoFilename).toBe('Photo_Lake_PH-001.jpg');
   });
 
@@ -307,13 +309,13 @@ test.describe('Scan, photo, and save', () => {
     await beginSample(page, 'PH-001');
     await takePhoto(page, () => page.click('#take-photo-btn'));
     await page.click('#sample-form button[type="submit"]');
-    await captureDownload(page, () => photoDialog(page, 'Save the photo').getByRole('button', { name: 'Save to phone' }).click());
+    await saveToPhone(page, photoDialog(page, 'Save the photo').getByRole('button', { name: 'Save to phone' }));
     await expect(page.locator('.sample-card', { hasText: 'PH-001' })).toBeVisible();
 
     await openSampleDetail(page, 'PH-001');
     await expect(detailValue(page, 'Photo')).toHaveText('Photo_Lake_PH-001.jpg');
     await takePhoto(page, () => page.click('#retake-photo-detail-btn'));
-    const retaken = await captureDownload(page, () => photoDialog(page, 'Save the photo').getByRole('button', { name: 'Save to phone' }).click());
+    const retaken = await saveToPhone(page, photoDialog(page, 'Save the photo').getByRole('button', { name: 'Save to phone' }));
     expect(retaken.filename).toBe('Photo_Lake_PH-001.jpg');
     await expect(toast(page, 'Photo retaken')).toBeVisible();
     expect((await readStore(page, 'samples'))[0].photoFilename).toBe('Photo_Lake_PH-001.jpg');
@@ -329,7 +331,7 @@ test.describe('Scan, photo, and save', () => {
 
     await openSampleDetail(page, 'LP-001');
     await takePhoto(page, () => page.click('#add-photo-detail-btn'));
-    const added = await captureDownload(page, () => photoDialog(page, 'Save the photo').getByRole('button', { name: 'Save to phone' }).click());
+    const added = await saveToPhone(page, photoDialog(page, 'Save the photo').getByRole('button', { name: 'Save to phone' }));
     expect(added.filename).toBe('Late_Photo_LP-001.jpg');
     await expect(toast(page, 'Photo added')).toBeVisible();
     await expect(detailValue(page, 'Photo')).toHaveText('Late_Photo_LP-001.jpg');
@@ -370,12 +372,39 @@ test.describe('Scan, photo, and save', () => {
       await page.click('#sample-form button[type="submit"]');
       await photoDialog(page, 'Save the photo').getByRole('button', { name: 'Send / share' }).click();
 
-      const file = await captureDownload(page, () =>
-        photoDialog(page, 'Photo not saved yet').getByRole('button', { name: 'Save to phone' }).click());
+      await setShareMode(page, 'share');
+      const file = await saveToPhone(page, photoDialog(page, 'Photo not saved yet').getByRole('button', { name: 'Save to phone' }));
       expect(file.filename).toBe('Tap_Photo_TP-001.jpg');
       await expect(toast(page, 'Sample and photo saved')).toBeVisible();
       await expect(page.locator('#toast-container .toast.warning')).toHaveCount(0);
       expect((await readStore(page, 'samples'))[0].photoFilename).toBe('Tap_Photo_TP-001.jpg');
+    });
+
+    test('iOS: Save to phone opens the share sheet; closing it is not a save, the retry is', async ({ page }) => {
+      await stubShare(page, 'abort');
+      await openApp(page);
+      test.skip(!(await isIOSPage(page)), 'iPhone and iPad only: elsewhere Save to phone downloads');
+      await createProject(page, { title: 'iOS Photo' });
+      await beginSample(page, 'IP-001');
+      await takePhoto(page, () => page.click('#take-photo-btn'));
+      await page.click('#sample-form button[type="submit"]');
+      const first = photoDialog(page, 'Save the photo');
+      await expect(first).toContainText('Tap Save to phone, then Save Image.');
+
+      let downloads = 0;
+      page.on('download', () => { downloads += 1; });
+      await first.getByRole('button', { name: 'Save to phone' }).click();
+      const again = photoDialog(page, 'Photo not saved yet');
+      await expect(again).toContainText('Tap Save to phone, then Save Image.');
+      await expect(again.locator('.btn-primary')).toHaveText('Save to phone');
+      expect(downloads).toBe(0);
+
+      await setShareMode(page, 'share');
+      const file = await saveToPhone(page, again.getByRole('button', { name: 'Save to phone' }));
+      expect(file.filename).toBe('iOS_Photo_IP-001.jpg');
+      await expect(toast(page, 'Sample and photo saved')).toBeVisible();
+      expect(downloads).toBe(0);
+      expect((await readStore(page, 'samples'))[0].photoFilename).toBe('iOS_Photo_IP-001.jpg');
     });
 
     test('Retake Photo: a closed sheet records nothing; Save to phone records the file name', async ({ page }) => {
@@ -391,7 +420,8 @@ test.describe('Scan, photo, and save', () => {
       const again = photoDialog(page, 'Photo not saved yet');
       await expect(again).toBeVisible();
       expect((await readStore(page, 'samples'))[0].photoFilename).toBeNull();
-      const file = await captureDownload(page, () => again.getByRole('button', { name: 'Save to phone' }).click());
+      await setShareMode(page, 'share');
+      const file = await saveToPhone(page, again.getByRole('button', { name: 'Save to phone' }));
       expect(file.filename).toBe('Retake_Closed_RC-001.jpg');
       await expect(toast(page, 'Photo added')).toBeVisible();
       await expect(detailValue(page, 'Photo')).toHaveText('Retake_Closed_RC-001.jpg');

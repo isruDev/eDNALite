@@ -5,6 +5,7 @@ import { showToast } from '../ui.js';
 import { SHARE_OUTCOME } from '../file-share.js';
 import { downloadPhoto, sharePhoto } from '../photo.js';
 import { showChoiceDialog } from './choice-dialog.js';
+import { isIOSDevice } from '../platform.js';
 
 /** Sentence for a refused share whose file is now in the Downloads folder. */
 export const IN_DOWNLOADS_MESSAGE = 'The file is in the Downloads folder on this phone.';
@@ -112,22 +113,60 @@ async function attemptPhotoSave(save) {
 }
 
 /**
- * Asks how to keep a new photo: "Save to phone" (download) or "Send / share"
- * (share sheet). Asks again until the photo is saved or the user taps Not now.
+ * Text and save action of the photo dialog for one platform.
+ *
+ * @typedef {object} PhotoSaveWay
+ * @property {(file: File) => Promise<import('../file-share.js').SHARE_OUTCOME>} save - What "Save to phone" runs.
+ * @property {string} firstMessage - Message of the first dialog.
+ * @property {string} retryHint - Sentence after the reason in "Photo not saved yet".
+ */
+
+/**
+ * Android and other browsers: "Save to phone" downloads, which puts the photo
+ * in the Downloads folder.
+ *
+ * @type {Readonly<PhotoSaveWay>}
+ */
+const SAVE_BY_DOWNLOAD = Object.freeze({
+  save: downloadPhoto,
+  firstMessage: 'Save it to this phone, or send it to an app or a person.',
+  retryHint: 'Tap Save to phone to keep it on this phone, or Send / share to try again.',
+});
+
+/**
+ * iOS: a download only opens a file preview, and nothing is saved until the
+ * user also taps Share > Save Image. "Save to phone" opens the share sheet,
+ * where iOS offers Save Image directly.
+ *
+ * @type {Readonly<PhotoSaveWay>}
+ */
+const SAVE_BY_SHARE_SHEET = Object.freeze({
+  save: sharePhoto,
+  firstMessage: 'Tap Save to phone, then Save Image. Or send it to an app or a person.',
+  retryHint: 'Tap Save to phone, then Save Image.',
+});
+
+/**
+ * Asks how to keep a new photo: "Save to phone" or "Send / share" (share
+ * sheet). Asks again until the photo is saved or the user taps Not now.
  *
  * @param {File} file - The photo to save.
  * @returns {Promise<boolean>} True when the photo was downloaded or shared;
  *   false when the user tapped Not now or dismissed the dialog.
- * @remarks Every attempt starts inside a tap on the dialog, which gives the
- * fresh user activation that iOS needs for a share or a download. A closed
- * share sheet, a refused share, or a failed save is NOT a save: the dialog
- * comes back as "Photo not saved yet" with the same buttons.
+ * @remarks "Save to phone" downloads the photo, except on iOS: there it opens
+ * the share sheet (Save Image), because a download in the installed app only
+ * opens a preview and saves nothing. Every attempt starts inside a tap on the
+ * dialog, which gives the fresh user activation that iOS needs for a share or
+ * a download. A closed share sheet, a refused share, or a failed save is NOT
+ * a save: the dialog comes back as "Photo not saved yet" with the same
+ * buttons, "Save to phone" as the big primary one.
  * @example
  * if (!(await askToSavePhoto(photo))) showToast('The photo was not saved to this phone.', 'warning');
  */
 export async function askToSavePhoto(file) {
+  const way = isIOSDevice() ? SAVE_BY_SHARE_SHEET : SAVE_BY_DOWNLOAD;
   let title = 'Save the photo';
-  let message = 'Save it to this phone, or send it to an app or a person.';
+  let message = way.firstMessage;
   for (;;) {
     /** @type {{ value: 'save'|'share'|'skip', result?: PhotoAttempt }} */
     const { value, result } = await showChoiceDialog({
@@ -137,7 +176,7 @@ export async function askToSavePhoto(file) {
       className: 'file-dialog photo-dialog',
       dismissValue: 'skip',
       choices: [
-        { label: 'Save to phone', value: 'save', primary: true, run: () => attemptPhotoSave(() => downloadPhoto(file)) },
+        { label: 'Save to phone', value: 'save', primary: true, run: () => attemptPhotoSave(() => way.save(file)) },
         { label: 'Send / share', value: 'share', run: () => attemptPhotoSave(() => sharePhoto(file)) },
         { label: 'Not now', value: 'skip' },
       ],
@@ -145,6 +184,6 @@ export async function askToSavePhoto(file) {
     if (value === 'skip' || !result) return false;
     if (result.saved) return true;
     title = 'Photo not saved yet';
-    message = `${result.reason} Tap Save to phone to keep it on this phone, or Send / share to try again.`;
+    message = `${result.reason} ${way.retryHint}`;
   }
 }

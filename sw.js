@@ -28,6 +28,7 @@ const PRECACHE_ASSETS = [
   './js/gps-pill.js',
   './js/photo.js',
   './js/file-share.js',
+  './js/platform.js',
   './js/util.js',
   './js/reserved-pipe.js',
   './js/pipe-guard.js',

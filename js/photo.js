@@ -40,7 +40,8 @@ export async function capturePhoto(projectName, sampleId) {
 }
 
 /**
- * Saves a photo to the phone as a download (Downloads folder, or Files on iOS).
+ * Saves a photo to the phone as a download (Downloads folder). Not used on
+ * iOS, where a download only opens a preview: askToSavePhoto shares there.
  *
  * @param {File} file - The photo file to save.
  * @returns {Promise<import('./file-share.js').SHARE_OUTCOME>} DOWNLOADED, once

@@ -320,12 +320,15 @@ export function detailValue(page, label) {
  *   file, share() records text/csv and image/* files and rejects every other
  *   type with NotAllowedError; 'error' rejects with DataError (share target failed).
  * @returns {Promise<void>}
+ * @remarks share() reads the mode from window.__shareMode at call time, so
+ * setShareMode can change it later (except to or from 'download').
  * @example
  * await stubShare(page, 'download');
  */
 export async function stubShare(page, mode) {
   await page.addInitScript((shareMode) => {
     window.__shared = [];
+    window.__shareMode = shareMode;
     if (shareMode === 'download') {
       Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
       return;
@@ -341,10 +344,11 @@ export async function stubShare(page, mode) {
     Object.defineProperty(navigator, 'share', {
       configurable: true,
       value: async (data) => {
-        if (shareMode === 'abort') throw new DOMException('Share canceled', 'AbortError');
-        if (shareMode === 'denied') throw new DOMException('Permission denied', 'NotAllowedError');
-        if (shareMode === 'error') throw new DOMException('Share target failed', 'DataError');
-        if (shareMode === 'chrome-android' && !data.files.every(chromeShares)) {
+        const current = window.__shareMode;
+        if (current === 'abort') throw new DOMException('Share canceled', 'AbortError');
+        if (current === 'denied') throw new DOMException('Permission denied', 'NotAllowedError');
+        if (current === 'error') throw new DOMException('Share target failed', 'DataError');
+        if (current === 'chrome-android' && !data.files.every(chromeShares)) {
           throw new DOMException('Permission denied', 'NotAllowedError');
         }
         for (const file of data.files) {
@@ -432,6 +436,53 @@ export async function settleStyles(page) {
       .filter((animation) => animation instanceof CSSTransition)
       .map((animation) => animation.finished.catch(() => undefined)),
   ));
+}
+
+/**
+ * Changes what the stubbed share sheet does from now on.
+ *
+ * @param {import('@playwright/test').Page} page - Page prepared with stubShare (not 'download').
+ * @param {'share'|'abort'|'denied'|'chrome-android'|'error'} mode - New mode, as in stubShare.
+ * @returns {Promise<void>}
+ * @example
+ * await setShareMode(page, 'share');
+ */
+export async function setShareMode(page, mode) {
+  await page.evaluate((next) => { window.__shareMode = next; }, mode);
+}
+
+/**
+ * Tells whether the app treats this page as an iPhone or iPad.
+ *
+ * @param {import('@playwright/test').Page} page - Page with the app loaded.
+ * @returns {Promise<boolean>} What the app's own isIOSDevice() says.
+ * @example
+ * if (await isIOSPage(page)) test.skip();
+ */
+export function isIOSPage(page) {
+  return page.evaluate(async () => (await import('./js/platform.js')).isIOSDevice());
+}
+
+/**
+ * Taps "Save to phone" in the photo dialog and returns the saved photo. On
+ * iOS with file sharing the photo goes to the share sheet (Save Image);
+ * elsewhere it is downloaded.
+ *
+ * @param {import('@playwright/test').Page} page - Page prepared with stubShare.
+ * @param {import('@playwright/test').Locator} button - The "Save to phone" button.
+ * @returns {Promise<{ filename: string, buffer: Buffer }>} Name and contents of the saved photo.
+ * @throws {Error} When no download starts or nothing reaches the share sheet.
+ * @example
+ * const saved = await saveToPhone(page, dialog.getByRole('button', { name: 'Save to phone' }));
+ */
+export async function saveToPhone(page, button) {
+  const viaShareSheet = await isIOSPage(page) && await page.evaluate(() => typeof navigator.canShare === 'function');
+  if (!viaShareSheet) return captureDownload(page, () => button.click());
+  const before = (await sharedFiles(page)).length;
+  await button.click();
+  await expect.poll(async () => (await sharedFiles(page)).length).toBeGreaterThan(before);
+  const file = (await sharedFiles(page)).at(-1);
+  return { filename: file.name, buffer: file.buffer };
 }
 
 /**

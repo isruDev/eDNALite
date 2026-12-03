@@ -9,6 +9,7 @@ import { goToRoute } from '../modal-history.js';
 import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
 import { showChoiceDialog } from './choice-dialog.js';
 import { recordBackup } from '../backup-status.js';
+import { isIOSDevice } from '../platform.js';
 
 /** The one line iOS users see before a restore. */
 export const IOS_RESTORE_NOTE = 'On iPhone and iPad, restore inside the installed app, not in Safari: they do not share storage.';
@@ -19,19 +20,7 @@ const RESTORE_RULE = 'Nothing on this phone is deleted. A record is replaced onl
 /** Route patterns of the home screen (js/app.js ROUTES). */
 const HOME_HASH = /^#?\/?$/;
 
-/**
- * Tells whether the app runs on an iPhone, iPod, or iPad.
- *
- * @param {{ userAgent: string, platform?: string, maxTouchPoints?: number }} [nav] - The navigator to read. Defaults to the browser's.
- * @returns {boolean} True on iOS and iPadOS. iPadOS reports a Mac user agent,
- *   so a "MacIntel" platform with a touch screen counts as an iPad.
- * @example
- * if (isIOSDevice()) details.push(IOS_RESTORE_NOTE);
- */
-export function isIOSDevice(nav = navigator) {
-  if (/iPhone|iPad|iPod/.test(nav.userAgent)) return true;
-  return nav.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1;
-}
+export { isIOSDevice };
 
 /**
  * Writes the photo line of the backup dialog.
