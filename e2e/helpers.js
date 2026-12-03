@@ -611,6 +611,27 @@ export async function openFromMore(page, label) {
 }
 
 /**
+ * Waits until the app has removed the history entry of a modal that closed
+ * by its own button, so the current entry is a page entry again.
+ *
+ * @param {import('@playwright/test').Page} page - Page whose modal just closed.
+ * @returns {Promise<void>} Resolves once history.state has no modal depth.
+ * @remarks The app steps back with history.go(-1) (js/modal-history.js). On
+ * WebKit a browser Back sent before that step lands targets the same page
+ * entry again, so the Back does nothing. Wait for this before page.goBack().
+ * @example
+ * await cancelButton.click();
+ * await waitForModalEntryGone(page);
+ * await page.goBack();
+ */
+export async function waitForModalEntryGone(page) {
+  await page.waitForFunction(() => {
+    const state = window.history.state;
+    return !(state && typeof state === 'object' && state.ednaliteModalDepth > 0);
+  });
+}
+
+/**
  * Waits until the service worker is active and controls the page.
  *
  * @param {import('@playwright/test').Page} page - Page that has loaded the app.

@@ -1,6 +1,8 @@
 // The device Back button (Android Back, iOS back swipe) closes only the top
 // layer: an open menu or dialog closes and the page behind it stays.
-import { test, expect, openApp, createProject, addSample, openFromMore } from './helpers.js';
+import {
+  test, expect, openApp, createProject, addSample, openFromMore, waitForModalEntryGone,
+} from './helpers.js';
 
 /**
  * Creates a project with one sample and returns its dashboard URL.
@@ -53,6 +55,7 @@ test.describe('device Back button', () => {
     await expect(page.locator('.modal-dialog')).toHaveCount(0);
     expect(page.url()).toBe(dashboard);
 
+    await waitForModalEntryGone(page);
     await page.goBack();
     await expect.poll(() => page.url()).not.toBe(dashboard);
   });
