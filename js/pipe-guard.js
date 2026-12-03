@@ -167,8 +167,8 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
   const composing = new WeakSet();
   /** @type {Map<Element, HTMLElement>} Shown message of each field. */
   const notices = new Map();
-  /** @type {WeakSet<Element>} Fields whose message was shown in the current task. */
-  const justShown = new WeakSet();
+  /** @type {WeakMap<Element, string>} Value of each field right after its pipes were replaced. */
+  const cleanedValue = new WeakMap();
 
   /**
    * Removes a field's message.
@@ -179,6 +179,7 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
   const hideNotice = (field) => {
     notices.get(field)?.remove();
     notices.delete(field);
+    cleanedValue.delete(field);
   };
 
   /**
@@ -199,8 +200,7 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
     }
     el.textContent = '';
     el.textContent = PIPE_NOTICE_TEXT;
-    justShown.add(field);
-    win.setTimeout(() => justShown.delete(field), 0);
+    cleanedValue.set(field, field.value);
     buzz(win.navigator);
   };
 
@@ -209,10 +209,13 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
    *
    * @param {HTMLInputElement|HTMLTextAreaElement} field - The field.
    * @returns {void}
+   * @remarks The message goes away only when the value changed since the
+   * replacement. Safari sends one more input event right after compositionend
+   * with the value unchanged; that one keeps the message.
    */
   const afterUserInput = (field) => {
     if (cleanField(field)) showNotice(field);
-    else if (!justShown.has(field)) hideNotice(field);
+    else if (notices.has(field) && field.value !== cleanedValue.get(field)) hideNotice(field);
   };
 
   /**

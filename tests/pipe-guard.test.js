@@ -183,6 +183,13 @@ describe('message', () => {
     expect(notice()).toBeNull();
   });
 
+  it('goes away on the next typed character even before any timer runs (browsers run input before timers)', () => {
+    const field = addField();
+    userInput(field, 'a|', 2);
+    userInput(field, 'a/x', 3);
+    expect(notice()).toBeNull();
+  });
+
   it('goes away when the user leaves the field', () => {
     const field = addField();
     userInput(field, 'a|', 2);
