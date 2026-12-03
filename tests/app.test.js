@@ -28,6 +28,7 @@ vi.mock('../js/modal-history.js', async (importOriginal) => ({
 vi.mock('../js/sw-update.js', () => ({ watchForUpdates: vi.fn() }));
 vi.mock('../js/unsaved-input.js', () => ({ trackTypedInput: vi.fn() }));
 vi.mock('../js/views/unsaved-guard.js', () => ({ allowRouteChange: vi.fn() }));
+vi.mock('../js/pipe-guard.js', () => ({ installPipeGuard: vi.fn() }));
 
 import { parseRoute, navigate, onRouteChange, init } from '../js/app.js';
 import { initDB, requestPersistentStorage } from '../js/db.js';
@@ -48,6 +49,7 @@ import { installFakeHistory } from './support/fake-history.js';
 import { watchForUpdates } from '../js/sw-update.js';
 import { trackTypedInput } from '../js/unsaved-input.js';
 import { allowRouteChange } from '../js/views/unsaved-guard.js';
+import { installPipeGuard } from '../js/pipe-guard.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -228,6 +230,15 @@ describe('init', () => {
   it('tracks typed form input, so an update never reloads over it', async () => {
     await init();
     expect(trackTypedInput).toHaveBeenCalledTimes(1);
+  });
+
+  it('installs the reserved pipe guard before the first view renders', async () => {
+    renderHome.mockImplementationOnce(() => {
+      expect(installPipeGuard).toHaveBeenCalledTimes(1);
+    });
+    await init();
+    expect(installPipeGuard).toHaveBeenCalledTimes(1);
+    expect(renderHome).toHaveBeenCalled();
   });
 
   it('starts the app when service worker registration fails', async () => {

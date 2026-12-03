@@ -2327,3 +2327,11 @@ body.has-update-banner {
   font-size: 0.875rem;
   margin: 2px 0 0;
 }
+
+/* "| is reserved..." line under a field (js/pipe-guard.js). --color-warning is
+   set for the light and dark themes (both above 4.5:1 on the page and surface). */
+.pipe-notice {
+  color: var(--color-warning);
+  font-size: 0.875rem;
+  margin: 2px 0 0;
+}

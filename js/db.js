@@ -1,6 +1,11 @@
 // IndexedDB storage for projects and samples. The only data layer of the app.
 import { openDB } from 'idb';
 import { diffSample } from './edit-log.js';
+import { sanitizeDeep } from './reserved-pipe.js';
+
+// Every record is written through sanitizeDeep(): "|" and "｜" are reserved by
+// the app (js/reserved-pipe.js) and are stored as "/", whatever route the text
+// came in by.
 
 /**
  * A project record. v1 records carry `content`; v2 records carry `title`,
@@ -189,12 +194,12 @@ export function parseProject(content) {
 export async function createProject(content, db) {
   const conn = db ?? await initDB();
   const now = new Date().toISOString();
-  const project = {
+  const project = sanitizeDeep({
     id: crypto.randomUUID(),
     content,
     createdAt: now,
     updatedAt: now,
-  };
+  });
   await conn.put('projects', project);
   return project;
 }
@@ -211,14 +216,14 @@ export async function createProject(content, db) {
 export async function createProjectFromSchema(schema, db) {
   const conn = db ?? await initDB();
   const now = new Date().toISOString();
-  const project = {
+  const project = sanitizeDeep({
     id: crypto.randomUUID(),
     title: schema.title,
     templateId: schema.templateId,
     fields: schema.fields,
     createdAt: now,
     updatedAt: now,
-  };
+  });
   await conn.put('projects', project);
   return project;
 }
@@ -245,13 +250,13 @@ export async function updateProjectSchema(id, schema, db) {
     throw new Error(`Project not found: ${id}`);
   }
   const { content: _v1Content, ...rest } = existing;
-  const updated = {
+  const updated = sanitizeDeep({
     ...rest,
     title: schema.title,
     templateId: schema.templateId,
     fields: schema.fields,
     updatedAt: new Date().toISOString(),
-  };
+  });
   await tx.store.put(updated);
   await tx.done;
   return updated;
@@ -327,7 +332,7 @@ export async function deleteProject(id, db) {
 export async function createSample(projectId, sampleData, db) {
   const conn = db ?? await initDB();
   const now = new Date().toISOString();
-  const sample = {
+  const sample = sanitizeDeep({
     id: crypto.randomUUID(),
     projectId,
     sampleId: sampleData.sampleId,
@@ -341,7 +346,7 @@ export async function createSample(projectId, sampleData, db) {
     editLog: [],
     createdAt: now,
     updatedAt: now,
-  };
+  });
   await conn.put('samples', sample);
   return sample;
 }
@@ -394,16 +399,20 @@ export async function getSample(id, db) {
 export async function updateSample(id, updates, db) {
   const conn = db ?? await initDB();
   const tx = conn.transaction('samples', 'readwrite');
-  const existing = await tx.store.get(id);
-  if (!existing) {
+  const stored = await tx.store.get(id);
+  if (!stored) {
     throw new Error(`Sample not found: ${id}`);
   }
+  // Both sides are cleaned before the diff, so a value saved before the
+  // reserved pipe rule logs no change the user did not make.
+  const existing = sanitizeDeep(stored);
+  const changes = sanitizeDeep(updates);
   const now = new Date().toISOString();
   const updated = {
     ...existing,
-    ...updates,
-    metadata: { ...(existing.metadata ?? {}), ...(updates.metadata ?? {}) },
-    editLog: [...(existing.editLog ?? []), ...diffSample(existing, updates, now)],
+    ...changes,
+    metadata: { ...(existing.metadata ?? {}), ...(changes.metadata ?? {}) },
+    editLog: [...(existing.editLog ?? []), ...diffSample(existing, changes, now)],
     id: existing.id,
     projectId: existing.projectId,
     createdAt: existing.createdAt,

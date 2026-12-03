@@ -117,7 +117,7 @@ More about the export:
 
 - The SQLite file has one table, `samples`. All columns are text.
 - If a field was removed from the project, the values recorded under it are still exported.
-- Inside `misc_param`, a `|` typed in a value is written as `/` and a `;` as `,`, so the entries always split cleanly.
+- `|` is reserved by the app: a `|` (or full-width `｜`) entered in any field, by any route, becomes `/`, and the app says so under the field. The only `|` in an export are the ` | ` separators between `misc_param` entries, so the entries always split cleanly. Inside a `misc_param` name, `;` is also written as `,`.
 
 eDNALite stores data only on the device and does not send it to a server. Export after each sampling day and copy the CSV or SQLite file, and the photo files, to a second place.
 

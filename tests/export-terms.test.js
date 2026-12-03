@@ -86,7 +86,17 @@ describe('formatMiscParam', () => {
 
   it('replaces separator characters inside names and values so entries still split', () => {
     expect(formatMiscParam([['a|b;c', 'loon; turtle | heron'], ['Line', 'one\ntwo']]))
-      .toBe('a/b,c;loon, turtle / heron | Line;one two');
+      .toBe('a/b,c;loon; turtle / heron | Line;one two');
+  });
+
+  it('writes the full-width pipe "｜" as "/" in names and values', () => {
+    expect(formatMiscParam([['a｜b', 'c｜d']])).toBe('a/b;c/d');
+  });
+
+  it('keeps ";" in a value: splitting on the first ";" still gives the name', () => {
+    const [entry] = formatMiscParam([['Notes', 'a;b']]).split(MISC_PARAM_ENTRY_SEPARATOR);
+    const at = entry.indexOf(MISC_PARAM_NAME_SEPARATOR);
+    expect([entry.slice(0, at), entry.slice(at + 1)]).toEqual(['Notes', 'a;b']);
   });
 
   it('is blank when there are no entries', () => {

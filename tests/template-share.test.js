@@ -212,3 +212,30 @@ describe('metadataSummary', () => {
     expect(metadataSummary(SCHEMA)).not.toMatch(/\n/);
   });
 });
+
+describe('template import and the reserved pipe rule', () => {
+  /**
+   * Builds template file text with the given title and fields.
+   *
+   * @param {string} title - Project title.
+   * @param {object[]} fields - Field objects.
+   * @returns {string} JSON text of a template file.
+   */
+  const file = (title, fields) => JSON.stringify({ format: TEMPLATE_FORMAT, version: 1, title, templateId: 'custom', fields });
+
+  it('writes "|" and "｜" as "/" in the title, keys, labels, options, unit, and description', () => {
+    const schema = parseTemplateFile(file('Lake | North', [
+      { key: 'k|1', label: 'Depth ｜ m', type: 'choice', status: 'optional', options: ['a|b', 'c'], unit: 'm|s', description: 'x|y' },
+    ]));
+    expect(schema.title).toBe('Lake / North');
+    expect(schema.fields[0]).toMatchObject({ key: 'k/1', label: 'Depth / m', options: ['a/b', 'c'], unit: 'm/s', description: 'x/y' });
+    expect(JSON.stringify(schema)).not.toMatch(/[|｜]/);
+  });
+
+  it('rejects two keys that become the same after the rule', () => {
+    expect(() => parseTemplateFile(file('T', [
+      { key: 'a|b', label: 'One', type: 'text', status: 'optional' },
+      { key: 'a/b', label: 'Two', type: 'text', status: 'optional' },
+    ]))).toThrow(TemplateFileError);
+  });
+});

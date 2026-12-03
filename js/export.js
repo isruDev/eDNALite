@@ -7,8 +7,9 @@ import { formatEditLog } from './edit-log.js';
 import { shareOrDownloadFile } from './file-share.js';
 import {
   EXPORT_COLUMNS, fieldExport, formatCollectionDate, formatLatLon, formatMiscParam,
-  derivePreparations, deriveDynamicProperties,
+  derivePreparations, deriveDynamicProperties, SHARED_COLUMN_SEPARATOR,
 } from './export-terms.js';
+import { sanitizePipes } from './reserved-pipe.js';
 
 let Papa;
 if (typeof window !== 'undefined' && window.Papa) {
@@ -63,8 +64,11 @@ function exportFields(fields, samples) {
  * @remarks Columns marked `always` in EXPORT_COLUMNS are always written; the
  * others only when a project field (or a value stored under a removed field)
  * fills them. Values with no MIxS term are joined into misc_param. When two
- * fields fill the same column the values are joined with "|"; a fallback
+ * fields fill the same column the values are joined with "; "; a fallback
  * field (the old single Preservation field) fills only cells left blank.
+ * Every cell is written with the reserved pipes "|" and "｜" as "/", so the
+ * only "|" in an export are the misc_param entry separators (also for old
+ * data saved before the rule).
  */
 function buildExportTable(project, samples) {
   const { title, templateId, fields: projectFields } = projectSchema(project);
@@ -103,7 +107,7 @@ function buildExportTable(project, samples) {
       const target = spec.fallback ? fallbackCells : cells;
       for (const [name, text] of Object.entries(parts.cells)) {
         if (text === '') continue;
-        target[name] = target[name] ? `${target[name]}|${text}` : text;
+        target[name] = target[name] ? `${target[name]}${SHARED_COLUMN_SEPARATOR}${text}` : text;
       }
       misc.push(...parts.misc);
     }
@@ -112,7 +116,7 @@ function buildExportTable(project, samples) {
     }
     cells.misc_param = formatMiscParam(misc);
     cells.edit_log = formatEditLog(sample.editLog, labels);
-    return columns.map((name) => cells[name] ?? '');
+    return columns.map((name) => (name === 'misc_param' ? cells[name] : sanitizePipes(cells[name] ?? '')));
   });
 
   return { columns, rows };

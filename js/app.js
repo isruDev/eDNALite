@@ -10,6 +10,7 @@ import { trackVisualViewport } from './visual-viewport.js';
 import { watchForUpdates } from './sw-update.js';
 import { trackTypedInput } from './unsaved-input.js';
 import { allowRouteChange } from './views/unsaved-guard.js';
+import { installPipeGuard } from './pipe-guard.js';
 
 /**
  * @typedef {{ route: string, params: Record<string, string> }} ParsedRoute
@@ -236,18 +237,21 @@ function wireHeader() {
 }
 
 /**
- * Starts the app: typed-input tracking, service worker and update watch,
- * storage, saved display settings, the header's keyboard tracking (iOS),
- * GPS, the header, and the router. Called once when the page loads.
+ * Starts the app: typed-input tracking, the reserved pipe guard, service
+ * worker and update watch, storage, saved display settings, the header's
+ * keyboard tracking (iOS), GPS, the header, and the router. Called once when
+ * the page loads.
  *
  * @returns {Promise<void>} Resolves when the first view has rendered.
  * @remarks Typed-input tracking starts first, so an update found at startup
- * never reloads over a form the user has started typing into.
+ * never reloads over a form the user has started typing into. The pipe guard
+ * (js/pipe-guard.js) starts before any view renders a field.
  * @example
  * await init();
  */
 export async function init() {
   trackTypedInput();
+  installPipeGuard();
   await registerServiceWorker();
   await openStorage();
   applyTheme();
