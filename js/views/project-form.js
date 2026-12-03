@@ -6,6 +6,7 @@ import { PRESETS } from '../templates.js';
 import { showView, showToast, clearElement, createElement } from '../ui.js';
 import { navigate } from '../app.js';
 import { submitOnce, enterMovesToNextField } from './metadata-inputs.js';
+import { guardFormState, readFormDraft, confirmLeave } from './unsaved-guard.js';
 
 /**
  * One custom (non-preset) field row in the form. `key` is set for fields
@@ -235,16 +236,16 @@ export function moveFieldDown(fields, index) {
 }
 
 /**
- * Syncs current input values from the DOM back into the _fields array.
- * Must be called before any reorder/remove operation to preserve typed-but-not-blurred values.
+ * Reads the custom field rows shown in #field-list.
  *
- * @returns {void}
+ * @returns {CustomFieldRow[]} One row per field, in list order.
  */
-function syncFieldsFromDOM() {
+function readFieldRows() {
   const rows = document.querySelectorAll('#field-list .field-row');
-  _fields = Array.from(rows).map(row => {
+  return Array.from(rows).map(row => {
     const input = row.querySelector('input');
     const typeBtn = row.querySelector('.btn-field-type');
+    /** @type {CustomFieldRow} */
     const field = {
       name: input.value,
       type: typeBtn && typeBtn.dataset.fieldType === 'checkbox' ? 'checkbox' : 'text',
@@ -253,6 +254,81 @@ function syncFieldsFromDOM() {
     return field;
   });
 }
+
+/**
+ * Syncs current input values from the DOM back into the _fields array.
+ * Must be called before any reorder/remove operation to preserve typed-but-not-blurred values.
+ *
+ * @returns {void}
+ */
+function syncFieldsFromDOM() {
+  _fields = readFieldRows();
+}
+
+/**
+ * The project form's entries, as stored in a draft.
+ *
+ * @typedef {object} ProjectFormState
+ * @property {string} title - Title as typed.
+ * @property {string} templateId - 'aquatic', 'organismal', or 'custom'.
+ * @property {string[]} presetKeys - Switched-on preset field keys, sorted.
+ * @property {CustomFieldRow[]} fields - Custom field rows in list order.
+ */
+
+/**
+ * Reads the project form's entries from the page.
+ *
+ * @returns {ProjectFormState} The entries.
+ * @remarks Reads only; it changes no module state, because the unsaved-input
+ * check calls it at any time.
+ */
+function readProjectState() {
+  return {
+    title: document.getElementById('project-title-input').value,
+    templateId: _templateId,
+    presetKeys: [..._presetKeys].sort(),
+    fields: readFieldRows(),
+  };
+}
+
+/**
+ * Checks project form entries read back from a stored draft.
+ *
+ * @param {unknown} state - Draft state from storage.
+ * @returns {ProjectFormState|null} The entries, or null when the draft is
+ *   damaged. Preset keys not in the preset are dropped, and a row key that is
+ *   not a saved field of this project is dropped (the row gets a new key).
+ */
+function projectStateFromDraft(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
+  const { title, templateId, presetKeys, fields } = /** @type {Record<string, unknown>} */ (state);
+  if (typeof title !== 'string' || typeof templateId !== 'string') return null;
+  if (!PICKER_CHOICES.some((c) => c.id === templateId)) return null;
+  if (!Array.isArray(presetKeys) || !Array.isArray(fields)) return null;
+  const presetFieldKeys = new Set((PRESETS[templateId]?.fields ?? []).map((f) => f.key));
+  /** @type {CustomFieldRow[]} */
+  const rows = [];
+  for (const row of fields) {
+    if (!row || typeof row.name !== 'string' || (row.type !== 'text' && row.type !== 'checkbox')) return null;
+    /** @type {CustomFieldRow} */
+    const restored = { name: row.name, type: row.type };
+    if (typeof row.key === 'string' && _existingFields.has(row.key)) restored.key = row.key;
+    rows.push(restored);
+  }
+  return {
+    title,
+    templateId,
+    presetKeys: presetKeys.filter((k) => typeof k === 'string' && presetFieldKeys.has(k)),
+    fields: rows,
+  };
+}
+
+/**
+ * The guard of the form on screen, or null before the first render.
+ *
+ * @type {import('./unsaved-guard.js').GuardedForm|null}
+ */
+let _guarded = null;
 
 /**
  * Renders the field list into #field-list based on the current _fields state.
@@ -430,21 +506,18 @@ async function saveProject() {
 
   const schema = { title, templateId: _templateId, fields: buildSchemaFields() };
 
+  let savedId = _editingId;
   try {
-    if (_editingId) {
-      await updateProjectSchema(_editingId, schema);
-      showToast('Project updated.');
-      navigate(`#/project/${_editingId}`);
-    } else {
-      const project = await createProjectFromSchema(schema);
-      showToast('Project created.');
-      navigate(`#/project/${project.id}`);
-    }
+    if (_editingId) await updateProjectSchema(_editingId, schema);
+    else savedId = (await createProjectFromSchema(schema)).id;
   } catch (err) {
     showToast('Project not saved. Check the free storage on this device, then tap Save Project again.', 'error');
     console.error('Project save error:', err);
     return false;
   }
+  _guarded?.saved();
+  showToast(_editingId ? 'Project updated.' : 'Project created.');
+  navigate(`#/project/${savedId}`);
   return true;
 }
 
@@ -458,6 +531,9 @@ async function saveProject() {
  * @returns {Promise<void>}
  * @remarks The form elements stay in the page between visits, so handlers
  * are assigned (onclick, onsubmit), never added: a second render replaces them.
+ * The form is guarded: Back with changed entries asks first, and a draft
+ * brings the entries back after a page reload. The draft is dropped on a save
+ * and on Discard.
  * @example
  * await renderProjectForm();          // new project
  * await renderProjectForm('abc-123'); // edit
@@ -492,8 +568,9 @@ export async function renderProjectForm(projectId) {
       .map((f) => ({ name: f.label, type: f.type === 'checkbox' ? 'checkbox' : 'text', key: f.key }));
   }
 
-  document.getElementById('form-back-btn').onclick = () =>
-    navigate(projectId ? `#/project/${projectId}` : '#/');
+  document.getElementById('form-back-btn').onclick = async () => {
+    if (await confirmLeave()) navigate(projectId ? `#/project/${projectId}` : '#/');
+  };
 
   document.getElementById('add-field-btn').onclick = () => {
     syncFieldsFromDOM();
@@ -518,4 +595,26 @@ export async function renderProjectForm(projectId) {
   renderBuiltinFields();
   renderPresetFields();
   renderFieldList();
+
+  // A draft left by a reload or by Keep editing replaces the loaded values.
+  const draft = readFormDraft();
+  const restored = draft ? projectStateFromDraft(draft.state) : null;
+  const baseline = restored ? draft.baseline : readProjectState();
+  if (restored) {
+    document.getElementById('project-title-input').value = restored.title;
+    _templateId = restored.templateId;
+    _presetKeys = new Set(restored.presetKeys);
+    _fields = restored.fields;
+    renderPresetPicker();
+    renderPresetFields();
+    renderFieldList();
+  }
+
+  _guarded = guardFormState({
+    root: document.querySelector('[data-view="project-form"]'),
+    read: readProjectState,
+    baseline,
+    title: projectId ? 'Discard your changes?' : 'Discard this project?',
+    message: projectId ? 'Your changes to this project will be lost.' : 'Your entries will be lost.',
+  });
 }

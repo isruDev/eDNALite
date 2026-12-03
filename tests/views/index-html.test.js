@@ -180,6 +180,7 @@ describe('every view renders on the real index.html', () => {
     getCurrentPosition.mockResolvedValue({ latitude: 44.5, longitude: -76.3, accuracy: 5 });
     getGpsStatus.mockReturnValue({ latitude: 44.5, longitude: -76.3, accuracy: 5, state: 'locked' });
     onGpsChange.mockReturnValue(() => {});
+    localStorage.clear();
   });
 
   it('home lists the project as a link', async () => {
@@ -193,6 +194,9 @@ describe('every view renders on the real index.html', () => {
     expect(activeView()).toBe('project-form');
     expect(document.getElementById('form-title').textContent).toBe('New Project');
 
+    // The app shows each form at its own route, so each has its own draft;
+    // here both render at one hash, so the new-project draft is dropped.
+    localStorage.clear();
     await renderProjectForm('proj-1');
     expect(document.getElementById('form-title').textContent).toBe('Edit Project');
     expect(document.getElementById('project-title-input').value).toBe('Lake Survey');

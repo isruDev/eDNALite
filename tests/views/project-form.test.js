@@ -54,6 +54,9 @@ import {
   moveFieldDown,
   renderProjectForm,
 } from '../../js/views/project-form.js';
+import { releaseForm, readFormDraft } from '../../js/views/unsaved-guard.js';
+import { hasUnsavedInput } from '../../js/unsaved-input.js';
+import { saveDraft } from '../../js/form-draft.js';
 
 // ---------------------------------------------------------------------------
 // DOM setup
@@ -85,6 +88,8 @@ function setupDOM() {
 beforeEach(() => {
   setupDOM();
   vi.clearAllMocks();
+  localStorage.clear();
+  releaseForm();
   getAllProjects.mockResolvedValue([]);
   // Default parseProject behavior mirrors the real implementation
   parseProject.mockImplementation((content) => {
@@ -415,12 +420,136 @@ describe('renderProjectForm (errors and repeated input)', () => {
   it('Back returns to the project when editing and to home when creating', async () => {
     await renderProjectForm();
     document.getElementById('form-back-btn').click();
-    expect(navigate).toHaveBeenLastCalledWith('#/');
+    await vi.waitFor(() => expect(navigate).toHaveBeenLastCalledWith('#/'));
 
     getProject.mockResolvedValue({ id: 'existing-id', content: 'Survey\nField' });
     await renderProjectForm('existing-id');
     document.getElementById('form-back-btn').click();
-    expect(navigate).toHaveBeenLastCalledWith('#/project/existing-id');
+    await vi.waitFor(() => expect(navigate).toHaveBeenLastCalledWith('#/project/existing-id'));
+  });
+});
+
+describe('renderProjectForm (unsaved entries)', () => {
+  /**
+   * Waits for the discard question and taps one of its buttons.
+   *
+   * @param {string} label - 'Keep editing' or 'Discard'.
+   * @returns {Promise<void>} Resolves after the tap.
+   */
+  async function answer(label) {
+    let button;
+    await vi.waitFor(() => {
+      button = [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === label);
+      expect(button).toBeDefined();
+    });
+    button.click();
+  }
+
+  /**
+   * Types into an input the way the keyboard does.
+   *
+   * @param {HTMLInputElement} input - The input.
+   * @param {string} value - New value.
+   * @returns {void}
+   */
+  function typeInto(input, value) {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  /**
+   * Simulates a page reload: stores the draft, rebuilds the page, drops the guard.
+   *
+   * @returns {void}
+   */
+  function reloadPage() {
+    window.dispatchEvent(new Event('pagehide'));
+    releaseForm();
+    setupDOM();
+  }
+
+  beforeEach(() => {
+    window.location.hash = '#/project/new';
+  });
+
+  it('Back on a new project with a typed title asks first; Keep editing stays', async () => {
+    await renderProjectForm();
+    typeInto(document.getElementById('project-title-input'), 'Lake');
+    document.getElementById('form-back-btn').click();
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Discard this project?'));
+    expect([...document.querySelectorAll('.modal-dialog button')].map((b) => [b.textContent, b.className]))
+      .toEqual([['Keep editing', 'btn-primary'], ['Discard', 'btn-secondary']]);
+    await answer('Keep editing');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(hasUnsavedInput()).toBe(true);
+  });
+
+  it('a reload brings back the title, preset, toggles, and custom fields', async () => {
+    await renderProjectForm();
+    typeInto(document.getElementById('project-title-input'), 'Lake');
+    document.querySelector('#preset-picker [data-preset="aquatic"]').click();
+    document.querySelector('#preset-fields [data-key="ph"]').click();
+    document.getElementById('add-field-btn').click();
+    typeInto(document.querySelector('#field-list .field-row input'), 'Weather');
+    reloadPage();
+
+    await renderProjectForm();
+
+    expect(document.getElementById('project-title-input').value).toBe('Lake');
+    expect(document.querySelector('#preset-picker [data-preset="aquatic"]').getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('#preset-fields [data-key="ph"]').getAttribute('aria-pressed')).toBe('false');
+    expect(document.querySelector('#preset-fields [data-key="samplers"]').getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('#field-list .field-row input').value).toBe('Weather');
+    expect(hasUnsavedInput()).toBe(true);
+  });
+
+  it('editing: Discard leaves and drops the draft; a renamed field asks "Discard your changes?"', async () => {
+    window.location.hash = '#/project/p1/edit';
+    getProject.mockResolvedValue({
+      id: 'p1', title: 'Lake', templateId: 'custom',
+      fields: [{ key: 'custom_ab12cd34', label: 'Weather', type: 'text', status: 'optional' }],
+    });
+    await renderProjectForm('p1');
+    typeInto(document.querySelector('#field-list .field-row input'), 'Sky');
+    document.getElementById('form-back-btn').click();
+    await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Discard your changes?'));
+    await answer('Discard');
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/p1'));
+    expect(readFormDraft()).toBeNull();
+  });
+
+  it('editing: a reload keeps the renamed field on its saved key', async () => {
+    window.location.hash = '#/project/p1/edit';
+    getProject.mockResolvedValue({
+      id: 'p1', title: 'Lake', templateId: 'custom',
+      fields: [{ key: 'custom_ab12cd34', label: 'Weather', type: 'text', status: 'optional' }],
+    });
+    await renderProjectForm('p1');
+    typeInto(document.querySelector('#field-list .field-row input'), 'Sky');
+    reloadPage();
+
+    await renderProjectForm('p1');
+    const row = document.querySelector('#field-list .field-row');
+    expect(row.querySelector('input').value).toBe('Sky');
+    expect(row.dataset.key).toBe('custom_ab12cd34');
+  });
+
+  it('a save drops the draft', async () => {
+    createProjectFromSchema.mockResolvedValue({ id: 'new-id' });
+    await renderProjectForm();
+    typeInto(document.getElementById('project-title-input'), 'Lake');
+    document.getElementById('project-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/project/new-id'));
+    expect(readFormDraft()).toBeNull();
+    expect(hasUnsavedInput()).toBe(false);
+  });
+
+  it('a damaged draft is ignored', async () => {
+    saveDraft('#/project/new', { state: { title: 7, templateId: 'nope', presetKeys: 'x', fields: [{ name: 1 }] }, baseline: {} });
+    await renderProjectForm();
+    expect(document.getElementById('project-title-input').value).toBe('');
+    expect(document.querySelectorAll('#field-list .field-row')).toHaveLength(0);
   });
 });
 
