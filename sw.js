@@ -16,6 +16,9 @@ const PRECACHE_ASSETS = [
   './js/app.js',
   './js/db.js',
   './js/ui.js',
+  './js/sw-update.js',
+  './js/update-banner.js',
+  './js/unsaved-input.js',
   './js/gps.js',
   './js/scanner.js',
   './js/export.js',
@@ -91,21 +94,38 @@ self.addEventListener('activate', (event) => {
 });
 
 /**
+ * Message: a page tells a waiting worker to take over now (js/sw-update.js).
+ *
+ * @param {ExtendableMessageEvent} event - The message event; data { type: 'SKIP_WAITING' } activates.
+ * @returns {void}
+ * @remarks install already calls skipWaiting(); this covers a worker that is
+ * still waiting, for example one installed while the old page was frozen.
+ */
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+/**
  * Fetch: answer same-origin GET requests from the cache, falling back to the network.
  *
  * @param {FetchEvent} event - The fetch event.
  * @returns {void}
- * @remarks A file fetched from the network is added to the cache when the
- * response is 200. Non-GET requests and requests to other sites (the
- * changelog's GitHub API call) are left to the browser and never cached.
+ * @remarks Only this version's cache is read, so a page load after an update
+ * always gets this version's index.html. Page loads (mode 'navigate') ignore
+ * the query string, so './?source=x' still gets the precached page instead of
+ * a possibly stale copy from the browser's HTTP cache. A file fetched from the
+ * network is added to the cache when the response is 200. Non-GET requests and
+ * requests to other sites (the changelog's GitHub API call) are left to the
+ * browser and never cached.
  */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (new URL(event.request.url).origin !== self.location.origin) return;
 
+  const matchOptions = event.request.mode === 'navigate' ? { ignoreSearch: true } : undefined;
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(event.request);
+      const cached = await cache.match(event.request, matchOptions);
       if (cached) return cached;
 
       try {

@@ -207,7 +207,12 @@ The service worker serves its stored files until its cache name changes. For eve
 2. Commit `sw.js` together with the change.
 3. Push to `main`.
 
-An installed app downloads the new version the next time it is opened online, and shows it on the reload after that. On iPhone, fully close the app and open it again.
+An open or installed app looks for a new version when it starts and each time it comes back on screen, while it is online. When the new version is downloaded, the app does one of two things:
+
+- **No form has unsaved input:** the app reloads by itself and shows the new version. The user sees one short reload.
+- **A form has typed input that is not saved:** an **Update ready** banner shows at the bottom of the screen, with one large **Reload now** button. The typed input stays. The app reloads by itself when the form is saved or left. A tap on **Reload now** reloads at once and clears the unsaved input.
+
+What to tell attendees after a release: "Open the app while you have signal. If you see **Update ready**, save your sample, then tap **Reload now**." If an app still shows the old version, fully close it and open it again while online.
 
 ### Tech stack
 
@@ -224,6 +229,9 @@ An installed app downloads the new version the next time it is opened online, an
 ```
 index.html           Page shell and one container per screen
 js/app.js            Hash-based router, service worker registration
+js/sw-update.js      Finds a new app version and reloads into it
+js/update-banner.js  "Update ready" banner with the Reload now button
+js/unsaved-input.js  Tells the update whether a form has unsaved input
 js/db.js             IndexedDB storage (projects and samples)
 js/field-model.js    Field definitions, built-in fields, required-field checks
 js/templates.js      Aquatic eDNA and Organismal / Tissue templates

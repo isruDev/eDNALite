@@ -21,6 +21,8 @@ vi.mock('../js/views/sample-detail.js', () => ({ renderSampleDetail: vi.fn(), re
 vi.mock('../js/views/offline-guide.js', () => ({ renderOfflineGuide: vi.fn() }));
 vi.mock('../js/views/about.js', () => ({ renderAbout: vi.fn() }));
 vi.mock('../js/views/changelog.js', () => ({ renderChangelog: vi.fn() }));
+vi.mock('../js/sw-update.js', () => ({ watchForUpdates: vi.fn() }));
+vi.mock('../js/unsaved-input.js', () => ({ trackTypedInput: vi.fn() }));
 
 import { parseRoute, navigate, onRouteChange, init } from '../js/app.js';
 import { initDB, requestPersistentStorage } from '../js/db.js';
@@ -36,6 +38,8 @@ import { renderSampleDetail, renderSampleEdit } from '../js/views/sample-detail.
 import { renderOfflineGuide } from '../js/views/offline-guide.js';
 import { renderAbout } from '../js/views/about.js';
 import { renderChangelog } from '../js/views/changelog.js';
+import { watchForUpdates } from '../js/sw-update.js';
+import { trackTypedInput } from '../js/unsaved-input.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -166,6 +170,27 @@ describe('init', () => {
     Object.defineProperty(navigator, 'serviceWorker', { value: { register }, configurable: true });
     await init();
     expect(register).toHaveBeenCalledWith('./sw.js');
+  });
+
+  it('watches the registered service worker for a new app version', async () => {
+    const registration = { scope: '/' };
+    const register = vi.fn().mockResolvedValue(registration);
+    Object.defineProperty(navigator, 'serviceWorker', { value: { register }, configurable: true });
+    await init();
+    expect(watchForUpdates).toHaveBeenCalledWith(registration);
+  });
+
+  it('does not watch for updates when the service worker could not register', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const register = vi.fn().mockRejectedValue(new Error('insecure origin'));
+    Object.defineProperty(navigator, 'serviceWorker', { value: { register }, configurable: true });
+    await init();
+    expect(watchForUpdates).not.toHaveBeenCalled();
+  });
+
+  it('tracks typed form input, so an update never reloads over it', async () => {
+    await init();
+    expect(trackTypedInput).toHaveBeenCalledTimes(1);
   });
 
   it('starts the app when service worker registration fails', async () => {
