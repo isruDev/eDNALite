@@ -2,6 +2,8 @@
 
 /* ---------- Design tokens ---------- */
 :root {
+  /* Warning text on the black scanner panel (#111 in both themes): 8.7:1. */
+  --color-warning-on-dark: #ff9800;
   --color-primary: #1a5632;
   --color-primary-dark: #0f3d22;
   --color-primary-light: #2d7a4a;
@@ -1421,6 +1423,41 @@ body.has-update-banner {
   padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
 }
 
+/* ---------- Backup banner ---------- */
+/* One line at the top of the home screen and project dashboard when samples
+   are at risk (js/views/backup-banner.js): one big "Back up now" and a
+   smaller "Not now". In the page flow, so it never covers a button. Colors
+   are theme tokens (--color-text on --color-warning-bg is above 4.5:1 in the
+   light and dark themes). */
+.backup-banner {
+  margin: 0 0 var(--spacing-sm);
+  padding: var(--spacing-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-warning);
+  border-radius: var(--radius-md);
+}
+
+.backup-banner-text {
+  margin: 0 0 var(--spacing-sm);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.backup-banner-actions {
+  display: flex;
+  gap: var(--spacing-sm);
+}
+
+.backup-banner-btn {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.backup-banner-dismiss {
+  flex: 0 0 auto;
+}
+
 /* ---------- Accessibility ---------- */
 :focus-visible {
   outline: 2px solid var(--color-primary);
@@ -2334,4 +2371,10 @@ body.has-update-banner {
   color: var(--color-warning);
   font-size: 0.875rem;
   margin: 2px 0 0;
+}
+
+/* The scanner panel is black in the light and dark themes, so the message
+   there always uses the light-on-dark warning colour. */
+#scanner-container .pipe-notice {
+  color: var(--color-warning-on-dark);
 }

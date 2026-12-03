@@ -8,6 +8,7 @@ import { shareOrDownloadFile, SHARE_OUTCOME } from '../file-share.js';
 import { goToRoute } from '../modal-history.js';
 import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
 import { showChoiceDialog } from './choice-dialog.js';
+import { recordBackup } from '../backup-status.js';
 
 /** The one line iOS users see before a restore. */
 export const IOS_RESTORE_NOTE = 'On iPhone and iPad, restore inside the installed app, not in Safari: they do not share storage.';
@@ -94,7 +95,8 @@ async function reportBackupNotMade() {
  * gives the share sheet the fresh user activation iOS needs. A closed share
  * screen or a failed save is NOT a backup: the dialog comes back as "Backup
  * not saved yet". A share the phone refused is downloaded and reported with
- * the Saved to Downloads dialog.
+ * the Saved to Downloads dialog. A file handed over records the backup time
+ * (js/backup-status.js), which resets the backup reminder.
  * @example
  * menuButton.onclick = () => backUpAllData();
  */
@@ -134,6 +136,7 @@ export async function backUpAllData() {
     });
     if (value === 'cancel' || !result) return;
     if ('outcome' in result && result.outcome !== SHARE_OUTCOME.DISMISSED) {
+      recordBackup(new Date());
       if (result.outcome === SHARE_OUTCOME.SHARED) showToast(`Backup sent: ${file.name}`);
       await reportHandover(result.outcome, file.name, { refusedMessage: IN_DOWNLOADS_MESSAGE });
       return;

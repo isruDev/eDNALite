@@ -5,47 +5,11 @@
 // inside the page (visualViewport.offsetTop) instead of shrinking the page; a
 // fake visualViewport does the same here. A real-keyboard check stays on the
 // iOS Simulator test plan.
-import { test, expect, PHONE_VIEWPORT, openApp, createProject, openEntryForm } from './helpers.js';
+import {
+  test, expect, PHONE_VIEWPORT, openApp, createProject, openEntryForm, fakeKeyboardViewport,
+} from './helpers.js';
 
 test.use({ viewport: PHONE_VIEWPORT });
-
-/**
- * Replaces window.visualViewport with one the test can pan, before app code
- * runs. window.__panTo(px) moves it and fires the event iOS fires.
- *
- * @returns {void}
- */
-function fakeKeyboardViewport() {
-  const vv = new EventTarget();
-  let keyboardHeight = 0;
-  Object.assign(vv, { offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 });
-  Object.defineProperty(vv, 'width', { get: () => window.innerWidth });
-  Object.defineProperty(vv, 'height', { get: () => window.innerHeight - keyboardHeight });
-  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
-  /**
-   * Pans the fake visible area to a distance below the layout viewport top.
-   *
-   * @param {number} px - offsetTop in CSS px.
-   * @returns {void}
-   */
-  window.__panTo = (px) => {
-    vv.offsetTop = px;
-    vv.dispatchEvent(new Event('scroll'));
-  };
-  /**
-   * Opens a fake keyboard: the visible area gets shorter by its height and
-   * is panned down, then the resize event iOS fires is sent.
-   *
-   * @param {number} keyboard - Keyboard height in CSS px; 0 closes it.
-   * @param {number} px - offsetTop in CSS px.
-   * @returns {void}
-   */
-  window.__openKeyboard = (keyboard, px) => {
-    keyboardHeight = keyboard;
-    vv.offsetTop = px;
-    vv.dispatchEvent(new Event('resize'));
-  };
-}
 
 /**
  * Shows the "Update ready" banner on the open page.

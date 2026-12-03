@@ -2,6 +2,7 @@
 // Scan view: read a sample ID (camera or typed), offer a site photo, then
 // record the sample's date, GPS fix, and metadata.
 import { getProject, getSample, getSampleBySampleId, createSample, updateSample } from '../db.js';
+import { noteSampleSaved } from './backup-banner.js';
 import { projectSchema } from '../field-model.js';
 import {
   renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField, readSampleEntries, sampleEntriesFromDraft,
@@ -707,7 +708,10 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
       let savedId = existingId;
       try {
         if (existingId) await updateSample(existingId, payload);
-        else savedId = (await createSample(projectId, payload)).id;
+        else {
+          savedId = (await createSample(projectId, payload)).id;
+          noteSampleSaved();
+        }
       } catch (err) {
         showToast('Sample not saved. Check the free storage on this device, then tap Save Sample again.', 'error');
         console.error('Sample save error:', err);

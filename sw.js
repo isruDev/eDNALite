@@ -1,7 +1,7 @@
 // Service worker: precaches the whole app so it runs offline, and serves it cache-first.
 // A changed file reaches installed clients only when CACHE_NAME changes (npm run hotfix).
 
-const CACHE_NAME = 'ednalite-v35';
+const CACHE_NAME = 'ednalite-v36';
 
 /**
  * Name prefixes of this app's caches, current and earlier. Cache Storage is
@@ -32,11 +32,14 @@ const PRECACHE_ASSETS = [
   './js/reserved-pipe.js',
   './js/pipe-guard.js',
   './js/visual-viewport.js',
+  './js/keep-in-view.js',
   './js/templates.js',
   './js/field-model.js',
   './js/edit-log.js',
   './js/template-share.js',
   './js/backup.js',
+  './js/backup-status.js',
+  './js/storage-health.js',
   './js/modal-history.js',
   './js/views/metadata-inputs.js',
   './js/views/template-actions.js',
@@ -49,6 +52,7 @@ const PRECACHE_ASSETS = [
   './js/views/file-handover.js',
   './js/views/choice-dialog.js',
   './js/views/backup-dialogs.js',
+  './js/views/backup-banner.js',
   './js/views/unsaved-guard.js',
   './js/views/more-modal.js',
   './js/views/confirm-dialog.js',

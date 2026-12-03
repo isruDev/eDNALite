@@ -29,6 +29,7 @@ import { pickFile, showToast } from '../../js/ui.js';
 import { shareOrDownloadFile, SHARE_OUTCOME } from '../../js/file-share.js';
 import { renderHome } from '../../js/views/home.js';
 import { buildBackup } from '../../js/backup.js';
+import { readBackupStatus, recordNewSample } from '../../js/backup-status.js';
 import { resetModalHistory } from '../../js/modal-history.js';
 import {
   backUpAllData, restoreBackup, isIOSDevice, IOS_RESTORE_NOTE,
@@ -247,6 +248,33 @@ describe('backUpAllData', () => {
     expect(dialog().querySelector('h2').textContent).toBe('Backup not saved yet');
     expect(dialog().textContent).toContain('free storage');
     expect(dialog().querySelector('.btn-primary').textContent).toBe('Save backup file');
+  });
+
+  it.each([SHARE_OUTCOME.SHARED, SHARE_OUTCOME.DOWNLOADED, SHARE_OUTCOME.REFUSED_DOWNLOADED])(
+    'a backup file handed over (%s) records the backup time and clears the sample count',
+    async (outcome) => {
+      localStorage.clear();
+      recordNewSample(new Date('2026-06-01T09:00:00.000Z'));
+      shareOrDownloadFile.mockResolvedValue(outcome);
+      backUpAllData();
+      await flush();
+      await tap('Save backup file');
+      const status = readBackupStatus();
+      expect(Date.parse(status.lastBackupAt)).toBeGreaterThan(Date.now() - 60000);
+      expect(status.samplesNotBackedUp).toBe(0);
+    },
+  );
+
+  it('Cancel or a closed share screen records no backup', async () => {
+    localStorage.clear();
+    recordNewSample(new Date('2026-06-01T09:00:00.000Z'));
+    shareOrDownloadFile.mockResolvedValue(SHARE_OUTCOME.DISMISSED);
+    const done = backUpAllData();
+    await flush();
+    await tap('Save backup file');
+    await tap('Cancel');
+    await done;
+    expect(readBackupStatus()).toMatchObject({ lastBackupAt: null, samplesNotBackedUp: 1 });
   });
 
   it('with no projects, says there is nothing to back up and opens no dialog', async () => {

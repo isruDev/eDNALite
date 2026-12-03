@@ -11,6 +11,7 @@ import { watchForUpdates } from './sw-update.js';
 import { trackTypedInput } from './unsaved-input.js';
 import { allowRouteChange } from './views/unsaved-guard.js';
 import { installPipeGuard } from './pipe-guard.js';
+import { refreshBackupBanner, watchAppInstall } from './views/backup-banner.js';
 
 /**
  * @typedef {{ route: string, params: Record<string, string> }} ParsedRoute
@@ -163,6 +164,8 @@ export function navigate(hash) {
  * @remarks Never rejects: a view that fails to load or render is logged and
  * reported to the user as a toast. A half-filled form is not left silently:
  * allowRouteChange asks first, and Keep editing reopens the form instead.
+ * After a view renders, the backup banner (js/views/backup-banner.js) is
+ * drawn for it.
  * @example
  * window.addEventListener('hashchange', onRouteChange);
  */
@@ -171,6 +174,8 @@ export async function onRouteChange() {
   const { entry, params } = matchRoute(window.location.hash) ?? { entry: ROUTES[0], params: {} };
   try {
     await entry.render(await entry.load(), params);
+    // Not awaited: the banner reads storage estimates and must not delay the screen.
+    refreshBackupBanner();
   } catch (err) {
     console.error(`[router] Could not render route "${entry.name}":`, err);
     showToast('Could not open this screen. Reload the app and try again.', 'error');
@@ -200,7 +205,8 @@ async function registerServiceWorker() {
  *
  * @returns {Promise<void>} Resolves when the database is open or has failed to open.
  * @remarks Never rejects: when the browser blocks storage the user is told
- * that samples cannot be saved.
+ * that samples cannot be saved. Once the browser answers the persistence
+ * request, the backup banner is drawn again: a refusal is a reason to show it.
  */
 async function openStorage() {
   try {
@@ -214,7 +220,7 @@ async function openStorage() {
     return;
   }
   // Not awaited: Firefox asks the user, and the app must not wait for the answer.
-  requestPersistentStorage();
+  requestPersistentStorage().then(() => refreshBackupBanner());
 }
 
 /**
@@ -238,7 +244,8 @@ function wireHeader() {
 
 /**
  * Starts the app: typed-input tracking, the reserved pipe guard, service
- * worker and update watch, storage, saved display settings, the header's
+ * worker and update watch, storage and the app-install watch (a new
+ * persistence request), saved display settings, the header's
  * keyboard tracking (iOS), GPS, the header, and the router. Called once when
  * the page loads.
  *
@@ -254,6 +261,7 @@ export async function init() {
   installPipeGuard();
   await registerServiceWorker();
   await openStorage();
+  watchAppInstall();
   applyTheme();
   applyScale();
   trackVisualViewport();

@@ -29,6 +29,7 @@ vi.mock('../js/sw-update.js', () => ({ watchForUpdates: vi.fn() }));
 vi.mock('../js/unsaved-input.js', () => ({ trackTypedInput: vi.fn() }));
 vi.mock('../js/views/unsaved-guard.js', () => ({ allowRouteChange: vi.fn() }));
 vi.mock('../js/pipe-guard.js', () => ({ installPipeGuard: vi.fn() }));
+vi.mock('../js/views/backup-banner.js', () => ({ refreshBackupBanner: vi.fn(), watchAppInstall: vi.fn() }));
 
 import { parseRoute, navigate, onRouteChange, init } from '../js/app.js';
 import { initDB, requestPersistentStorage } from '../js/db.js';
@@ -50,6 +51,7 @@ import { watchForUpdates } from '../js/sw-update.js';
 import { trackTypedInput } from '../js/unsaved-input.js';
 import { allowRouteChange } from '../js/views/unsaved-guard.js';
 import { installPipeGuard } from '../js/pipe-guard.js';
+import { refreshBackupBanner, watchAppInstall } from '../js/views/backup-banner.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -139,6 +141,15 @@ describe('onRouteChange', () => {
     await onRouteChange();
     expect(allowRouteChange).toHaveBeenCalledTimes(1);
     expect(renderProjectDashboard).not.toHaveBeenCalled();
+    expect(refreshBackupBanner).not.toHaveBeenCalled();
+  });
+
+  it('redraws the backup banner after the view has rendered', async () => {
+    window.location.hash = '#/project/p1';
+    await onRouteChange();
+    expect(refreshBackupBanner).toHaveBeenCalledTimes(1);
+    expect(refreshBackupBanner.mock.invocationCallOrder[0])
+      .toBeGreaterThan(renderProjectDashboard.mock.invocationCallOrder[0]);
   });
 
   it('renders the home view for an unknown route', async () => {
@@ -192,6 +203,21 @@ describe('init', () => {
   it('asks the browser to keep the stored data', async () => {
     await init();
     expect(requestPersistentStorage).toHaveBeenCalledTimes(1);
+  });
+
+  it('redraws the backup banner once the browser has answered', async () => {
+    /** @type {(granted: boolean) => void} */
+    let answer = () => {};
+    requestPersistentStorage.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await init();
+    const before = refreshBackupBanner.mock.calls.length;
+    answer(false);
+    await vi.waitFor(() => expect(refreshBackupBanner.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('asks again to keep the data when the app is installed', async () => {
+    await init();
+    expect(watchAppInstall).toHaveBeenCalledTimes(1);
   });
 
   it('tells the user when storage cannot be opened, and still renders', async () => {
