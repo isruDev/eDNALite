@@ -1382,9 +1382,11 @@ body.modal-open {
    (js/update-banner.js). Pinned to the bottom above the home indicator; the
    body padding keeps a form's Save button scrollable above it. With the iOS
    keyboard open, --vv-bottom (js/visual-viewport.js) lifts it onto the
-   keyboard. It is never taller than the visible area below the status bar
-   (large text, landscape); its content scrolls instead. Colors come from the
-   theme variables, so light and dark themes are both covered. */
+   keyboard; the keyboard covers the home indicator, so the bottom padding
+   shrinks by --vv-bottom down to --spacing-sm. It is never taller than the
+   visible area below the status bar (large text, landscape); its content
+   scrolls instead. Colors come from the theme variables, so light and dark
+   themes are both covered. */
 .update-banner {
   position: fixed;
   left: 0;
@@ -1399,7 +1401,7 @@ body.modal-open {
   transform: translateY(calc(-1 * var(--vv-bottom, 0px)));
   margin: 0 auto;
   padding: var(--spacing-sm) max(var(--spacing-md), env(safe-area-inset-right, 0px))
-    max(var(--spacing-sm), env(safe-area-inset-bottom, 0px))
+    max(var(--spacing-sm), calc(env(safe-area-inset-bottom, 0px) - var(--vv-bottom, 0px)))
     max(var(--spacing-md), env(safe-area-inset-left, 0px));
   background: var(--color-surface);
   color: var(--color-text);

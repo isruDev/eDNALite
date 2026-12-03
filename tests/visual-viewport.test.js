@@ -136,6 +136,41 @@ describe('trackVisualViewport --vv-bottom (keyboard height still covering the pa
     expect(root.style.getPropertyValue('--vv-bottom')).toBe('0px');
   });
 
+  it('measures from the line fixed elements sit on, not the shorter clientHeight iOS reports', () => {
+    // iPhone 17, iOS 26: clientHeight is 812, but bottom:0 fixed elements sit
+    // on 874. The keyboard and its toolbar take 376px; the visible area is 498px.
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 812 });
+    const vv = fakeViewport();
+    vv.height = 874;
+    trackVisualViewport({ visualViewport: vv }, root, () => 874);
+    expect(root.style.getPropertyValue('--vv-bottom')).toBe('0px');
+    vv.height = 498;
+    vv.dispatchEvent(new Event('resize'));
+    expect(root.style.getPropertyValue('--vv-bottom')).toBe('376px');
+    // Panned 100px: 276px of the page stays under the keyboard.
+    move(vv, 100);
+    expect(root.style.getPropertyValue('--vv-bottom')).toBe('276px');
+    // Keyboard closes.
+    vv.height = 874;
+    move(vv, 0, 'resize');
+    expect(root.style.getPropertyValue('--vv-bottom')).toBe('0px');
+  });
+
+  it('is 0px with no keyboard even when the visible area ends above the fixed line', () => {
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 812 });
+    const vv = fakeViewport();
+    vv.height = 812;
+    trackVisualViewport({ visualViewport: vv }, root, () => 874);
+    expect(root.style.getPropertyValue('--vv-bottom')).toBe('0px');
+  });
+
+  it('falls back to clientHeight when the fixed line cannot be measured', () => {
+    const vv = fakeViewport();
+    trackVisualViewport({ visualViewport: vv }, root, () => 0);
+    openKeyboard(vv, 336, 0);
+    expect(root.style.getPropertyValue('--vv-bottom')).toBe('336px');
+  });
+
   it('never goes below 0px when the visible area is taller than the page reports', () => {
     const vv = fakeViewport();
     trackVisualViewport({ visualViewport: vv }, root);

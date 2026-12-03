@@ -113,6 +113,32 @@ test.describe('"Update ready" banner while the keyboard is open', () => {
     await expect.poll(() => banner.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(height, 0);
   });
 
+  test('sits on the keyboard toolbar when iOS reports a clientHeight 62px short (iPhone 17)', async ({ page }) => {
+    await openApp(page);
+    const height = await page.evaluate(() => window.innerHeight);
+    // iOS 26: clientHeight is 812 while bottom-fixed elements sit on 874.
+    await page.evaluate((h) => {
+      Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, get: () => h - 62 });
+    }, height);
+    await showBanner(page);
+    const banner = page.locator('#update-banner');
+    // The keyboard and its toolbar take 376px; nothing is panned.
+    await page.evaluate(() => window.__openKeyboard(376, 0));
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--vv-bottom'))).toBe('376px');
+    await expect.poll(() => banner.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(height - 376, 0);
+    const button = await banner.getByRole('button', { name: 'Reload now' }).boundingBox();
+    expect(button.y + button.height).toBeLessThanOrEqual(height - 376 + 0.5);
+
+    // The keyboard closes: back on the page bottom.
+    await page.evaluate(() => window.__openKeyboard(0, 0));
+    await expect.poll(() => banner.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(height, 0);
+  });
+
+  test('drops the home-indicator padding while the keyboard covers it', async ({ page }) => {
+    await openApp(page);
+    expect(await ruleText(page, '.update-banner')).toMatch(/env\(safe-area-inset-bottom, 0px\) - var\(--vv-bottom/);
+  });
+
   test('never grows above the visible area; the content scrolls inside it', async ({ page }) => {
     await openApp(page);
     await showBanner(page);
