@@ -1,5 +1,7 @@
 // Camera barcode scanner, wrapping html5-qrcode.
 // The library is a UMD script: index.html loads it as a global, tests import it.
+import { sanitizePipes } from './reserved-pipe.js';
+
 let Html5Qrcode;
 let Html5QrcodeSupportedFormats;
 if (typeof window !== 'undefined' && window.Html5Qrcode) {
@@ -55,12 +57,13 @@ export async function startScanner(containerId, onSuccess, onError) {
    * @param {string} decodedText - Text read from the code.
    * @returns {Promise<void>} Resolves when the camera has stopped.
    * @remarks The library keeps decoding frames until the camera has stopped,
-   * so later calls are ignored.
+   * so later calls are ignored. The text is passed on with "|" and "｜" as
+   * "/" (js/reserved-pipe.js): a label code fires no input event.
    */
   const handleSuccess = async (decodedText) => {
     if (decoded) return;
     decoded = true;
-    onSuccess(decodedText);
+    onSuccess(sanitizePipes(decodedText));
     await stopScanner(scanner);
   };
 

@@ -231,3 +231,17 @@ describe('stopScanner', () => {
     await expect(stopScanner(null)).resolves.toBeUndefined();
   });
 });
+
+describe('scanner result and the reserved pipe rule', () => {
+  it('passes decoded text with "|" and "｜" written as "/"', async () => {
+    const onSuccess = vi.fn();
+    let decode;
+    mockStart.mockImplementationOnce((_camera, _config, successCb) => {
+      decode = successCb;
+      return Promise.resolve();
+    });
+    await startScanner('qr-reader', onSuccess, vi.fn());
+    await decode('LAKE|S-001｜A');
+    expect(onSuccess).toHaveBeenCalledWith('LAKE/S-001/A');
+  });
+});

@@ -1,6 +1,7 @@
 // Template files (share a project's fields with other collectors) and the
 // plain-text metadata summary for a methods section.
 import { BUILTIN_FIELDS, FIELD_FORMATS } from './field-model.js';
+import { sanitizeDeep } from './reserved-pipe.js';
 
 /** Format marker written into every template file. */
 export const TEMPLATE_FORMAT = 'ednalite-template';
@@ -136,6 +137,9 @@ function parseField(raw, index, seenKeys) {
  * @returns {import('./field-model.js').ProjectSchema} The project schema, with field keys kept.
  * @throws {TemplateFileError} If the text is not a valid eDNALite template file.
  * @remarks Unknown properties are dropped. An unknown templateId becomes null.
+ * Every text (title, keys, labels, choices) has "|" and "｜" written as "/"
+ * (js/reserved-pipe.js) before it is checked, so two keys that become the
+ * same are reported as a repeated key.
  * @example
  * const schema = parseTemplateFile(await file.text());
  * await createProjectFromSchema(schema);
@@ -147,7 +151,7 @@ export function parseTemplateFile(text) {
   /** @type {unknown} */
   let data;
   try {
-    data = JSON.parse(text);
+    data = sanitizeDeep(JSON.parse(text));
   } catch {
     throw notTemplate;
   }
