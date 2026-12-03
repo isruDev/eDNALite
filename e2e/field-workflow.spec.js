@@ -516,16 +516,28 @@ test.describe('Edit and delete', () => {
     await page.clock.fastForward(5000);
     await expect(deleteSample).toHaveText('Delete Sample');
 
-    await deleteSample.click();
+    // A double tap (gloves, wet screen) only arms the button.
+    await deleteSample.dblclick();
+    await expect(deleteSample).toHaveText('Tap again to confirm');
+    await page.clock.fastForward(1000);
     await deleteSample.click();
     await expect(toast(page, 'Sample deleted')).toBeVisible();
     await expect(page.locator('.sample-card')).toHaveText([/DEL-002/]);
     await expect(page.locator('#sample-count')).toHaveText('1 sample');
 
-    const deleteProject = page.locator('#delete-project-btn');
-    await deleteProject.click();
-    await expect(deleteProject).toHaveText('Tap again to confirm');
-    await deleteProject.click();
+    // Delete Project asks in a dialog; a double tap does not get past it.
+    const dialog = page.locator('.confirm-dialog');
+    await page.locator('#delete-project-btn').dblclick();
+    await expect(dialog).toContainText('Delete Delete Creek and its 1 sample? This cannot be undone.');
+    await expect(dialog).toHaveCount(1);
+    await page.clock.fastForward(1000);
+    await dialog.locator('button', { hasText: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await readStore(page, 'projects')).toHaveLength(1);
+
+    await page.locator('#delete-project-btn').click();
+    await page.clock.fastForward(1000);
+    await dialog.locator('button', { hasText: 'Delete' }).click();
     await expect(toast(page, 'Project deleted')).toBeVisible();
     await expect(page.locator('.project-card')).toHaveCount(0);
     await expect(page.locator('.empty-state')).toBeVisible();

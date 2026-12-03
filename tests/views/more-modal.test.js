@@ -1,5 +1,5 @@
 // tests/views/more-modal.test.js
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../../js/db.js', () => ({
   getAllProjects: vi.fn(),
@@ -22,6 +22,11 @@ import { getAllProjects, createProject, createProjectFromSchema } from '../../js
 import { pickFile, showToast } from '../../js/ui.js';
 import { templateToJSON } from '../../js/template-share.js';
 import { openMoreModal, closeMoreModal } from '../../js/views/more-modal.js';
+import { resetModalHistory } from '../../js/modal-history.js';
+import { installFakeHistory } from '../support/fake-history.js';
+
+/** @type {ReturnType<typeof installFakeHistory>} */
+let fake;
 
 beforeEach(() => {
   document.body.innerHTML = '';
@@ -29,6 +34,47 @@ beforeEach(() => {
   vi.clearAllMocks();
   getAllProjects.mockResolvedValue([]);
   createProject.mockResolvedValue({ id: 'new-proj-1' });
+  fake = installFakeHistory();
+});
+
+afterEach(() => {
+  closeMoreModal();
+  resetModalHistory();
+  vi.restoreAllMocks();
+});
+
+describe('device Back button', () => {
+  it('opening the menu adds one history entry', () => {
+    openMoreModal();
+    expect(fake.index()).toBe(1);
+  });
+
+  it('Back closes only the menu and stays on the page', async () => {
+    window.location.hash = '#/project/p1';
+    await fake.settle();
+    openMoreModal();
+    expect(document.querySelector('.more-modal-backdrop')).not.toBeNull();
+    await fake.userBack();
+    expect(document.querySelector('.more-modal-backdrop')).toBeNull();
+    expect(window.location.hash).toBe('#/project/p1');
+    expect(fake.index()).toBe(0);
+  });
+
+  it('the close button removes the history entry', async () => {
+    openMoreModal();
+    document.querySelector('.more-modal-close').click();
+    await fake.settle();
+    expect(fake.index()).toBe(0);
+  });
+
+  it('a menu route removes the menu entry before it navigates', async () => {
+    openMoreModal();
+    [...document.querySelectorAll('.more-modal-item')].find((b) => b.textContent === 'Settings').click();
+    await fake.settle();
+    expect(window.history.go).toHaveBeenCalledWith(-1);
+    expect(fake.index()).toBe(0);
+    expect(window.location.hash).toBe('#/settings');
+  });
 });
 
 describe('openMoreModal', () => {
@@ -211,30 +257,33 @@ describe('menu action failure', () => {
 });
 
 describe('menu item navigation', () => {
-  it('iOS item closes modal and sets hash to #/offline/ios', () => {
+  it('iOS item closes modal and sets hash to #/offline/ios', async () => {
     openMoreModal();
     const items = Array.from(document.querySelectorAll('.more-modal-item'));
     const iosItem = items.find(el => el.textContent.includes('iOS'));
     iosItem.click();
     expect(document.querySelector('.more-modal-backdrop')).toBeNull();
+    await fake.settle();
     expect(window.location.hash).toBe('#/offline/ios');
   });
 
-  it('Android item closes modal and sets hash to #/offline/android', () => {
+  it('Android item closes modal and sets hash to #/offline/android', async () => {
     openMoreModal();
     const items = Array.from(document.querySelectorAll('.more-modal-item'));
     const androidItem = items.find(el => el.textContent.includes('Android'));
     androidItem.click();
     expect(document.querySelector('.more-modal-backdrop')).toBeNull();
+    await fake.settle();
     expect(window.location.hash).toBe('#/offline/android');
   });
 
-  it('About item closes modal and sets hash to #/about', () => {
+  it('About item closes modal and sets hash to #/about', async () => {
     openMoreModal();
     const items = Array.from(document.querySelectorAll('.more-modal-item'));
     const aboutItem = items.find(el => el.textContent.includes('About'));
     aboutItem.click();
     expect(document.querySelector('.more-modal-backdrop')).toBeNull();
+    await fake.settle();
     expect(window.location.hash).toBe('#/about');
   });
 });

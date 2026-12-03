@@ -5,6 +5,7 @@ import { startGpsWatch } from './gps.js';
 import { initGpsPill } from './gps-pill.js';
 import { openMoreModal } from './views/more-modal.js';
 import { applyTheme, applyScale } from './views/settings.js';
+import { goToRoute, dropStaleModalEntries } from './modal-history.js';
 import { trackVisualViewport } from './visual-viewport.js';
 import { watchForUpdates } from './sw-update.js';
 import { trackTypedInput } from './unsaved-input.js';
@@ -144,11 +145,13 @@ export function parseRoute(hash) {
  *
  * @param {string} hash - The target hash (e.g., '#/project/abc-123').
  * @returns {void}
+ * @remarks History entries of open modals are removed first, so Back from the
+ * new route returns to the page and not to a closed modal.
  * @example
  * navigate('#/project/abc-123');
  */
 export function navigate(hash) {
-  window.location.hash = hash;
+  goToRoute(hash);
 }
 
 /**
@@ -254,6 +257,7 @@ export async function init() {
   startGpsWatch();
   initGpsPill();
   wireHeader();
+  dropStaleModalEntries();
 
   window.addEventListener('hashchange', onRouteChange);
   await onRouteChange();
