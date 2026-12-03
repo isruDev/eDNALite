@@ -3,7 +3,10 @@
 // sample edit form.
 import { getSample, getProject, updateSample, deleteSample } from '../db.js';
 import { projectSchema } from '../field-model.js';
-import { renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField } from './metadata-inputs.js';
+import {
+  renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField, readSampleEntries, sampleEntriesFromDraft,
+} from './metadata-inputs.js';
+import { guardFormState, readFormDraft, confirmLeave } from './unsaved-guard.js';
 import { showView, showToast, vibrate, clearElement, formatDate } from '../ui.js';
 import { navigate } from '../app.js';
 import { capturePhoto } from '../photo.js';
@@ -189,6 +192,9 @@ export async function renderSampleDetail(sampleId) {
  *
  * @param {string} sampleId - The ID of the sample to edit.
  * @returns {Promise<void>}
+ * @remarks The form is guarded: Back with changed entries asks "Discard your
+ * changes?", and a draft brings the entries back after a page reload. The
+ * draft is dropped on a save and on Discard.
  * @example
  * await renderSampleEdit('sample-abc');
  */
@@ -208,7 +214,10 @@ export async function renderSampleEdit(sampleId) {
   const { fields } = projectSchema(project);
 
   document.getElementById('edit-display-sample-id').textContent = sample.sampleId;
-  document.getElementById('edit-sample-datetime').value = toDatetimeLocalValue(sample.scannedAt);
+  const datetimeInput = document.getElementById('edit-sample-datetime');
+  datetimeInput.value = toDatetimeLocalValue(sample.scannedAt);
+  // The time the sample was stored with: a changed time gets a new UTC offset.
+  const initialDatetime = datetimeInput.value;
 
   const gpsEl = document.getElementById('edit-gps-value');
   if (sample.latitude != null) {
@@ -222,12 +231,28 @@ export async function renderSampleEdit(sampleId) {
   const metaContainer = document.getElementById('edit-metadata-fields');
   renderMetadataInputs(metaContainer, fields, sample.metadata ?? {}, 'edit-field');
 
-  const editView = document.querySelector('[data-view="sample-edit"]');
-  editView.querySelector('.btn-back').onclick = () =>
-    navigate(`#/sample/${sampleId}`);
+  // A draft left by a reload or by Keep editing replaces the stored values.
+  const draft = readFormDraft();
+  const restored = draft ? sampleEntriesFromDraft(draft.state) : null;
+  const baseline = restored ? draft.baseline : readSampleEntries(metaContainer, datetimeInput);
+  if (restored) {
+    datetimeInput.value = restored.scannedAt;
+    renderMetadataInputs(metaContainer, fields, restored.metadata, 'edit-field');
+  }
 
-  const datetimeInput = document.getElementById('edit-sample-datetime');
-  const initialDatetime = datetimeInput.value;
+  const editView = document.querySelector('[data-view="sample-edit"]');
+  const guarded = guardFormState({
+    root: editView,
+    read: () => readSampleEntries(metaContainer, datetimeInput),
+    baseline,
+    title: 'Discard your changes?',
+    message: 'Your changes to this sample will be lost.',
+  });
+
+  editView.querySelector('.btn-back').onclick = async () => {
+    if (await confirmLeave()) navigate(`#/sample/${sampleId}`);
+  };
+
   const form = document.getElementById('edit-sample-form');
   const saveBtn = form.querySelector('button[type="submit"]');
   saveBtn.disabled = false;
@@ -257,6 +282,7 @@ export async function renderSampleEdit(sampleId) {
         console.error('Sample update error:', err);
         return false;
       }
+      guarded.saved();
 
       vibrate(50);
       showToast('Sample updated');

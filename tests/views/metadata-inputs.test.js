@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   renderMetadataInputs, enterMovesToNextField, readMetadataInputs, flagMissing, missingMessage, readSampleForm,
+  readSampleEntries, sampleEntriesFromDraft,
 } from '../../js/views/metadata-inputs.js';
 
 const FIELDS = [
@@ -276,4 +277,35 @@ describe('keyboard behaviour of the metadata controls', () => {
     document.getElementById('field-depth').value = '1,234,567';
     expect(readMetadataInputs(document.getElementById('c')).depth).toBe('1,234,567');
   });
+});
+
+describe('readSampleEntries', () => {
+  it('reads the date and time and every metadata control, without checks', () => {
+    renderMetadataInputs(container, FIELDS, { samplers: 'LS' });
+    const dt = document.createElement('input');
+    dt.value = '2026-03-01T10:00';
+    expect(readSampleEntries(container, dt)).toEqual({
+      scannedAt: '2026-03-01T10:00',
+      metadata: { samplers: 'LS', volume_filtered_ml: '', sample_type: '', notes: '', qaqc_gloves_used: 'false' },
+    });
+  });
+});
+
+describe('sampleEntriesFromDraft', () => {
+  it('returns the entries of a well-formed draft', () => {
+    const state = { scannedAt: '2026-03-01T10:00', metadata: { samplers: 'LS' } };
+    expect(sampleEntriesFromDraft(state)).toEqual(state);
+  });
+
+  it('keeps only string metadata values', () => {
+    expect(sampleEntriesFromDraft({ scannedAt: '', metadata: { a: 'x', b: 5, c: null } }))
+      .toEqual({ scannedAt: '', metadata: { a: 'x' } });
+  });
+
+  it.each([null, 'text', [], { scannedAt: 5, metadata: {} }, { scannedAt: '', metadata: [] }, { scannedAt: '' }])(
+    'returns null for a damaged draft (%j)',
+    (state) => {
+      expect(sampleEntriesFromDraft(state)).toBeNull();
+    },
+  );
 });

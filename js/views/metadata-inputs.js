@@ -269,6 +269,42 @@ export function missingMessage(missingLabels) {
 }
 
 /**
+ * The date and time and the metadata of a sample form, as typed.
+ *
+ * @typedef {{ scannedAt: string, metadata: Record<string, string> }} SampleEntries
+ */
+
+/**
+ * Reads a sample form's entries without checking them, for a draft.
+ *
+ * @param {HTMLElement} container - Element previously filled by renderMetadataInputs.
+ * @param {HTMLInputElement} datetimeInput - The form's datetime-local input.
+ * @returns {SampleEntries} The entries.
+ * @example
+ * saveDraft(hash, readSampleEntries(container, datetimeInput));
+ */
+export function readSampleEntries(container, datetimeInput) {
+  return { scannedAt: datetimeInput.value, metadata: readMetadataInputs(container) };
+}
+
+/**
+ * Checks sample entries read back from a stored draft.
+ *
+ * @param {unknown} state - Draft state from storage.
+ * @returns {SampleEntries|null} The entries with only string metadata values,
+ *   or null when the draft is damaged.
+ * @example
+ * const entries = sampleEntriesFromDraft(readFormDraft()?.state);
+ */
+export function sampleEntriesFromDraft(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
+  const { scannedAt, metadata } = /** @type {Record<string, unknown>} */ (state);
+  if (typeof scannedAt !== 'string' || !metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
+  const strings = Object.entries(metadata).filter(([, value]) => typeof value === 'string');
+  return { scannedAt, metadata: Object.fromEntries(strings) };
+}
+
+/**
  * Reads a sample form and reports what blocks saving.
  *
  * @param {HTMLElement} container - Element previously filled by renderMetadataInputs.

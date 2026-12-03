@@ -33,14 +33,17 @@ import { getSample, getProject, parseProject, updateSample, deleteSample } from 
 import { showView, showToast, confirmDialog, vibrate } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
 import { capturePhoto, downloadPhoto, sharePhoto } from '../../js/photo.js';
+import { releaseForm, readFormDraft } from '../../js/views/unsaved-guard.js';
+import { hasUnsavedInput } from '../../js/unsaved-input.js';
+import { saveDraft } from '../../js/form-draft.js';
 
 /**
- * Waits for the photo dialog and taps one of its buttons.
+ * Waits for a choice dialog (photo or discard) and taps one of its buttons.
  *
- * @param {string} label - 'Save to phone', 'Send / share', or 'Not now'.
+ * @param {string} label - Button text, e.g. 'Save to phone' or 'Keep editing'.
  * @returns {Promise<void>} Resolves after the tap.
  */
-async function tapPhotoChoice(label) {
+async function tapChoice(label) {
   let button;
   await vi.waitFor(() => {
     button = [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === label);
@@ -104,6 +107,8 @@ function buildDetailDOM() {
 beforeEach(() => {
   buildDetailDOM();
   vi.clearAllMocks();
+  localStorage.clear();
+  releaseForm();
   getSample.mockResolvedValue(MOCK_SAMPLE);
   getProject.mockResolvedValue(MOCK_PROJECT);
   parseProject.mockReturnValue(MOCK_PARSED);
@@ -230,7 +235,7 @@ describe('renderSampleDetail', () => {
     await renderSampleDetail('sample-1');
 
     document.getElementById('add-photo-detail-btn').click();
-    await tapPhotoChoice('Save to phone');
+    await tapChoice('Save to phone');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Photo added'));
 
     expect(capturePhoto).toHaveBeenCalledWith('River Study', 'S-001');
@@ -246,12 +251,12 @@ describe('renderSampleDetail', () => {
     await renderSampleDetail('sample-1');
 
     document.getElementById('retake-photo-detail-btn').click();
-    await tapPhotoChoice('Send / share');
+    await tapChoice('Send / share');
     await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Photo not saved yet'));
     expect(updateSample).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
 
-    await tapPhotoChoice('Send / share');
+    await tapChoice('Send / share');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Photo retaken'));
     expect(sharePhoto).toHaveBeenCalledTimes(2);
     expect(updateSample).toHaveBeenCalledWith('sample-1', { photoFilename: 'River_Study_S-001.jpg' });
@@ -262,7 +267,7 @@ describe('renderSampleDetail', () => {
     await renderSampleDetail('sample-1');
 
     document.getElementById('add-photo-detail-btn').click();
-    await tapPhotoChoice('Not now');
+    await tapChoice('Not now');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
 
     const [message, type] = showToast.mock.calls[0];
@@ -283,7 +288,7 @@ describe('renderSampleDetail', () => {
     await renderSampleDetail('sample-1');
 
     document.getElementById('add-photo-detail-btn').click();
-    await tapPhotoChoice('Send / share');
+    await tapChoice('Send / share');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/storage/), 'error'));
     consoleError.mockRestore();
   });
@@ -490,7 +495,80 @@ describe('renderSampleEdit', () => {
   it('cancel button navigates back to detail view', async () => {
     await renderSampleEdit('sample-1');
     document.querySelector('[data-view="sample-edit"] .btn-back').click();
-    expect(navigate).toHaveBeenCalledWith('#/sample/sample-1');
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/sample/sample-1'));
+  });
+
+  describe('unsaved changes', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      releaseForm();
+      window.location.hash = '#/sample/sample-1/edit';
+    });
+
+    /**
+     * Changes the first metadata input the way typing does.
+     *
+     * @param {string} value - New value.
+     * @returns {void}
+     */
+    function typeSite(value) {
+      const input = document.querySelector('#edit-metadata-fields input');
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    it('Back with changed entries asks first; Keep editing stays on the form', async () => {
+      await renderSampleEdit('sample-1');
+      typeSite('Lake C');
+      document.querySelector('[data-view="sample-edit"] .btn-back').click();
+      await vi.waitFor(() => expect(document.getElementById('choice-dialog-title')?.textContent).toBe('Discard your changes?'));
+      expect([...document.querySelectorAll('.modal-dialog button')].map((b) => [b.textContent, b.className]))
+        .toEqual([['Keep editing', 'btn-primary'], ['Discard', 'btn-secondary']]);
+      await tapChoice('Keep editing');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(navigate).not.toHaveBeenCalled();
+      expect(hasUnsavedInput()).toBe(true);
+    });
+
+    it('Discard leaves the form and drops the draft', async () => {
+      await renderSampleEdit('sample-1');
+      typeSite('Lake C');
+      document.querySelector('[data-view="sample-edit"] .btn-back').click();
+      await tapChoice('Discard');
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/sample/sample-1'));
+      expect(readFormDraft()).toBeNull();
+    });
+
+    it('a reload brings the changed entries back, still counted as unsaved', async () => {
+      await renderSampleEdit('sample-1');
+      typeSite('Lake C');
+      document.getElementById('edit-sample-datetime').value = '2026-02-01T08:00';
+      window.dispatchEvent(new Event('pagehide'));
+
+      releaseForm();
+      buildDetailDOM();
+      await renderSampleEdit('sample-1');
+
+      expect(document.querySelector('#edit-metadata-fields input').value).toBe('Lake C');
+      expect(document.getElementById('edit-sample-datetime').value).toBe('2026-02-01T08:00');
+      expect(hasUnsavedInput()).toBe(true);
+    });
+
+    it('a damaged draft is ignored and the stored sample is shown', async () => {
+      saveDraft('#/sample/sample-1/edit', { state: { scannedAt: 5, metadata: 'x' }, baseline: {} });
+      await renderSampleEdit('sample-1');
+      expect(document.querySelector('#edit-metadata-fields input').value).toBe('River A');
+      expect(document.getElementById('edit-sample-datetime').value).toBe('2026-01-15T09:30');
+    });
+
+    it('a save drops the draft', async () => {
+      await renderSampleEdit('sample-1');
+      typeSite('Lake C');
+      document.getElementById('edit-sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('#/sample/sample-1'));
+      expect(readFormDraft()).toBeNull();
+      expect(hasUnsavedInput()).toBe(false);
+    });
   });
 
   it('blocks saving when the date and time were cleared', async () => {
