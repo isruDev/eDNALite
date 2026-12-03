@@ -1,5 +1,5 @@
 // tests/views/project-dashboard.test.js
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 
 // Mock modules before importing the view
@@ -49,7 +49,10 @@ import { showView, showToast, confirmDialog } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
 import { shareOrDownload } from '../../js/export.js';
 import { metadataSummary } from '../../js/template-share.js';
-import { renderProjectDashboard } from '../../js/views/project-dashboard.js';
+import { renderProjectDashboard, wireTwoTapConfirm } from '../../js/views/project-dashboard.js';
+import { CONFIRM_MIN_GAP_MS } from '../../js/views/confirm-dialog.js';
+import { resetModalHistory } from '../../js/modal-history.js';
+import { installFakeHistory } from '../support/fake-history.js';
 
 const MOCK_PROJECT = { id: 'proj-1', content: 'Test Project\nSite\nCollector', createdAt: '2026-01-01', updatedAt: '2026-01-01' };
 const MOCK_PARSED = { title: 'Test Project', fields: [{ name: 'Site', type: 'text' }, { name: 'Collector', type: 'text' }] };
@@ -168,80 +171,124 @@ describe('renderProjectDashboard', () => {
     expect(navigate).toHaveBeenCalledWith('#/project/proj-1/edit');
   });
 
-  it('delete button uses tap-to-confirm: first tap enters confirming state', async () => {
-    await renderProjectDashboard('proj-1');
-    const btn = document.getElementById('delete-project-btn');
-    btn.click();
+  describe('Delete Project', () => {
+    /** @type {ReturnType<typeof installFakeHistory>} */
+    let fake;
+    /** @type {import('vitest').MockInstance} */
+    let now;
 
-    expect(btn.classList.contains('confirming')).toBe(true);
-    expect(btn.textContent).toBe('Tap again to confirm');
-    expect(deleteProject).not.toHaveBeenCalled();
-  });
+    beforeEach(() => {
+      fake = installFakeHistory();
+      now = vi.spyOn(Date, 'now').mockReturnValue(50_000);
+    });
 
-  it('delete button: second tap within 5s deletes project + samples', async () => {
-    deleteProject.mockResolvedValue(undefined);
-    deleteSample.mockResolvedValue(undefined);
+    afterEach(() => {
+      document.querySelectorAll('.modal-overlay').forEach((el) => el.remove());
+      resetModalHistory();
+      vi.restoreAllMocks();
+    });
 
-    await renderProjectDashboard('proj-1');
-    const btn = document.getElementById('delete-project-btn');
+    /**
+     * Returns the confirm dialog button with the given text.
+     *
+     * @param {string} text - Button text.
+     * @returns {HTMLButtonElement|undefined} The button.
+     */
+    const dialogButton = (text) =>
+      [...document.querySelectorAll('.confirm-dialog button')].find((b) => b.textContent === text);
 
-    btn.click();
-    await btn.click();
-    await new Promise((r) => setTimeout(r, 0));
+    /**
+     * Taps Delete in the confirm dialog after the minimum gap and waits for the delete.
+     *
+     * @returns {Promise<void>}
+     */
+    const confirmDelete = async () => {
+      now.mockReturnValue(50_000 + CONFIRM_MIN_GAP_MS);
+      dialogButton('Delete').click();
+      await new Promise((r) => setTimeout(r, 0));
+    };
 
-    // deleteProject removes the project's samples in the same transaction.
-    expect(deleteProject).toHaveBeenCalledWith('proj-1');
-    expect(deleteSample).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('#/');
-  });
+    it('asks first, naming the project and its sample count', async () => {
+      await renderProjectDashboard('proj-1');
+      document.getElementById('delete-project-btn').click();
 
-  it('a Delete armed on one project is not armed on the next project opened', async () => {
-    await renderProjectDashboard('proj-1');
-    const btn = document.getElementById('delete-project-btn');
-    btn.click();
-    expect(btn.classList.contains('confirming')).toBe(true);
+      const dialog = document.querySelector('.confirm-dialog');
+      expect(dialog.textContent).toContain('Delete Test Project and its 2 samples? This cannot be undone.');
+      expect(deleteProject).not.toHaveBeenCalled();
+    });
 
-    getProject.mockResolvedValue({ ...MOCK_PROJECT, id: 'proj-2' });
-    await renderProjectDashboard('proj-2');
+    it('says "1 sample" for a project with one sample', async () => {
+      getSamplesByProject.mockResolvedValue([MOCK_SAMPLES[0]]);
+      await renderProjectDashboard('proj-1');
+      document.getElementById('delete-project-btn').click();
+      expect(document.querySelector('.confirm-dialog').textContent).toContain('Delete Test Project and its 1 sample? This cannot be undone.');
+    });
 
-    expect(btn.classList.contains('confirming')).toBe(false);
-    expect(btn.textContent).toBe('Delete Project');
-    btn.click();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(deleteProject).not.toHaveBeenCalled();
-  });
+    it('says so when the project has no samples', async () => {
+      getSamplesByProject.mockResolvedValue([]);
+      await renderProjectDashboard('proj-1');
+      document.getElementById('delete-project-btn').click();
+      expect(document.querySelector('.confirm-dialog').textContent).toContain('Delete Test Project? It has no samples. This cannot be undone.');
+    });
 
-  it('an armed Delete disarms after 5 seconds', async () => {
-    vi.useFakeTimers();
-    try {
+    it('Cancel keeps the project', async () => {
+      await renderProjectDashboard('proj-1');
+      document.getElementById('delete-project-btn').click();
+      now.mockReturnValue(50_000 + CONFIRM_MIN_GAP_MS);
+      dialogButton('Cancel').click();
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(document.querySelector('.confirm-dialog')).toBeNull();
+      expect(deleteProject).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('a double tap does not delete: the second tap lands too soon', async () => {
       await renderProjectDashboard('proj-1');
       const btn = document.getElementById('delete-project-btn');
       btn.click();
+      btn.click();
+      dialogButton('Delete').click();
+      await new Promise((r) => setTimeout(r, 0));
 
-      vi.advanceTimersByTime(4999);
-      expect(btn.classList.contains('confirming')).toBe(true);
-      vi.advanceTimersByTime(1);
+      expect(deleteProject).not.toHaveBeenCalled();
+      expect(document.querySelectorAll('.confirm-dialog')).toHaveLength(1);
+    });
 
-      expect(btn.classList.contains('confirming')).toBe(false);
-      expect(btn.textContent).toBe('Delete Project');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    it('Delete deletes the project with its samples and goes home', async () => {
+      deleteProject.mockResolvedValue(undefined);
+      await renderProjectDashboard('proj-1');
+      document.getElementById('delete-project-btn').click();
+      await confirmDelete();
 
-  it('delete button: stays on the dashboard and says so when the delete fails', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    deleteProject.mockRejectedValue(new Error('blocked'));
+      // deleteProject removes the project's samples in the same transaction.
+      expect(deleteProject).toHaveBeenCalledWith('proj-1');
+      expect(deleteSample).not.toHaveBeenCalled();
+      expect(showToast).toHaveBeenCalledWith('Project deleted');
+      expect(navigate).toHaveBeenCalledWith('#/');
+    });
 
-    await renderProjectDashboard('proj-1');
-    const btn = document.getElementById('delete-project-btn');
-    btn.click();
-    btn.click();
-    await new Promise((r) => setTimeout(r, 0));
+    it('stays on the dashboard and says so when the delete fails', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      deleteProject.mockRejectedValue(new Error('blocked'));
 
-    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Project not deleted'), 'error');
-    expect(navigate).not.toHaveBeenCalled();
-    consoleError.mockRestore();
+      await renderProjectDashboard('proj-1');
+      document.getElementById('delete-project-btn').click();
+      await confirmDelete();
+
+      expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Project not deleted'), 'error');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+    });
+
+    it('a second dialog is not opened while one is showing', async () => {
+      await renderProjectDashboard('proj-1');
+      const btn = document.getElementById('delete-project-btn');
+      btn.click();
+      now.mockReturnValue(50_000 + CONFIRM_MIN_GAP_MS);
+      btn.click();
+      expect(document.querySelectorAll('.confirm-dialog')).toHaveLength(1);
+    });
   });
 
   it('each sample card is a link to its sample', async () => {
@@ -329,5 +376,47 @@ describe('template sharing', () => {
     await document.getElementById('copy-summary-btn').onclick();
 
     expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/copy/i), 'error');
+  });
+});
+
+describe('wireTwoTapConfirm', () => {
+  /** @type {HTMLButtonElement} */
+  let btn;
+  /** @type {import('vitest').MockInstance} */
+  let now;
+  /** @type {import('vitest').Mock} */
+  let onConfirm;
+
+  beforeEach(() => {
+    btn = document.createElement('button');
+    document.body.appendChild(btn);
+    now = vi.spyOn(Date, 'now').mockReturnValue(80_000);
+    onConfirm = vi.fn().mockResolvedValue(undefined);
+    wireTwoTapConfirm(btn, 'Delete Sample', onConfirm);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('a double tap does not confirm: a second tap within the minimum gap is ignored', async () => {
+    btn.click();
+    now.mockReturnValue(80_000 + CONFIRM_MIN_GAP_MS - 1);
+    btn.click();
+    await Promise.resolve();
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(btn.classList.contains('confirming')).toBe(true);
+  });
+
+  it('a second tap after the minimum gap confirms', async () => {
+    btn.click();
+    now.mockReturnValue(80_000 + CONFIRM_MIN_GAP_MS);
+    btn.click();
+    await Promise.resolve();
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(btn.classList.contains('confirming')).toBe(false);
+    expect(btn.textContent).toBe('Delete Sample');
   });
 });

@@ -183,12 +183,16 @@ describe('renderSampleDetail', () => {
   it('delete button uses tap-to-confirm: second tap deletes sample', async () => {
     await renderSampleDetail('sample-1');
     const btn = document.getElementById('delete-sample-btn');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
 
     btn.click();
     expect(btn.classList.contains('confirming')).toBe(true);
 
+    // The second tap comes after the double-tap gap (CONFIRM_MIN_GAP_MS).
+    now.mockReturnValue(2_000);
     await btn.click();
     await new Promise((r) => setTimeout(r, 0));
+    now.mockRestore();
 
     expect(deleteSample).toHaveBeenCalledWith('sample-1');
     expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
@@ -199,9 +203,12 @@ describe('renderSampleDetail', () => {
     deleteSample.mockRejectedValue(new Error('blocked'));
     await renderSampleDetail('sample-1');
     const btn = document.getElementById('delete-sample-btn');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
     btn.click();
+    now.mockReturnValue(2_000);
     btn.click();
     await new Promise((r) => setTimeout(r, 0));
+    now.mockRestore();
 
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Sample not deleted'), 'error');
     expect(navigate).not.toHaveBeenCalled();

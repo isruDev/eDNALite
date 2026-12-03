@@ -1,13 +1,20 @@
 // One continuous high-accuracy GPS watch for the whole app, with listeners.
 
 /** @typedef {'waiting'|'locking'|'locked'|'error'} GpsState */
-/** @typedef {{ latitude: number|null, longitude: number|null, accuracy: number|null, state: GpsState }} GpsStatus */
+/**
+ * @typedef {{ latitude: number|null, longitude: number|null, accuracy: number|null, state: GpsState, stale: boolean }} GpsStatus
+ * stale is true when the last fix is older than GPS_STALE_MS: the coordinates
+ * are kept, but the state is 'locking', never 'locked'.
+ */
 
 /** @type {number|null} */
 let watchId = null;
 
 /** @type {GpsStatus} */
-let currentStatus = { latitude: null, longitude: null, accuracy: null, state: 'waiting' };
+let currentStatus = { latitude: null, longitude: null, accuracy: null, state: 'waiting', stale: false };
+
+/** @type {ReturnType<typeof setTimeout>|null} */
+let staleTimer = null;
 
 /** @type {Set<(status: GpsStatus) => void>} */
 const listeners = new Set();
@@ -30,6 +37,15 @@ export const GPS_LOCK_THRESHOLD_M = 15;
 export const GPS_COARSE_THRESHOLD_M = 1000;
 
 /**
+ * Time (milliseconds) without a new fix after which the last fix no longer
+ * counts as locked. Android Chrome stops sending fixes without an error when
+ * the signal is lost (indoors, under rock, location switched off).
+ *
+ * @type {number}
+ */
+export const GPS_STALE_MS = 30000;
+
+/**
  * Computes the GPS state from an accuracy value.
  *
  * @param {number} accuracy - GPS accuracy in meters.
@@ -46,7 +62,30 @@ function stateFromAccuracy(accuracy) {
  * @returns {void}
  */
 function clearFix(state) {
-  currentStatus = { latitude: null, longitude: null, accuracy: null, state };
+  cancelStaleTimer();
+  currentStatus = { latitude: null, longitude: null, accuracy: null, state, stale: false };
+}
+
+/**
+ * Stops the count towards a stale fix.
+ *
+ * @returns {void}
+ */
+function cancelStaleTimer() {
+  if (staleTimer !== null) clearTimeout(staleTimer);
+  staleTimer = null;
+}
+
+/**
+ * Marks the current fix as stale: coordinates and accuracy stay, the state
+ * drops to 'locking', and listeners are notified.
+ *
+ * @returns {void}
+ */
+function markStale() {
+  staleTimer = null;
+  currentStatus = { ...currentStatus, state: 'locking', stale: true };
+  notifyListeners();
 }
 
 /**
@@ -67,14 +106,17 @@ function notifyListeners() {
 }
 
 /**
- * Stores a fix reported by the browser and notifies listeners.
+ * Stores a fix reported by the browser, restarts the count towards a stale
+ * fix, and notifies listeners.
  *
  * @param {GeolocationPosition} position - Fix from watchPosition.
  * @returns {void}
  */
 function handlePosition(position) {
   const { latitude, longitude, accuracy } = position.coords;
-  currentStatus = { latitude, longitude, accuracy, state: stateFromAccuracy(accuracy) };
+  currentStatus = { latitude, longitude, accuracy, state: stateFromAccuracy(accuracy), stale: false };
+  cancelStaleTimer();
+  staleTimer = setTimeout(markStale, GPS_STALE_MS);
   notifyListeners();
 }
 

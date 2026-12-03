@@ -3,6 +3,7 @@
 import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
   openApp, beginSample, fillFields, saveSample, openSampleDetail, openFromMore, settleStyles, stubShare,
+  createProject, openEntryForm,
 } from './helpers.js';
 
 // WebKit can send a page's requests through the service worker's network path,
@@ -166,6 +167,12 @@ async function inspectKeyScreens(page) {
   await saveSample(page, 'TH-001');
   await inspect('dashboard, one sample');
 
+  await page.click('#delete-project-btn');
+  await expect(page.locator('.confirm-dialog')).toBeVisible();
+  await inspect('delete project dialog');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.confirm-dialog')).toHaveCount(0);
+
   await page.click('#export-btn');
   await expect(page.locator('.modal-dialog')).toBeVisible();
   await inspect('export dialog');
@@ -232,7 +239,7 @@ for (const { name, system, setting, dark } of THEME_CASES) {
 
     test('every key screen renders in the right theme with no errors', async ({ page }) => {
       const results = await inspectKeyScreens(page);
-      expect(results).toHaveLength(19);
+      expect(results).toHaveLength(20);
       const wrongTheme = results.filter((r) => (dark ? r.pageLuminance > 0.1 : r.pageLuminance < 0.7));
       expect(wrongTheme.map((r) => `${r.screen}: page background luminance ${r.pageLuminance.toFixed(2)}`)).toEqual([]);
     });
@@ -252,6 +259,51 @@ for (const { name, system, setting, dark } of THEME_CASES) {
       await page.hover('#more-btn');
       await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
       expect((await inspectTheme(page)).lowContrast).toEqual([]);
+    });
+
+    test.describe('with a 40 m GPS fix', () => {
+      test.use({ permissions: ['geolocation'], geolocation: { latitude: 44.5667, longitude: -76.3167, accuracy: 40 } });
+
+      test('the low-accuracy line is a tinted warning box with 4.5:1 contrast', async ({ page }) => {
+        await openApp(page);
+        await createProject(page, { title: 'Coarse Theme Lake' });
+        await openEntryForm(page, 'TH-GPS');
+        const gpsValue = page.locator('#gps-value');
+        await expect(gpsValue).toContainText('low accuracy, wait or retake');
+        await settleStyles(page);
+        const look = await gpsValue.evaluate(
+          /**
+           * Reads the GPS line's colors and resolves the warning tokens of the active theme.
+           *
+           * @param {HTMLElement} el - The #gps-value element.
+           * @returns {{ background: string, borderColor: string, borderWidth: number, color: string,
+           *   expected: { background: string, border: string } }} Computed colors plus the expected token values.
+           */
+          (el) => {
+          const style = getComputedStyle(el);
+          const probe = document.createElement('div');
+          probe.style.backgroundColor = 'var(--color-warning-bg)';
+          probe.style.color = 'var(--color-warning)';
+          document.body.append(probe);
+          const tokens = getComputedStyle(probe);
+          const expected = { background: tokens.backgroundColor, border: tokens.color };
+          probe.remove();
+          return {
+            background: style.backgroundColor,
+            borderColor: style.borderTopColor,
+            borderWidth: parseFloat(style.borderTopWidth),
+            color: style.color,
+            expected,
+          };
+        },
+        );
+        expect(look.background, 'warning background').toBe(look.expected.background);
+        expect(look.borderColor, 'warning border').toBe(look.expected.border);
+        expect(look.borderWidth, 'border is drawn').toBeGreaterThan(0);
+        expect(look.color, 'warning text color').toBe(look.expected.border);
+        const unreadable = (await inspectTheme(page)).lowContrast.filter((line) => line.includes('#gps-value'));
+        expect(unreadable).toEqual([]);
+      });
     });
   });
 }
