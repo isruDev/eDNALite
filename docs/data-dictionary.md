@@ -8,6 +8,8 @@ Rules that apply to every column:
 - Every column is text. Numbers are written as typed in the app, with a decimal point.
 - Units: measurement columns write the number and the unit in words, for example `1000 milliliter`. A value that is not a plain number (for example `about 2`) is written as typed, without a unit.
 - Only columns that the project fills appear in its export, except the columns marked "every export".
+- `|` is reserved by the app. The only `|` characters in an export are the ` | ` separators between `misc_param` entries. A `|` (U+007C) or full-width `｜` (U+FF5C) that enters the app by any route (typing, paste, drop, autocorrect, text replacement, dictation, autofill, a scanned code, a template file, a restored draft) is replaced by `/` in the field, and the app shows "| is reserved by the app. Used / instead." under the field. Every save into the phone's storage applies the same rule, and every export writes `|` and `｜` as `/` in every cell (also data saved before the rule) and leaves both out of file names.
+- When two fields of a project fill the same column (for example Sampler(s) and Collector(s) both fill `recordedBy`), their values are joined with `; `.
 - Sources: MIxS v7.0.1 (https://github.com/GenomicsStandardsConsortium/mixs, tag v7.0.1); Darwin Core term list (https://dwc.tdwg.org/terms/); ENVO terms checked in EBI OLS (https://www.ebi.ac.uk/ols4/ontologies/envo) on 2026-12-02.
 
 ## Columns
@@ -45,7 +47,7 @@ Rules that apply to every column:
 | `plant_sex` | The sex type of a plant (only for the choices Monoecious and Dioecious). | MIxS MIXS:0001059 | https://genomicsstandardsconsortium.github.io/mixs/0001059/ | `Monoecious` or `Dioecious` | `Monoecious` |
 | `host_disease_stat` | The visible health or disease state of the organism. | MIxS MIXS:0000031 | https://genomicsstandardsconsortium.github.io/mixs/0000031/ | text, from a pick list | `Healthy/Asymptomatic` |
 | `source_mat_id` | The museum or herbarium voucher ID for the specimen. | MIxS MIXS:0000026 | https://genomicsstandardsconsortium.github.io/mixs/0000026/ | text, as typed | `QUBS-H-2291` |
-| `misc_param` | Every value that has no MIxS term, in one cell. Every export. | MIxS MIXS:0000752 | https://genomicsstandardsconsortium.github.io/mixs/0000752/ | entries `name;value unit` joined with ` \| `. Inside a name or value, `\|` is written as `/` and `;` as `,`, so splitting on ` \| ` and then on the first `;` always works. The unit is part of the value (typed by the user for custom fields). | `GPS accuracy;4.8 m \| Secchi depth;3.5 m` |
+| `misc_param` | Every value that has no MIxS term, in one cell. Every export. | MIxS MIXS:0000752 | https://genomicsstandardsconsortium.github.io/mixs/0000752/ | entries `name;value unit` joined with ` \| ` (the only `\|` in an export). Inside a name or value, `\|` and `｜` are written as `/`; inside a name, `;` is also written as `,`. A value may hold `;`, so split on ` \| `, then each entry on its first `;`. The unit is part of the value (typed by the user for custom fields). | `GPS accuracy;4.8 m \| Secchi depth;3.5 m` |
 | `edit_log` | Every change made to the sample after it was first saved. Every export. | eDNALite | - | `time field: old -> new`, joined with `; `; time in UTC | `2026-06-12T15:40:00.000Z pH: 7.6 -> 7.9` |
 
 ## misc_param entries
