@@ -458,3 +458,125 @@ export async function getSampleBySampleId(projectId, sampleId, db) {
   const samples = await conn.getAllFromIndex('samples', 'projectId', projectId);
   return samples.find((s) => s.sampleId === sampleId);
 }
+
+/** The object stores a backup holds, in the order they are written. */
+const BACKUP_STORES = /** @type {const} */ (['projects', 'samples']);
+
+/**
+ * Reads every project and every sample, for a backup.
+ *
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<import('./backup.js').BackupRecords>} All records, as stored.
+ * @remarks Both stores are read in one transaction, so the two lists match.
+ * @example
+ * const backup = buildBackup(await getAllRecords(), new Date());
+ */
+export async function getAllRecords(db) {
+  const conn = db ?? await initDB();
+  const tx = conn.transaction(BACKUP_STORES, 'readonly');
+  const [projects, samples] = await Promise.all([
+    tx.objectStore('projects').getAll(),
+    tx.objectStore('samples').getAll(),
+    tx.done,
+  ]);
+  return { projects, samples };
+}
+
+/**
+ * Tests whether a backup copy of a record is newer than the copy on this phone.
+ *
+ * @param {{ updatedAt?: string }} incoming - Record from the backup.
+ * @param {{ updatedAt?: string }} existing - Record stored on this phone.
+ * @returns {boolean} True when the backup's updatedAt is later. A stored record
+ *   without a readable updatedAt counts as older than any dated backup copy.
+ */
+function isNewer(incoming, existing) {
+  const theirs = Date.parse(incoming.updatedAt ?? '');
+  const ours = Date.parse(existing.updatedAt ?? '');
+  if (Number.isNaN(theirs)) return false;
+  return Number.isNaN(ours) || theirs > ours;
+}
+
+/**
+ * Sorts the records of a backup into new, newer, and already stored.
+ *
+ * @param {import('idb').IDBPTransaction<unknown, string[], IDBTransactionMode>} tx - Transaction over both backup stores.
+ * @param {import('./backup.js').BackupRecords} records - Records from the backup, already sanitized.
+ * @returns {Promise<{ counts: import('./backup.js').RestoreCounts, writes: Array<{ store: string, record: Record<string, unknown> }> }>}
+ *   The counts over projects and samples together, and the records to store.
+ */
+async function sortRestore(tx, records) {
+  const counts = { added: 0, replaced: 0, unchanged: 0 };
+  /** @type {Array<{ store: string, record: Record<string, unknown> }>} */
+  const writes = [];
+  for (const store of BACKUP_STORES) {
+    const stored = new Map((await tx.objectStore(store).getAll()).map((r) => [r.id, r]));
+    for (const record of records[store]) {
+      const existing = stored.get(record.id);
+      if (!existing) counts.added++;
+      else if (isNewer(record, existing)) counts.replaced++;
+      else {
+        counts.unchanged++;
+        continue;
+      }
+      writes.push({ store, record });
+    }
+  }
+  return { counts, writes };
+}
+
+/**
+ * Works out what restoring a backup will do, without writing anything.
+ *
+ * @param {import('./backup.js').BackupRecords} records - Records from parseBackupFile.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<import('./backup.js').RestoreCounts>} New, replaced, and
+ *   already-stored records, over projects and samples together.
+ * @example
+ * const counts = await planRestore(parseBackupFile(text));
+ */
+export async function planRestore(records, db) {
+  const conn = db ?? await initDB();
+  const tx = conn.transaction(BACKUP_STORES, 'readonly');
+  const { counts } = await sortRestore(tx, sanitizeDeep(records));
+  await tx.done;
+  return counts;
+}
+
+/**
+ * Restores a backup: adds every record this phone does not have, and replaces
+ * a stored record only when the backup copy is newer (updatedAt).
+ *
+ * @param {import('./backup.js').BackupRecords} records - Records from parseBackupFile.
+ * @param {import('idb').IDBPDatabase} [db] - Open database. Defaults to the app's database.
+ * @returns {Promise<import('./backup.js').RestoreCounts>} What was done, over projects and samples together.
+ * @throws {DOMException} When a record cannot be stored (for example the
+ *   storage is full). The transaction is then aborted: nothing is changed.
+ * @remarks Never deletes. Records are stored as they are in the backup
+ * (v1 projects stay v1), through sanitizeDeep like every other save. The
+ * reads and all writes share one transaction, so a restore is all or nothing.
+ * @example
+ * const { added } = await restoreRecords(parseBackupFile(text));
+ */
+export async function restoreRecords(records, db) {
+  const conn = db ?? await initDB();
+  const tx = conn.transaction(BACKUP_STORES, 'readwrite');
+  /** @type {Promise<unknown>[]} */
+  const pending = [];
+  try {
+    const { counts, writes } = await sortRestore(tx, sanitizeDeep(records));
+    for (const { store, record } of writes) pending.push(tx.objectStore(store).put(record));
+    await Promise.all([...pending, tx.done]);
+    return counts;
+  } catch (err) {
+    // The writes already started fail with the abort; their errors are this one.
+    for (const write of pending) write.catch(() => {});
+    tx.done.catch(() => {});
+    try {
+      tx.abort();
+    } catch {
+      // The transaction has already ended (the browser aborted it).
+    }
+    throw err;
+  }
+}
