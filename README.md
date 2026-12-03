@@ -121,6 +121,25 @@ More about the export:
 
 eDNALite stores data only on the device and does not send it to a server. Export after each sampling day and copy the CSV or SQLite file, and the photo files, to a second place.
 
+### Back up and move your data
+
+Use a backup to keep a copy of everything, or to move your projects to a new phone or a new app address.
+
+1. On the phone that has the data, tap **More**, then **Back up all data**, then **Save backup file**. One file, for example `eDNALite-backup-2026-12-03.json`, holds every project and every sample. Send it somewhere off the phone, for example to your email.
+2. Photos are not in the backup file. The app saves each photo on the phone as a separate picture; copy those pictures yourself. The backup screen says how many samples have a photo.
+3. On the other phone (or the new address), open eDNALite, tap **More**, then **Restore backup**, and pick the file.
+4. The app checks the whole file first and shows what it will do, for example "12 projects, 340 samples: 3 new, 0 replaced, 337 already here". Tap **Restore**, or **Cancel** to change nothing.
+
+What a restore does:
+
+- It only adds. It never deletes anything on the phone.
+- A project or sample that is already on the phone is replaced only when the backup copy is newer.
+- Restoring the same file twice adds nothing the second time.
+- A damaged file, or a file that is not an eDNALite backup, changes nothing. The app says what is wrong.
+- iPhone and iPad: restore inside the installed app (Home Screen icon), not in Safari. They do not share storage, so data restored in Safari does not show in the app.
+
+For other programs: the file is JSON with `"format": "ednalite-backup"` and `"version": 1`, then `projects` and `samples`, each record exactly as the app stores it.
+
 ## Walkthrough
 
 The images come from the app itself. `npm run screenshots` makes them (see [Development](#development)).
@@ -236,6 +255,7 @@ js/db.js             IndexedDB storage (projects and samples)
 js/field-model.js    Field definitions, built-in fields, required-field checks
 js/templates.js      Aquatic eDNA and Organismal / Tissue templates
 js/template-share.js Template file (share and import) and the methods summary
+js/backup.js         Backup file of all data, and its check before a restore
 js/edit-log.js       Edit history (change detection and export format)
 js/export.js         CSV and SQLite export
 js/gps.js            Continuous high-accuracy GPS watch (15 m lock threshold)

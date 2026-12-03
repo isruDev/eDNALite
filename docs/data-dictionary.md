@@ -10,6 +10,7 @@ Rules that apply to every column:
 - Only columns that the project fills appear in its export, except the columns marked "every export".
 - `|` is reserved by the app. The only `|` characters in an export are the ` | ` separators between `misc_param` entries. A `|` (U+007C) or full-width `｜` (U+FF5C) that enters the app by any route (typing, paste, drop, autocorrect, text replacement, dictation, autofill, a scanned code, a template file, a restored draft) is replaced by `/` in the field, and the app shows "| is reserved by the app. Used / instead." under the field. Every save into the phone's storage applies the same rule, and every export writes `|` and `｜` as `/` in every cell (also data saved before the rule) and leaves both out of file names.
 - When two fields of a project fill the same column (for example Sampler(s) and Collector(s) both fill `recordedBy`), their values are joined with `; `.
+- This file covers exports. A backup (More > Back up all data) is a different file: it keeps every project and sample as the app stores them, so it can be restored on another phone. See "Back up and move your data" in the README.
 - Sources: MIxS v7.0.1 (https://github.com/GenomicsStandardsConsortium/mixs, tag v7.0.1); Darwin Core term list (https://dwc.tdwg.org/terms/); ENVO terms checked in EBI OLS (https://www.ebi.ac.uk/ols4/ontologies/envo) on 2026-12-02.
 
 ## Columns
