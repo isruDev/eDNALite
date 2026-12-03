@@ -934,6 +934,28 @@ describe('renderEntryForm', () => {
     expect(gpsEl.classList.contains('gps-warning')).toBe(false);
   });
 
+  it('shows a stale fix as stale, not as a fresh accuracy', async () => {
+    getCurrentPosition.mockReturnValue(null);
+    await renderEntryForm('proj-1', [{ key: 'Site', label: 'Site', type: 'text', status: 'optional' }], 'S-100');
+
+    gpsListener({ latitude: 45.1, longitude: -75.2, accuracy: 5, state: 'locked', stale: true });
+    const gpsEl = document.getElementById('gps-value');
+    expect(gpsEl.classList.contains('gps-warning')).toBe(true);
+    expect(gpsEl.textContent).toContain('45.100000');
+    expect(gpsEl.textContent.toLowerCase()).toContain('not updated recently');
+
+    gpsListener({ latitude: 45.1, longitude: -75.2, accuracy: 5, state: 'locked', stale: false });
+    expect(gpsEl.classList.contains('gps-warning')).toBe(false);
+    expect(gpsEl.textContent.toLowerCase()).not.toContain('not updated recently');
+  });
+
+  it('a stale status at form open shows the stale line', async () => {
+    getCurrentPosition.mockReturnValue({ latitude: 45.1, longitude: -75.2, accuracy: 5 });
+    getGpsStatus.mockReturnValue({ latitude: 45.1, longitude: -75.2, accuracy: 5, state: 'locked', stale: true });
+    await renderEntryForm('proj-1', [], 'S-100');
+    expect(document.getElementById('gps-value').textContent.toLowerCase()).toContain('not updated recently');
+  });
+
   it('Retake GPS discards the current fix and restarts the GPS watch', async () => {
     getCurrentPosition.mockReturnValue({ latitude: 47.6, longitude: -122.3, accuracy: 30 });
     restartGpsWatch.mockImplementation(() => {

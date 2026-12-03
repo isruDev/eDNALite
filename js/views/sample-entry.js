@@ -13,6 +13,33 @@ import { askToSavePhoto } from './file-handover.js';
 import { formatCoordinates, utcOffsetAt } from '../util.js';
 
 /**
+ * A GPS fix as the entry form shows and saves it.
+ *
+ * @typedef {object} FormFix
+ * @property {number} latitude - Decimal degrees.
+ * @property {number} longitude - Decimal degrees.
+ * @property {number} accuracy - Accuracy radius in metres.
+ * @property {boolean} [stale] - True when the GPS module flags the fix as old.
+ *   A missing flag counts as fresh.
+ */
+
+/**
+ * Builds the form's fix from a GPS status.
+ *
+ * @param {{ latitude: number|null, longitude: number|null, accuracy: number|null, stale?: boolean }} status - GPS status.
+ * @returns {FormFix|null} The fix, or null when the status has no coordinates.
+ */
+function fixFromStatus(status) {
+  if (status.latitude === null || status.longitude === null) return null;
+  return {
+    latitude: status.latitude,
+    longitude: status.longitude,
+    accuracy: status.accuracy ?? 0,
+    stale: status.stale === true,
+  };
+}
+
+/**
  * Unsubscribe handle for the entry form's live GPS listener, or null when the
  * form is not listening.
  *
@@ -57,11 +84,12 @@ async function leaveEntryView() {
  * Writes the GPS status line in the entry form and toggles the warning style.
  *
  * @param {HTMLElement} gpsEl - The #gps-value element.
- * @param {{ latitude: number, longitude: number, accuracy: number }|null} position - Current fix, or null.
+ * @param {FormFix|null} position - Current fix, or null.
  * @param {'acquiring'|'unavailable'} [emptyReason='unavailable'] - Message shown when position is null.
  * @returns {void}
- * @remarks A fix worse than GPS_LOCK_THRESHOLD_M is shown with a low-accuracy
- * warning so the user can wait for a better fix or press Retake GPS.
+ * @remarks A stale fix (the GPS has stopped reporting new positions) and a
+ * fix worse than GPS_LOCK_THRESHOLD_M are shown with a warning so the user
+ * can wait for a new fix or press Retake GPS.
  */
 function renderGpsValue(gpsEl, position, emptyReason = 'unavailable') {
   if (!position) {
@@ -72,7 +100,10 @@ function renderGpsValue(gpsEl, position, emptyReason = 'unavailable') {
     return;
   }
   const coords = formatCoordinates(position.latitude, position.longitude, position.accuracy);
-  if (position.accuracy > GPS_LOCK_THRESHOLD_M) {
+  if (position.stale) {
+    gpsEl.textContent = `${coords} -- not updated recently, wait or retake`;
+    gpsEl.classList.add('gps-warning');
+  } else if (position.accuracy > GPS_LOCK_THRESHOLD_M) {
     gpsEl.textContent = `${coords} -- low accuracy, wait or retake`;
     gpsEl.classList.add('gps-warning');
   } else {
@@ -417,11 +448,13 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   // fix is used only for a new sample or after Retake GPS.
   let useLiveGps = !existing;
   const gpsEl = document.getElementById('gps-value');
-  /** @type {{ latitude: number, longitude: number, accuracy: number }|null} */
+  /** @type {FormFix|null} */
   let position = null;
   if (useLiveGps) {
-    position = await getCurrentPosition();
-    renderGpsValue(gpsEl, position, getGpsStatus().state === 'waiting' ? 'acquiring' : 'unavailable');
+    const fix = await getCurrentPosition();
+    const status = getGpsStatus();
+    position = fix ? { ...fix, stale: status.stale === true } : null;
+    renderGpsValue(gpsEl, position, status.state === 'waiting' ? 'acquiring' : 'unavailable');
   } else {
     renderStoredGpsValue(gpsEl, existing);
   }
@@ -429,9 +462,7 @@ export async function renderEntryForm(projectId, fields, sampleId, existingId, p
   stopFormGpsUpdates();
   unsubscribeFormGps = onGpsChange((status) => {
     if (!useLiveGps) return;
-    position = status.latitude === null
-      ? null
-      : { latitude: status.latitude, longitude: status.longitude, accuracy: status.accuracy };
+    position = fixFromStatus(status);
     renderGpsValue(gpsEl, position, status.state === 'waiting' ? 'acquiring' : 'unavailable');
   });
   document.getElementById('retake-gps-btn').onclick = () => {
