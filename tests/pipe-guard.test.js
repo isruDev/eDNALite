@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { installPipeGuard, PIPE_NOTICE_TEXT, PIPE_NOTICE_CLASS } from '../js/pipe-guard.js';
+
+vi.mock('../js/keep-in-view.js', () => ({ keepInView: vi.fn() }));
+
+import { installPipeGuard, PIPE_NOTICE_TEXT, PIPE_NOTICE_CLASS, PIPE_NOTICE_MIN_MS } from '../js/pipe-guard.js';
+import { keepInView } from '../js/keep-in-view.js';
 
 /** Native value setters, captured before any guard is installed. */
 const NATIVE_SET = {
@@ -172,10 +176,11 @@ describe('message', () => {
     expect(document.querySelectorAll(`.${PIPE_NOTICE_CLASS}`)).toHaveLength(1);
   });
 
-  it('stays until the user types another character in that field', async () => {
+  it('stays until the user types another character in that field, after the minimum time', () => {
+    vi.useFakeTimers();
     const field = addField();
     userInput(field, 'a|', 2);
-    await new Promise((r) => setTimeout(r, 0));
+    vi.advanceTimersByTime(PIPE_NOTICE_MIN_MS);
     const other = addField('<input type="text" id="g">');
     userInput(other, 'x', 1);
     expect(notice()).not.toBeNull();
@@ -183,11 +188,41 @@ describe('message', () => {
     expect(notice()).toBeNull();
   });
 
-  it('goes away on the next typed character even before any timer runs (browsers run input before timers)', () => {
+  it('stays at least 4 s: an iOS text replacement and its trailing space keep it', () => {
+    vi.useFakeTimers();
+    expect(PIPE_NOTICE_MIN_MS).toBe(4000);
+    const field = addField();
+    userInput(field, 'x|y', 3, { inputType: 'insertReplacementText' });
+    vi.advanceTimersByTime(30);
+    userInput(field, 'x/y ', 4);
+    expect(notice()).not.toBeNull();
+    vi.advanceTimersByTime(PIPE_NOTICE_MIN_MS - 100);
+    userInput(field, 'x/y a', 5);
+    expect(notice()).not.toBeNull();
+    vi.advanceTimersByTime(100);
+    expect(notice()).not.toBeNull();
+    userInput(field, 'x/y ab', 6);
+    expect(notice()).toBeNull();
+  });
+
+  it('a new "|" starts the minimum time again', () => {
+    vi.useFakeTimers();
     const field = addField();
     userInput(field, 'a|', 2);
-    userInput(field, 'a/x', 3);
+    vi.advanceTimersByTime(3000);
+    userInput(field, 'a/b|', 4);
+    vi.advanceTimersByTime(3000);
+    userInput(field, 'a/b/c', 5);
+    expect(notice()).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    userInput(field, 'a/b/cd', 6);
     expect(notice()).toBeNull();
+  });
+
+  it('scrolls the field and its message into the visible area', () => {
+    const field = addField();
+    userInput(field, 'a|', 2);
+    expect(keepInView).toHaveBeenCalledWith(field, notice(), window, document);
   });
 
   it('goes away when the user leaves the field', () => {

@@ -5,6 +5,7 @@
 import {
   test, expect, PHONE_VIEWPORT,
   openApp, stubShare, exportAs, parseCsv, readSqliteTable, seedDatabase,
+  createProject, openEntryForm, fakeKeyboardViewport,
 } from './helpers.js';
 
 test.use({ viewport: PHONE_VIEWPORT, permissions: ['geolocation'], geolocation: { latitude: 44.5, longitude: -76.3, accuracy: 5 } });
@@ -29,11 +30,15 @@ function notice(page) {
   return page.locator('.pipe-notice');
 }
 
+/** Shortest time (ms) the message stays (js/pipe-guard.js PIPE_NOTICE_MIN_MS). */
+const NOTICE_MIN_MS = 4000;
+
 /**
  * Types text that ends in "|" into a focused field, checks the "/" and the
- * message, then types one more character and checks the message went away.
+ * message, then types one more character after the message's minimum time
+ * and checks the message went away.
  *
- * @param {import('@playwright/test').Page} page - Playwright page.
+ * @param {import('@playwright/test').Page} page - Playwright page with page.clock installed.
  * @param {import('@playwright/test').Locator} field - Field to type into.
  * @param {string} before - Text typed before the pipe.
  * @returns {Promise<void>}
@@ -44,9 +49,54 @@ async function typePipe(page, field, before) {
   await expect(field).toHaveValue(`${before}/`);
   await expect(notice(page)).toHaveText(NOTICE);
   await expect(notice(page)).toBeVisible();
+  await page.clock.fastForward(NOTICE_MIN_MS);
   await page.keyboard.type('x');
   await expect(field).toHaveValue(`${before}/x`);
   await expect(notice(page)).toHaveCount(0);
+}
+
+/**
+ * Measures the WCAG 2 contrast ratio of an element's text on the first
+ * ancestor background that is not transparent.
+ *
+ * @param {import('@playwright/test').Locator} locator - Element with text.
+ * @returns {Promise<number>} Contrast ratio, 1 to 21.
+ */
+async function contrastRatio(locator) {
+  return locator.evaluate((el) => {
+    /**
+     * Parses an rgb()/rgba() colour.
+     *
+     * @param {string} css - Computed colour.
+     * @returns {number[]} [r, g, b, a].
+     */
+    const parse = (css) => {
+      const [r, g, b, a = 1] = css.match(/[\d.]+/g).map(Number);
+      return [r, g, b, a];
+    };
+    /**
+     * Relative luminance of an sRGB colour (WCAG 2).
+     *
+     * @param {number[]} rgb - [r, g, b] in 0-255.
+     * @returns {number} Luminance 0-1.
+     */
+    const luminance = (rgb) => {
+      const [r, g, b] = rgb.slice(0, 3).map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let node = el;
+    let bg = [255, 255, 255, 0];
+    while (node && bg[3] === 0) {
+      bg = parse(getComputedStyle(node).backgroundColor);
+      node = node.parentElement;
+    }
+    const fg = luminance(parse(getComputedStyle(el).color));
+    const back = luminance(bg);
+    return (Math.max(fg, back) + 0.05) / (Math.min(fg, back) + 0.05);
+  });
 }
 
 /**
@@ -144,6 +194,7 @@ async function exportAndCheck(page) {
 test.describe('Reserved "|" character', () => {
   test('every input route writes "/" with a message, and exports hold no stray "|"', async ({ page, browserName }) => {
     test.setTimeout(60000);
+    await page.clock.install();
     await stubShare(page, 'download');
     await openApp(page);
 
@@ -234,41 +285,47 @@ test.describe('Reserved "|" character', () => {
     await page.keyboard.type('a|');
     for (const scheme of /** @type {const} */ (['light', 'dark'])) {
       await page.emulateMedia({ colorScheme: scheme });
-      const ratio = await notice(page).evaluate((el) => {
-        /**
-         * Parses an rgb()/rgba() colour.
-         *
-         * @param {string} css - Computed colour.
-         * @returns {number[]} [r, g, b, a].
-         */
-        const parse = (css) => {
-          const [r, g, b, a = 1] = css.match(/[\d.]+/g).map(Number);
-          return [r, g, b, a];
-        };
-        /**
-         * Relative luminance of an sRGB colour (WCAG 2).
-         *
-         * @param {number[]} rgb - [r, g, b] in 0-255.
-         * @returns {number} Luminance 0-1.
-         */
-        const luminance = (rgb) => {
-          const [r, g, b] = rgb.slice(0, 3).map((c) => {
-            const s = c / 255;
-            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-          });
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        let node = el;
-        let bg = [255, 255, 255, 0];
-        while (node && bg[3] === 0) {
-          bg = parse(getComputedStyle(node).backgroundColor);
-          node = node.parentElement;
-        }
-        const fg = luminance(parse(getComputedStyle(el).color));
-        const back = luminance(bg);
-        return (Math.max(fg, back) + 0.05) / (Math.min(fg, back) + 0.05);
-      });
-      expect(ratio, scheme).toBeGreaterThanOrEqual(4.5);
+      expect(await contrastRatio(notice(page)), scheme).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  test('message is readable on the dark scanner panel in the light and dark themes (4.5:1)', async ({ page }) => {
+    await openApp(page);
+    await createProject(page, { title: 'Panel' });
+    await page.click('#scan-btn');
+    await page.click('#manual-entry-btn');
+    await page.locator('#manual-sample-id').click();
+    await page.keyboard.type('s|');
+    await expect(page.locator('#scanner-container .pipe-notice')).toHaveText(NOTICE);
+    for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+      await page.emulateMedia({ colorScheme: scheme });
+      expect(await contrastRatio(page.locator('#scanner-container .pipe-notice')), scheme).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('a low field and its message are scrolled above the keyboard (Android 2.10)', async ({ page }) => {
+    await page.addInitScript(fakeKeyboardViewport);
+    await openApp(page);
+    await createProject(page, { title: 'Low', preset: 'aquatic' });
+    await openEntryForm(page, 'LOW-1');
+    const field = page.locator('#metadata-fields input[type="text"]').first();
+    // Put the field low on the page, then open a 330 px keyboard: the field
+    // is inside the page but below the visible area, as on the Pixel.
+    await field.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 560));
+    await page.evaluate(() => window.__openKeyboard(330, 0));
+    await field.focus();
+    await page.keyboard.type('calm|');
+    await expect(notice(page)).toHaveText(NOTICE);
+
+    const box = await page.evaluate(() => {
+      const vv = window.visualViewport;
+      const header = document.getElementById('app-header').getBoundingClientRect();
+      const input = document.activeElement.getBoundingClientRect();
+      const message = document.querySelector('.pipe-notice').getBoundingClientRect();
+      return { top: Math.max(vv.offsetTop, header.bottom), bottom: vv.offsetTop + vv.height, input, message };
+    });
+    expect(box.input.top).toBeGreaterThanOrEqual(box.top - 1);
+    // Chrome's autofill bar (48 px) covers the bottom of the visible area.
+    expect(box.message.bottom).toBeLessThanOrEqual(box.bottom - 48);
   });
 });

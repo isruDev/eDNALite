@@ -622,3 +622,49 @@ export async function waitForServiceWorker(page) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
+
+/**
+ * Replaces window.visualViewport with one a test can shrink and pan, before
+ * app code runs. Pass it to page.addInitScript or context.addInitScript.
+ * window.__panTo(px) moves the visible area down (the scroll event iOS
+ * fires); window.__openKeyboard(keyboard, px) makes it shorter by a keyboard
+ * height and pans it (the resize event a phone fires).
+ *
+ * @returns {void}
+ * @remarks Playwright cannot open a real phone keyboard: iOS pans the
+ * visible area inside the page, Android Chrome shrinks it. A real-keyboard
+ * check stays on the device test plans.
+ * @example
+ * await page.addInitScript(fakeKeyboardViewport);
+ */
+export function fakeKeyboardViewport() {
+  const vv = new EventTarget();
+  let keyboardHeight = 0;
+  Object.assign(vv, { offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 });
+  Object.defineProperty(vv, 'width', { get: () => window.innerWidth });
+  Object.defineProperty(vv, 'height', { get: () => window.innerHeight - keyboardHeight });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
+  /**
+   * Pans the fake visible area to a distance below the layout viewport top.
+   *
+   * @param {number} px - offsetTop in CSS px.
+   * @returns {void}
+   */
+  window.__panTo = (px) => {
+    vv.offsetTop = px;
+    vv.dispatchEvent(new Event('scroll'));
+  };
+  /**
+   * Opens a fake keyboard: the visible area gets shorter by its height and
+   * is panned down, then the resize event is sent.
+   *
+   * @param {number} keyboard - Keyboard height in CSS px; 0 closes it.
+   * @param {number} px - offsetTop in CSS px.
+   * @returns {void}
+   */
+  window.__openKeyboard = (keyboard, px) => {
+    keyboardHeight = keyboard;
+    vv.offsetTop = px;
+    vv.dispatchEvent(new Event('resize'));
+  };
+}

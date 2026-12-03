@@ -7,16 +7,26 @@
 //   autofill all fire `input`, so one listener covers every route.
 // - During an IME composition (Gboard's underlined word, CJK input) nothing is
 //   changed; the field is cleaned at compositionend.
-// - A line under the field says what happened, until the user types again in
-//   that field or leaves it. Android phones also vibrate briefly.
+// - A line under the field says what happened. It stays at least
+//   PIPE_NOTICE_MIN_MS, then goes on the next keystroke in that field; leaving
+//   the field removes it at once. The page scrolls so the field and the line
+//   are above the keyboard (js/keep-in-view.js). Android phones also vibrate.
 // - The `value` setter of inputs and textareas is wrapped, so a value set from
 //   code (draft restore, scanner, defaults) is cleaned too, silently.
 // `beforeinput` is not used: Android keyboards send composition text without
 // beforeinput data, so only `input` sees every route.
 import { sanitizePipes, hasReservedPipe } from './reserved-pipe.js';
+import { keepInView } from './keep-in-view.js';
 
 /** The message shown under a field after a "|" was replaced. */
 export const PIPE_NOTICE_TEXT = '| is reserved by the app. Used / instead.';
+
+/**
+ * Shortest time (ms) the message stays, whatever is typed. iOS Text
+ * Replacement sends the replaced text and then a space as two input events a
+ * few ms apart; without this the space would hide the message at once.
+ */
+export const PIPE_NOTICE_MIN_MS = 4000;
 
 /** Class of the message element (styled in css/style.css). */
 export const PIPE_NOTICE_CLASS = 'pipe-notice';
@@ -169,6 +179,8 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
   const notices = new Map();
   /** @type {WeakMap<Element, string>} Value of each field right after its pipes were replaced. */
   const cleanedValue = new WeakMap();
+  /** @type {WeakMap<Element, number>} Time (Date.now) each field's message was last shown. */
+  const shownAt = new WeakMap();
 
   /**
    * Removes a field's message.
@@ -180,13 +192,16 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
     notices.get(field)?.remove();
     notices.delete(field);
     cleanedValue.delete(field);
+    shownAt.delete(field);
   };
 
   /**
-   * Shows (or re-announces) the message under a field and vibrates.
+   * Shows (or re-announces) the message under a field, scrolls both into
+   * view, and vibrates.
    *
    * @param {HTMLInputElement|HTMLTextAreaElement} field - The field.
    * @returns {void}
+   * @remarks Each call starts the minimum showing time again.
    */
   const showNotice = (field) => {
     let el = notices.get(field);
@@ -201,6 +216,8 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
     el.textContent = '';
     el.textContent = PIPE_NOTICE_TEXT;
     cleanedValue.set(field, field.value);
+    shownAt.set(field, Date.now());
+    keepInView(field, el, win, doc);
     buzz(win.navigator);
   };
 
@@ -210,12 +227,17 @@ export function installPipeGuard({ doc = document, win = window } = {}) {
    * @param {HTMLInputElement|HTMLTextAreaElement} field - The field.
    * @returns {void}
    * @remarks The message goes away only when the value changed since the
-   * replacement. Safari sends one more input event right after compositionend
-   * with the value unchanged; that one keeps the message.
+   * replacement and PIPE_NOTICE_MIN_MS have passed. Safari sends one more
+   * input event right after compositionend with the value unchanged; that one
+   * keeps the message too.
    */
   const afterUserInput = (field) => {
-    if (cleanField(field)) showNotice(field);
-    else if (notices.has(field) && field.value !== cleanedValue.get(field)) hideNotice(field);
+    if (cleanField(field)) {
+      showNotice(field);
+      return;
+    }
+    if (!notices.has(field) || field.value === cleanedValue.get(field)) return;
+    if (Date.now() - (shownAt.get(field) ?? 0) >= PIPE_NOTICE_MIN_MS) hideNotice(field);
   };
 
   /**

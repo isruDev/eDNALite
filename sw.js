@@ -32,6 +32,7 @@ const PRECACHE_ASSETS = [
   './js/reserved-pipe.js',
   './js/pipe-guard.js',
   './js/visual-viewport.js',
+  './js/keep-in-view.js',
   './js/templates.js',
   './js/field-model.js',
   './js/edit-log.js',
