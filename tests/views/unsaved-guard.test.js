@@ -27,10 +27,10 @@ vi.mock('../../js/modal-history.js', async (importOriginal) => {
   };
 });
 
-import { guardForm, releaseForm, confirmLeave, allowRouteChange, guardFormState, readFormDraft } from '../../js/views/unsaved-guard.js';
+import { guardForm, releaseForm, confirmLeave, confirmReload, allowRouteChange, guardFormState, readFormDraft } from '../../js/views/unsaved-guard.js';
 import { goToRoute } from '../../js/modal-history.js';
 import { saveDraft } from '../../js/form-draft.js';
-import { hasUnsavedInput } from '../../js/unsaved-input.js';
+import { hasUnsavedInput, registerUnsavedInputCheck } from '../../js/unsaved-input.js';
 
 /**
  * Waits for the discard question and taps one of its buttons.
@@ -163,6 +163,56 @@ describe('the shared unsaved-input registry', () => {
     expect(hasUnsavedInput()).toBe(true);
     releaseForm(guard);
     expect(hasUnsavedInput()).toBe(false);
+  });
+});
+
+describe('confirmReload ("Reload now" on the "Update ready" banner)', () => {
+  it('reloads at once when nothing is unsaved', async () => {
+    guardForm(formGuard(false));
+    await expect(confirmReload()).resolves.toBe(true);
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+
+  it('asks the discard question first, with Keep editing as the primary button', async () => {
+    guardForm(formGuard(true));
+    const result = confirmReload();
+    await vi.waitFor(() => expect(document.querySelector('.modal-dialog')).not.toBeNull());
+    expect(document.querySelector('.modal-dialog h2').textContent).toBe('Discard this sample?');
+    expect(document.querySelector('.modal-dialog').textContent).toContain('Your entries will be lost.');
+    expect(document.querySelector('.modal-dialog .btn-primary').textContent).toBe('Keep editing');
+    await answer('Keep editing');
+    await expect(result).resolves.toBe(false);
+  });
+
+  it('Keep editing keeps the form guarded and its entries', async () => {
+    const guard = formGuard(true);
+    guardForm(guard);
+    const result = confirmReload();
+    await answer('Keep editing');
+    await expect(result).resolves.toBe(false);
+    expect(guard.discard).not.toHaveBeenCalled();
+    expect(hasUnsavedInput()).toBe(true);
+  });
+
+  it('Discard allows the reload and keeps the draft as a safety net', async () => {
+    const guard = formGuard(true);
+    guardForm(guard);
+    const result = confirmReload();
+    await answer('Discard');
+    await expect(result).resolves.toBe(true);
+    expect(guard.saveDraft).toHaveBeenCalled();
+    expect(guard.discard).not.toHaveBeenCalled();
+  });
+
+  it('asks the same question for typed input outside a guarded form', async () => {
+    const unregister = registerUnsavedInputCheck(() => true);
+    const result = confirmReload();
+    await vi.waitFor(() => expect(document.querySelector('.modal-dialog')).not.toBeNull());
+    expect(document.querySelector('.modal-dialog h2').textContent).toBe('Discard this sample?');
+    expect(document.querySelector('.modal-dialog').textContent).toContain('Your entries will be lost.');
+    await answer('Discard');
+    await expect(result).resolves.toBe(true);
+    unregister();
   });
 });
 

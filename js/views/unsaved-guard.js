@@ -196,9 +196,18 @@ function discardCurrent() {
 }
 
 /**
+ * Question asked before a reload when the unsaved input is not in a guarded
+ * form (typed input that only the built-in tracker saw).
+ *
+ * @type {Readonly<{ title: string, message: string }>}
+ */
+const RELOAD_QUESTION = Object.freeze({ title: 'Discard this sample?', message: 'Your entries will be lost.' });
+
+/**
  * Asks whether to discard the guarded form.
  *
- * @param {FormGuard} guard - The guarded form.
+ * @param {{ title: string, message: string }} guard - The question and what
+ *   is lost (a FormGuard, or RELOAD_QUESTION).
  * @returns {Promise<boolean>} True for Discard; false for Keep editing,
  *   Escape, a backdrop tap, or Back.
  */
@@ -233,6 +242,26 @@ export async function confirmLeave() {
   current.leaving = true;
   current.guard.discard();
   return true;
+}
+
+/**
+ * Called by "Reload now" on the "Update ready" banner before the page reloads.
+ *
+ * @returns {Promise<boolean>} True when the page may reload: nothing is
+ *   unsaved, the user already chose Discard on the form's own button, or the
+ *   user tapped Discard now. False for Keep editing (the form, its entries
+ *   and the banner stay).
+ * @remarks Asks the same question as Back and Cancel, with Keep editing as the
+ * big primary button. The draft is stored before asking and is not dropped on
+ * Discard: the reload reopens the form from it, so a mis-tap with gloves on
+ * loses nothing.
+ * @example
+ * button.onclick = async () => { if (await confirmReload()) window.location.reload(); };
+ */
+export async function confirmReload() {
+  if (current?.leaving || !hasUnsavedInput()) return true;
+  if (current) current.guard.saveDraft();
+  return askDiscard(current ? current.guard : RELOAD_QUESTION);
 }
 
 /**

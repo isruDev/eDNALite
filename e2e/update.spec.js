@@ -1,7 +1,9 @@
 // e2e/update.spec.js
 // A new app version reaches a page that is already open: automatic reload
 // when nothing is unsaved, the "Update ready" banner when a form holds input.
-import { test as base, expect, PHONE_VIEWPORT, openApp, waitForServiceWorker, startAppServer } from './helpers.js';
+import {
+  test as base, expect, PHONE_VIEWPORT, openApp, waitForServiceWorker, startAppServer, createProject, openEntryForm,
+} from './helpers.js';
 
 /** Title the test-only new version shows in the header. */
 const NEW_TITLE = 'eDNALite UPD';
@@ -93,9 +95,44 @@ test('typed input is kept: "Update ready" banner, then "Reload now" loads the ne
   const box = await button.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(52);
 
+  // "Reload now" asks the form's own Back/Cancel question first.
   await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('h2')).toHaveText('Discard this project?');
+  await expect(dialog.locator('.btn-primary')).toHaveText('Keep editing');
+  await expect(banner).toBeHidden();
 
+  // Keep editing: nothing reloads, the entries and the banner stay.
+  await dialog.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(banner).toBeVisible();
+  await expect(page.locator('#app-title')).toHaveText('eDNALite');
+  await expect(page.locator('#project-title-input')).toHaveValue('Half-typed survey');
+
+  // Discard: the new version loads.
+  await button.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
   await expect(page.locator('#app-title')).toHaveText(NEW_TITLE, { timeout: 15000 });
+});
+
+test('"Reload now" on a sample form asks "Discard this sample?"; the draft still comes back', async ({ page, release }) => {
+  await createProject(page, { title: 'Update survey', preset: 'aquatic' });
+  await openEntryForm(page, 'UPD-001');
+  const notes = page.locator('#metadata-fields [data-field="field_notes"]');
+  await notes.fill('Turbid water');
+
+  await publishAndResume(page, release);
+  const banner = page.locator('#update-banner');
+  await expect(banner).toBeVisible({ timeout: 15000 });
+
+  await banner.getByRole('button', { name: 'Reload now' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('h2')).toHaveText('Discard this sample?');
+  await expect(dialog).toContainText('Your entries will be lost.');
+  await expect(page.locator('#app-title')).toHaveText('eDNALite');
+
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.locator('#app-title')).toHaveText(NEW_TITLE, { timeout: 15000 });
+  await expect(page.locator('#metadata-fields [data-field="field_notes"]')).toHaveValue('Turbid water');
 });
 
 test('leaving a form with typed input lets the waiting update reload by itself', async ({ page, release }) => {

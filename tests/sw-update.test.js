@@ -69,16 +69,19 @@ function setVisibility(state) {
 /**
  * Starts the update flow with fakes and registers its cleanup.
  *
- * @param {{ controller?: object|null, registration?: object, storage?: Storage|null, now?: () => number }} [opts={}]
- *   Fakes to use. storage null makes storage access throw.
+ * @param {{ controller?: object|null, registration?: object, storage?: Storage|null, now?: () => number,
+ *   confirmReload?: () => Promise<boolean> }} [opts={}]
+ *   Fakes to use. storage null makes storage access throw. Without
+ *   confirmReload the real discard question is used.
  * @returns {{ container: EventTarget & { controller: object|null }, registration: object,
  *   reload: import('vitest').Mock }} The fakes.
  */
-function start({ controller = fakeWorker(), registration = fakeRegistration(), storage, now } = {}) {
+function start({ controller = fakeWorker(), registration = fakeRegistration(), storage, now, confirmReload } = {}) {
   const container = fakeContainer(controller);
   const reload = vi.fn();
   const deps = { container, reload, now };
   if (storage !== undefined) deps.storage = storage;
+  if (confirmReload) deps.confirmReload = confirmReload;
   cleanups.push(updates.watchForUpdates(registration, deps));
   return { container, registration, reload };
 }
@@ -277,14 +280,64 @@ describe('unsaved input', () => {
     expect(banner().getAttribute('role')).toBe('status');
   });
 
-  it('reloads when "Reload now" is tapped', () => {
+  it('"Reload now" asks the discard question first; Discard reloads', async () => {
+    cleanups.push(unsaved.registerUnsavedInputCheck(() => true));
+    const confirmReload = vi.fn().mockResolvedValue(true);
+    const { container, reload } = start({ confirmReload });
+    takeControl(container);
+
+    banner().querySelector('button').click();
+
+    expect(confirmReload).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it('"Reload now", then Keep editing: no reload, the banner stays and can be tapped again', async () => {
+    cleanups.push(unsaved.registerUnsavedInputCheck(() => true));
+    const confirmReload = vi.fn().mockResolvedValue(false);
+    const { container, reload } = start({ confirmReload });
+    takeControl(container);
+
+    banner().querySelector('button').click();
+    await Promise.resolve();
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(banner()).not.toBeNull();
+    expect(banner().hidden).toBe(false);
+    banner().querySelector('button').click();
+    expect(confirmReload).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides the banner while the question is open, so it cannot cover the dialog or ask twice', async () => {
+    cleanups.push(unsaved.registerUnsavedInputCheck(() => true));
+    /** @type {(value: boolean) => void} */
+    let answerQuestion = () => {};
+    const confirmReload = vi.fn(() => new Promise((resolve) => { answerQuestion = resolve; }));
+    const { container } = start({ confirmReload });
+    takeControl(container);
+
+    banner().querySelector('button').click();
+    expect(banner().hidden).toBe(true);
+    banner().querySelector('button').click();
+    expect(confirmReload).toHaveBeenCalledTimes(1);
+
+    answerQuestion(false);
+    await vi.waitFor(() => expect(banner().hidden).toBe(false));
+  });
+
+  it('"Reload now" shows the "Discard this sample?" dialog by default', async () => {
     cleanups.push(unsaved.registerUnsavedInputCheck(() => true));
     const { container, reload } = start();
     takeControl(container);
 
     banner().querySelector('button').click();
 
-    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(document.querySelector('.modal-dialog h2')?.textContent).toBe('Discard this sample?'));
+    expect(reload).not.toHaveBeenCalled();
+    const discard = [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === 'Discard');
+    discard.click();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
 
   it('keeps the banner while the input stays unsaved', () => {

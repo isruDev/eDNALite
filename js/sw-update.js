@@ -10,12 +10,14 @@
 // 3. When a new worker controls the page (controllerchange, or a controller
 //    change noticed on return to the screen): reload once if no form holds
 //    unsaved input; otherwise show the "Update ready" banner and reload as soon
-//    as the input is saved or left, or when "Reload now" is tapped.
+//    as the input is saved or left, or when "Reload now" is tapped and the
+//    user answers Discard to the same question Back and Cancel ask.
 // 4. Reload-loop guard: at most one automatic reload per RELOAD_GUARD_MS per
 //    tab. Inside the guard time, or when sessionStorage is blocked, the banner
 //    is shown instead.
 import { hasUnsavedInput, onUnsavedInputChange } from './unsaved-input.js';
-import { showUpdateBanner } from './update-banner.js';
+import { showUpdateBanner, UPDATE_BANNER_ID } from './update-banner.js';
+import { confirmReload as confirmReloadQuestion } from './views/unsaved-guard.js';
 
 /** sessionStorage key holding the time (ms) of the last automatic update reload. */
 export const UPDATE_RELOAD_KEY = 'ednalite-update-reload-at';
@@ -44,6 +46,8 @@ const CONTROLLER_AT_LOAD = globalThis.navigator?.serviceWorker?.controller ?? nu
  * @property {() => void} [reload] - Defaults to window.location.reload().
  * @property {Pick<Storage, 'getItem'|'setItem'>} [storage] - Defaults to window.sessionStorage.
  * @property {() => number} [now] - Defaults to Date.now().
+ * @property {() => Promise<boolean>} [confirmReload] - Asked when "Reload now"
+ *   is tapped; true reloads. Defaults to confirmReload in views/unsaved-guard.js.
  */
 
 /**
@@ -109,11 +113,14 @@ export function watchForUpdates(registration, {
   reload = () => window.location.reload(),
   storage,
   now = () => Date.now(),
+  confirmReload = confirmReloadQuestion,
 } = {}) {
   /** Worker that served this page; null until the first install claims it. */
   let knownController = initialController;
   let updateReady = false;
   let reloading = false;
+  /** True while the discard question from "Reload now" is open. */
+  let asking = false;
   /** @type {(() => void)|null} */
   let stopWatchingInput = null;
 
@@ -129,6 +136,35 @@ export function watchForUpdates(registration, {
   };
 
   /**
+   * Handles a "Reload now" tap: asks the discard question when input is
+   * unsaved, then reloads on Discard.
+   *
+   * @returns {Promise<void>} Resolves after the reload started or the user kept editing.
+   * @remarks The banner is hidden while the question is open: it sits above
+   * modal dialogs, so it could cover the dialog's buttons, and a second tap
+   * would ask twice. A failed question counts as Keep editing.
+   */
+  const reloadAfterConfirm = async () => {
+    if (reloading || asking) return;
+    asking = true;
+    const banner = document.getElementById(UPDATE_BANNER_ID);
+    if (banner) banner.hidden = true;
+    let confirmed = false;
+    try {
+      confirmed = await confirmReload();
+    } catch (err) {
+      console.error('[sw-update] Reload question failed; keeping the form:', err);
+    } finally {
+      asking = false;
+    }
+    if (confirmed) {
+      reloadOnce();
+      return;
+    }
+    if (banner) banner.hidden = false;
+  };
+
+  /**
    * Reloads when that cannot lose input and the loop guard allows it;
    * otherwise shows the banner.
    *
@@ -140,7 +176,7 @@ export function watchForUpdates(registration, {
       reloadOnce();
       return;
     }
-    showUpdateBanner(reloadOnce);
+    showUpdateBanner(reloadAfterConfirm);
   };
 
   /**
