@@ -15,6 +15,81 @@ const FORMAT_PLACEHOLDERS = Object.freeze({
 });
 
 /**
+ * Template number fields whose value is never below zero: amounts, pH, and
+ * depths. They get no minus button. Every other number field (temperature,
+ * and any custom number field) can be negative.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const NON_NEGATIVE_KEYS = new Set([
+  'volume_filtered_ml', 'ph', 'conductivity_us_cm', 'turbidity_ntu', 'secchi_depth_m', 'depth_m',
+]);
+
+/**
+ * Adds or removes the leading minus sign of a typed number.
+ *
+ * @param {string} value - The field's current text.
+ * @returns {string} The text with its sign switched; '' becomes '-' so the
+ *   number can be typed after the sign.
+ * @example
+ * switchMinus('4.5'); // '-4.5'
+ * switchMinus('-4.5'); // '4.5'
+ */
+function switchMinus(value) {
+  const trimmed = value.trim();
+  return trimmed.startsWith('-') ? trimmed.slice(1) : `-${trimmed}`;
+}
+
+/**
+ * Puts a number input in a row with a "+/-" button that switches its minus sign.
+ *
+ * @param {HTMLInputElement} input - A number field's input (decimal keypad).
+ * @param {string} label - The field's label, for the button's spoken name.
+ * @returns {HTMLDivElement} The row: input, then button.
+ * @remarks The iOS decimal keypad has no minus key, so a negative value
+ * cannot be typed there. Pressing the button does not move focus off the
+ * input, so the keypad stays open. The switch fires an input event, like
+ * typing does. aria-pressed tells whether the value is negative.
+ */
+function withMinusButton(input, label) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn-sign';
+  button.textContent = '+/−';
+  button.setAttribute('aria-label', `Minus sign for ${label}`);
+
+  /**
+   * Shows whether the value is negative on the button.
+   *
+   * @returns {void}
+   */
+  const showSign = () => {
+    button.setAttribute('aria-pressed', String(input.value.trim().startsWith('-')));
+  };
+
+  /**
+   * Stops the press from taking focus (and the keypad) away from the input.
+   *
+   * @param {Event} event - The pointerdown or mousedown event.
+   * @returns {void}
+   */
+  const keepFocus = (event) => event.preventDefault();
+  button.addEventListener('pointerdown', keepFocus);
+  button.addEventListener('mousedown', keepFocus);
+  button.addEventListener('click', () => {
+    input.value = switchMinus(input.value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  input.addEventListener('input', showSign);
+  showSign();
+
+  const row = document.createElement('div');
+  row.className = 'signed-number';
+  row.append(input, button);
+  return row;
+}
+
+/**
  * Builds the label for a field, with a required marker for required and QA/QC fields.
  *
  * @param {import('../field-model.js').FieldDef} field - Field definition.
@@ -122,6 +197,9 @@ export function renderMetadataInputs(container, fields, values = {}, idPrefix = 
       row.appendChild(control);
       row.appendChild(buildLabel(field, id, 'checkbox-label'));
       wrapper.appendChild(row);
+    } else if (field.type === 'number' && !NON_NEGATIVE_KEYS.has(field.key)) {
+      wrapper.appendChild(buildLabel(field, id));
+      wrapper.appendChild(withMinusButton(control, field.label));
     } else {
       wrapper.appendChild(buildLabel(field, id));
       wrapper.appendChild(control);
@@ -172,7 +250,8 @@ export function enterMovesToNextField(form) {
  * @returns {Record<string, string>} Values keyed by field key; checkboxes as 'true'/'false'.
  * @remarks A number field typed as "12,5" is read as "12.5": the decimal
  * keypad shows a comma on phones set to a comma-decimal region, and exports
- * need one number format. Any other text is returned as typed.
+ * need one number format. A number field holding only a minus sign (left by
+ * the "+/-" button) is read as empty. Any other text is returned as typed.
  * @example
  * const metadata = readMetadataInputs(document.getElementById('metadata-fields'));
  */
@@ -184,6 +263,8 @@ export function readMetadataInputs(container) {
       values[el.dataset.field] = String(el.checked);
     } else if (el.getAttribute('inputmode') === 'decimal' && DECIMAL_COMMA.test(el.value.trim())) {
       values[el.dataset.field] = el.value.trim().replace(',', '.');
+    } else if (el.getAttribute('inputmode') === 'decimal' && el.value.trim() === '-') {
+      values[el.dataset.field] = '';
     } else {
       values[el.dataset.field] = el.value;
     }

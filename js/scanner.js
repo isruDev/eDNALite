@@ -74,8 +74,11 @@ export async function startScanner(containerId, onSuccess, onError) {
   const cameraConfig = { facingMode: 'environment' };
   const qrConfig = { fps: 10, qrbox: { width: 250, height: 250 } };
 
+  let waiting = null;
   try {
-    await scanner.start(cameraConfig, qrConfig, handleSuccess, ignoreFrameError);
+    const starting = scanner.start(cameraConfig, qrConfig, handleSuccess, ignoreFrameError);
+    waiting = showWaitingStatus(containerId);
+    await starting;
   } catch (error) {
     // html5-qrcode rejects with a plain string, browsers with an Error.
     const errorMsg = String(error?.message ?? error).toLowerCase();
@@ -84,9 +87,34 @@ export async function startScanner(containerId, onSuccess, onError) {
     } else {
       onError('Camera unavailable. Use manual entry instead.');
     }
+  } finally {
+    waiting?.remove();
   }
 
   return scanner;
+}
+
+/** Shown in the scanner box until the camera picture appears or fails. */
+const WAITING_TEXT = 'Waiting for camera permission...';
+
+/**
+ * Puts a line in the scanner box that says the app waits for the camera.
+ *
+ * @param {string} containerId - id of the element that shows the camera feed.
+ * @returns {HTMLElement|null} The status line, or null when the element does not exist.
+ * @remarks Called right after the library's start(): start() empties the
+ * container first, then waits for the browser's permission prompt. Without
+ * this line the box is black and empty while the iOS prompt is open.
+ */
+function showWaitingStatus(containerId) {
+  const container = typeof document === 'undefined' ? null : document.getElementById(containerId);
+  if (!container) return null;
+  const status = document.createElement('p');
+  status.className = 'scanner-status';
+  status.setAttribute('role', 'status');
+  status.textContent = WAITING_TEXT;
+  container.prepend(status);
+  return status;
 }
 
 /**

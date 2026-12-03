@@ -73,15 +73,33 @@ function storedScale() {
 }
 
 /**
+ * Header green of each theme: --color-primary in css/style.css. The browser
+ * and system status bar take this color from the theme-color tags.
+ *
+ * @type {Readonly<Record<'light'|'dark', string>>}
+ */
+const HEADER_COLORS = Object.freeze({ light: '#1a5632', dark: '#2a8449' });
+
+/**
  * Applies the stored theme to the document as the data-theme attribute on
- * <html>, which the stylesheet uses to override prefers-color-scheme.
+ * <html>, which the stylesheet uses to override prefers-color-scheme, and
+ * gives the theme-color tags the matching header green.
  *
  * @returns {void}
+ * @remarks index.html has one theme-color tag per system color scheme. A
+ * theme chosen in Settings sets both tags to its own green, so the status bar
+ * matches the header even when the system scheme differs; Auto gives each
+ * tag the green of its own scheme again.
  * @example
  * applyTheme();
  */
 export function applyTheme() {
-  document.documentElement.setAttribute('data-theme', storedTheme());
+  const theme = storedTheme();
+  document.documentElement.setAttribute('data-theme', theme);
+  for (const tag of document.querySelectorAll('meta[name="theme-color"]')) {
+    const scheme = (tag.getAttribute('media') ?? '').includes('dark') ? 'dark' : 'light';
+    tag.setAttribute('content', HEADER_COLORS[theme === 'auto' ? scheme : theme]);
+  }
 }
 
 /**
