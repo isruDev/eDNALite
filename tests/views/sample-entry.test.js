@@ -44,6 +44,10 @@ vi.mock('../../js/gps.js', () => ({
   GPS_LOCK_THRESHOLD_M: 15,
 }));
 
+vi.mock('../../js/views/backup-banner.js', () => ({
+  noteSampleSaved: vi.fn(),
+}));
+
 vi.mock('../../js/photo.js', () => ({
   capturePhoto: vi.fn(),
   downloadPhoto: vi.fn(),
@@ -53,6 +57,7 @@ vi.mock('../../js/photo.js', () => ({
 import { getProject, parseProject, getSampleBySampleId, getSample, createSample, updateSample } from '../../js/db.js';
 import { showView, showToast, confirmDialog, vibrate } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
+import { noteSampleSaved } from '../../js/views/backup-banner.js';
 import { startScanner, stopScanner } from '../../js/scanner.js';
 import { getCurrentPosition, getGpsStatus, onGpsChange, restartGpsWatch } from '../../js/gps.js';
 
@@ -651,6 +656,29 @@ describe('renderEntryForm', () => {
     );
     expect(showToast).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('#/project/proj-1');
+  });
+
+  it('counts a new sample for the backup reminder once it is stored', async () => {
+    getCurrentPosition.mockResolvedValue(null);
+    await renderEntryForm('proj-1', [], 'S-100');
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(noteSampleSaved).toHaveBeenCalledOnce();
+  });
+
+  it('does not count an edit or a failed save for the backup reminder', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getCurrentPosition.mockResolvedValue(null);
+    updateSample.mockResolvedValue(undefined);
+    await renderEntryForm('proj-1', [], 'S-100', 'existing-s1');
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    createSample.mockRejectedValue(new Error('QuotaExceededError'));
+    await renderEntryForm('proj-1', [], 'S-101');
+    document.getElementById('sample-form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Sample not saved'), 'error'));
+    expect(noteSampleSaved).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('calls updateSample when existingId is provided', async () => {

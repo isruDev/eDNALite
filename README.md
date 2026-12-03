@@ -125,6 +125,8 @@ eDNALite stores data only on the device and does not send it to a server. Export
 
 Use a backup to keep a copy of everything, or to move your projects to a new phone or a new app address.
 
+Why backups matter: eDNALite keeps your samples in the browser's storage on the phone, and a browser may delete that storage without asking. Chrome does this when the phone is almost full, unless it agreed to keep the app's data, and it often does not agree for an app opened from a home-screen shortcut. A backup file saved off the phone is the only copy that survives. The app shows one line with a **Back up now** button when the browser did not agree to keep the data, when the phone is almost out of space (less than 200 MB the app can use), and when 10 new samples or 7 days have passed without a backup. **Not now** hides the line until the reason gets worse.
+
 1. On the phone that has the data, tap **More**, then **Back up all data**, then **Save backup file**. One file, for example `eDNALite-backup-2026-12-03.json`, holds every project and every sample. Send it somewhere off the phone, for example to your email.
 2. Photos are not in the backup file. The app saves each photo on the phone as a separate picture; copy those pictures yourself. The backup screen says how many samples have a photo.
 3. On the other phone (or the new address), open eDNALite, tap **More**, then **Restore backup**, and pick the file.
@@ -256,6 +258,8 @@ js/field-model.js    Field definitions, built-in fields, required-field checks
 js/templates.js      Aquatic eDNA and Organismal / Tissue templates
 js/template-share.js Template file (share and import) and the methods summary
 js/backup.js         Backup file of all data, and its check before a restore
+js/backup-status.js  When to warn that samples are not backed up (#41 rules)
+js/storage-health.js Browser storage answers: data kept or not, free space
 js/edit-log.js       Edit history (change detection and export format)
 js/export.js         CSV and SQLite export
 js/gps.js            Continuous high-accuracy GPS watch (15 m lock threshold)
