@@ -34,6 +34,7 @@
     "test:coverage": "vitest run --coverage",
     "hotfix": "node scripts/hotfix.mjs",
     "build:site": "node scripts/build-site.mjs",
+    "guard:site": "node scripts/guard-site.mjs",
     "screenshots": "playwright test --config scripts/walkthrough/playwright.config.js",
     "examples": "node scripts/examples/build-examples.mjs",
     "figures": "playwright test --config scripts/walkthrough/figures.config.js"
