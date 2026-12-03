@@ -1,9 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { renderVersionsJson, renderIndexHtml, renderHeaders } from '../../scripts/site/render.mjs';
-import { pickMajorTags } from '../../scripts/site/release-tags.mjs';
+import { pickSources } from '../../scripts/site/sources.mjs';
 
-const MAJORS = pickMajorTags(['v1.1.0', 'v2.0.0', 'v3.0.0-rc.1']);
+const MAJORS = pickSources({ tags: ['v1.1.0', 'v2.0.0', 'v3.0.0-rc.1'], branches: [] }).sources;
+const WITH_BRANCH = pickSources({
+  tags: ['v1.1.0', 'v2.0.0'],
+  branches: [{ refname: 'refs/remotes/origin/v2-prod', commit: 'f'.repeat(40), shortCommit: 'fffffff', date: '2026-12-03' }],
+}).sources;
 
 describe('renderVersionsJson', () => {
   it('lists majors, the latest final major and each tag', () => {
@@ -11,8 +15,28 @@ describe('renderVersionsJson', () => {
       latest: 2,
       versions: [1, 2, 3],
       tags: { 1: 'v1.1.0', 2: 'v2.0.0', 3: 'v3.0.0-rc.1' },
+      branches: {},
       prerelease: [3],
     });
+  });
+
+  it('lists a branch-built major under branches with its short SHA and date', () => {
+    expect(JSON.parse(renderVersionsJson(WITH_BRANCH))).toEqual({
+      latest: 2,
+      versions: [1, 2],
+      tags: { 1: 'v1.1.0' },
+      branches: { 2: { branch: 'v2-prod', commit: 'fffffff', date: '2026-12-03' } },
+      prerelease: [],
+    });
+  });
+});
+
+describe('renderIndexHtml with a branch-built major', () => {
+  it('shows the branch, short SHA and date, and opens it as newest', () => {
+    const html = renderIndexHtml(WITH_BRANCH);
+    expect(html).toMatch(/<a class="open" href="v2\/">Open eDNALite 2<\/a>/);
+    expect(html).toMatch(/href="v2\/">eDNALite 2<\/a> <span class="tag">v2-prod fffffff, 2026-12-03<\/span>/);
+    expect(html).toMatch(/href="v1\/">eDNALite 1<\/a> <span class="tag">v1\.1\.0<\/span>/);
   });
 });
 

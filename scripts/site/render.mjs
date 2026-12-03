@@ -19,18 +19,22 @@ function escapeHtml(text) {
 /**
  * Renders /ednalite/versions.json.
  *
- * @param {import('./release-tags.mjs').ReleaseTag[]} majors - Output of pickMajorTags (non-empty).
- * @returns {string} JSON text: { latest, versions, tags, prerelease }, newline-terminated.
+ * @param {import('./sources.mjs').SiteSource[]} majors - Output of pickSources (non-empty).
+ * @returns {string} JSON text: { latest, versions, tags, branches, prerelease },
+ *   newline-terminated. tags lists tag-built majors; branches lists
+ *   branch-built majors as { branch, commit, date }.
  * @example
- * renderVersionsJson(pickMajorTags(['v1.1.0', 'v2.0.0']));
- * // {"latest":2,"versions":[1,2],"tags":{"1":"v1.1.0","2":"v2.0.0"},"prerelease":[]}
+ * renderVersionsJson(pickSources({ tags: ['v1.1.0', 'v2.0.0'], branches: [] }).sources);
+ * // {"latest":2,"versions":[1,2],"tags":{"1":"v1.1.0","2":"v2.0.0"},"branches":{},"prerelease":[]}
  */
 export function renderVersionsJson(majors) {
   const data = {
     latest: latestMajor(majors),
-    versions: majors.map((t) => t.major),
-    tags: Object.fromEntries(majors.map((t) => [String(t.major), t.tag])),
-    prerelease: majors.filter((t) => t.prerelease !== null).map((t) => t.major),
+    versions: majors.map((s) => s.major),
+    tags: Object.fromEntries(majors.filter((s) => s.kind === 'tag').map((s) => [String(s.major), s.label])),
+    branches: Object.fromEntries(majors.filter((s) => s.kind === 'branch')
+      .map((s) => [String(s.major), { branch: s.label, commit: s.commit, date: s.date }])),
+    prerelease: majors.filter((s) => s.prerelease !== null).map((s) => s.major),
   };
   return `${JSON.stringify(data, null, 2)}\n`;
 }
@@ -38,29 +42,30 @@ export function renderVersionsJson(majors) {
 /**
  * Renders one row of the version list.
  *
- * @param {import('./release-tags.mjs').ReleaseTag} release - The major's release tag.
+ * @param {import('./sources.mjs').SiteSource} source - The major's tag or branch.
  * @param {number} latest - The default major.
- * @returns {string} An <li> element.
+ * @returns {string} An <li> element; a branch-built major shows 'vN-prod <short SHA>, <date>'.
  */
-function versionRow(release, latest) {
+function versionRow(source, latest) {
   const badges = [
-    release.major === latest ? '<span class="badge">newest</span>' : '',
-    release.prerelease !== null ? '<span class="badge preview">preview</span>' : '',
+    source.major === latest ? '<span class="badge">newest</span>' : '',
+    source.prerelease !== null ? '<span class="badge preview">preview</span>' : '',
   ].join('');
-  return `      <li><a href="v${release.major}/">eDNALite ${release.major}</a>`
-    + ` <span class="tag">${escapeHtml(release.tag)}</span>${badges}</li>`;
+  const origin = source.kind === 'branch' ? `${source.label} ${source.commit}, ${source.date}` : source.label;
+  return `      <li><a href="v${source.major}/">eDNALite ${source.major}</a>`
+    + ` <span class="tag">${escapeHtml(origin)}</span>${badges}</li>`;
 }
 
 /**
  * Renders /ednalite/index.html: one big button for the default major and a list of all majors.
  *
- * @param {import('./release-tags.mjs').ReleaseTag[]} majors - Output of pickMajorTags (non-empty).
+ * @param {import('./sources.mjs').SiteSource[]} majors - Output of pickSources (non-empty).
  * @returns {string} A complete HTML document with light and dark themes.
  * @remarks Links are relative ('v2/'), so the page works under any path that
  * ends in /ednalite/. No script, no service worker: this page must never
  * claim a scope above the per-version apps.
  * @example
- * renderIndexHtml(pickMajorTags(['v1.1.0', 'v2.0.0'])); // contains <a class="open" href="v2/">
+ * renderIndexHtml(pickSources({ tags: ['v1.1.0', 'v2.0.0'], branches: [] }).sources); // contains <a class="open" href="v2/">
  */
 export function renderIndexHtml(majors) {
   const latest = latestMajor(majors);
@@ -121,7 +126,7 @@ ${rows}
 /**
  * Renders the Cloudflare _headers file for the whole asset tree.
  *
- * @param {import('./release-tags.mjs').ReleaseTag[]} majors - Output of pickMajorTags.
+ * @param {import('./sources.mjs').SiteSource[]} majors - Output of pickSources.
  * @returns {string} _headers text with one no-cache rule per path that must always be revalidated.
  * @throws {Error} If the rules would exceed Cloudflare's limit of 100.
  * @remarks sw.js must never be served stale (a stale sw.js hides a hotfix).

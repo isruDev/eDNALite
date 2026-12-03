@@ -75,15 +75,76 @@ function unreachable(url, status) {
 }
 
 /**
+ * Reads the branch-built majors from the built versions.json.
+ *
+ * @param {string} root - dist/ednalite folder.
+ * @returns {Record<string, { branch: string }>} Major (as text) to branch info;
+ *   empty when versions.json is missing or has no branches.
+ */
+function readBuiltBranches(root) {
+  try {
+    const parsed = JSON.parse(readFileSync(join(root, 'versions.json'), 'utf8'));
+    return parsed && typeof parsed.branches === 'object' && parsed.branches !== null ? parsed.branches : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Returns the fix for a major whose files changed without a CACHE_NAME bump.
+ *
+ * @param {number} major - Major version.
+ * @param {string|undefined} branch - The vN-prod branch the major was built from, if any.
+ * @returns {string} The steps to ship the change.
+ */
+function hotfixSteps(major, branch) {
+  return branch
+    ? `On branch ${branch} run "npm run hotfix", commit sw.js with the fix and push ${branch}.`
+    : `On the v${major} branch run "npm run hotfix", commit, tag a new patch version and push the tag.`;
+}
+
+/**
+ * Finds majors that are live but missing from the build.
+ *
+ * @param {number[]} built - Majors in dist/.
+ * @param {string} baseUrl - Site origin.
+ * @param {FetchLike} fetchImpl - fetch or a stand-in.
+ * @returns {Promise<string[]>} One problem per dropped major, or one problem
+ *   when the live versions.json cannot be read; empty when nothing is dropped
+ *   or nothing is live yet (404).
+ * @remarks A deploy replaces every file of the Worker, so a major missing from
+ * dist/ (tag or branch not fetched or not pushed) would go offline.
+ */
+async function droppedMajors(built, baseUrl, fetchImpl) {
+  const url = `${baseUrl}/ednalite/versions.json`;
+  const live = await fetchLive(fetchImpl, url);
+  if (live.status === 404) return [];
+  if (live.status !== 200) return [unreachable(url, live.status)];
+  /** @type {unknown} */
+  let versions;
+  try {
+    versions = JSON.parse(live.bytes.toString('utf8')).versions;
+  } catch {
+    return [`${url} is not valid JSON, so the guard cannot tell which majors are live. Check the live site, then re-run.`];
+  }
+  if (!Array.isArray(versions)) return [];
+  return versions
+    .filter((major) => Number.isInteger(major) && !built.includes(major))
+    .map((major) => `v${major} is live but not in this build: no v${major}-prod branch and no v${major}.*.* tag was found. `
+      + `Push that tag or branch to GitHub (docs/deploy.md), then re-run. Deploying now would take /ednalite/v${major}/ offline.`);
+}
+
+/**
  * Checks one built major against the live site.
  *
  * @param {string} majorDir - dist/ednalite/vN folder.
  * @param {number} major - Major version.
  * @param {string} baseUrl - Site origin.
  * @param {FetchLike} fetchImpl - fetch or a stand-in.
+ * @param {string} [branch] - The vN-prod branch the major was built from, if any.
  * @returns {Promise<{ problem?: string, note?: string }>} At most one problem or note.
  */
-async function checkMajor(majorDir, major, baseUrl, fetchImpl) {
+async function checkMajor(majorDir, major, baseUrl, fetchImpl, branch) {
   const builtCache = CACHE_NAME_RE.exec(readFileSync(join(majorDir, 'sw.js'), 'utf8'))?.[1];
   if (!builtCache) return { problem: `v${major}: built sw.js has no CACHE_NAME; cannot check the cache bump.` };
 
@@ -107,8 +168,7 @@ async function checkMajor(majorDir, major, baseUrl, fetchImpl) {
   if (changed.length === 0) return { note: `v${major}: unchanged.` };
   return {
     problem: `v${major}: ${changed.join(', ')} differ from the live site but CACHE_NAME is still ${builtCache}. `
-      + `Installed apps would keep the old files. On the v${major} branch run "npm run hotfix", commit, `
-      + 'tag a new patch version and push the tag.',
+      + `Installed apps would keep the old files. ${hotfixSteps(major, branch)}`,
   };
 }
 
@@ -118,11 +178,12 @@ async function checkMajor(majorDir, major, baseUrl, fetchImpl) {
  * @param {{ distDir: string, baseUrl: string, fetchImpl?: FetchLike }} options -
  *   distDir: build output (contains ednalite/vN/); baseUrl: live origin, for
  *   example 'https://isru.dev'; fetchImpl: defaults to global fetch.
- * @returns {Promise<GuardResult>} ok is false when any major changed files without a new CACHE_NAME
- *   or the live site could not be read.
+ * @returns {Promise<GuardResult>} ok is false when any major changed files without a new CACHE_NAME,
+ *   a live major is missing from the build, or the live site could not be read.
  * @remarks A major whose live sw.js is 404 is new and always passes, so the
  * first deploy works. Redirects are not followed: a redirect means something
- * (usually Access) is in front of the files.
+ * (usually Access) is in front of the files. The fix text for a branch-built
+ * major (dist/ednalite/versions.json "branches") names its vN-prod branch.
  * @example
  * const result = await checkCacheBump({ distDir: 'dist', baseUrl: 'https://isru.dev' });
  * if (!result.ok) process.exit(1);
@@ -133,8 +194,12 @@ export async function checkCacheBump({ distDir, baseUrl, fetchImpl = fetch }) {
     .filter((entry) => entry.isDirectory() && /^v\d+$/.test(entry.name))
     .map((entry) => Number(entry.name.slice(1)))
     .sort((a, b) => a - b);
-  const results = await Promise.all(majors.map((m) => checkMajor(join(root, `v${m}`), m, baseUrl, fetchImpl)));
-  const problems = results.flatMap((r) => (r.problem ? [r.problem] : []));
+  const branches = readBuiltBranches(root);
+  const [dropped, results] = await Promise.all([
+    droppedMajors(majors, baseUrl, fetchImpl),
+    Promise.all(majors.map((m) => checkMajor(join(root, `v${m}`), m, baseUrl, fetchImpl, branches[String(m)]?.branch))),
+  ]);
+  const problems = [...dropped, ...results.flatMap((r) => (r.problem ? [r.problem] : []))];
   const notes = results.flatMap((r) => (r.note ? [r.note] : []));
   return { ok: problems.length === 0, problems, notes };
 }

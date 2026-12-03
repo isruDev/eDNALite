@@ -1,15 +1,17 @@
-// Builds the isru.dev asset tree (dist/) from release tags. See docs/deploy.md.
+// Builds the isru.dev asset tree (dist/) from vN-prod branches and release
+// tags. See docs/deploy.md.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
-import { listTags, readBlob } from './git-blobs.mjs';
-import { pickMajorTags } from './release-tags.mjs';
+import { listBranchRefs, listTags, readBlob } from './git-blobs.mjs';
+import { pickSources } from './sources.mjs';
 import { precachePaths } from './precache.mjs';
 import { renderHeaders, renderIndexHtml, renderVersionsJson } from './render.mjs';
 
 /**
  * @typedef {Object} BuildResult
- * @property {import('./release-tags.mjs').ReleaseTag[]} majors - The tag each major was built from.
+ * @property {import('./sources.mjs').SiteSource[]} majors - The source each major was built from.
+ * @property {number[]} skipped - Majors below the highest one that had no source and were not built.
  * @property {number} fileCount - Files written under ednalite/vN/ for all majors.
  */
 
@@ -42,48 +44,52 @@ function clearOutDir(outDir, repoDir) {
 }
 
 /**
- * Copies one major's sw.js and every precached file from its tag into outDir/ednalite/vN/.
+ * Copies one major's sw.js and every precached file from its source into outDir/ednalite/vN/.
  *
  * @param {string} repoDir - Repository folder.
- * @param {import('./release-tags.mjs').ReleaseTag} release - The major's tag.
+ * @param {import('./sources.mjs').SiteSource} source - The major's tag or branch.
  * @param {string} outDir - Output folder.
  * @returns {number} Number of files written.
- * @throws {Error} If the tag lacks sw.js or any precached file.
+ * @throws {Error} If the source lacks sw.js or any precached file.
  */
-function buildMajor(repoDir, release, outDir) {
-  const majorDir = join(outDir, 'ednalite', `v${release.major}`);
-  const sw = readBlob(repoDir, release.tag, 'sw.js');
+function buildMajor(repoDir, source, outDir) {
+  const majorDir = join(outDir, 'ednalite', `v${source.major}`);
+  const label = source.kind === 'tag' ? `Tag ${source.label}` : `Branch ${source.label} (${source.commit})`;
+  const sw = readBlob(repoDir, source.ref, 'sw.js', label);
   const paths = [...new Set(['sw.js', ...precachePaths(sw.toString('utf8'))])];
   for (const path of paths) {
-    writeFileDeep(join(majorDir, path), path === 'sw.js' ? sw : readBlob(repoDir, release.tag, path));
+    writeFileDeep(join(majorDir, path), path === 'sw.js' ? sw : readBlob(repoDir, source.ref, path, label));
   }
   return paths.length;
 }
 
 /**
- * Builds the complete isru.dev/ednalite asset tree from the repository's release tags.
+ * Builds the complete isru.dev/ednalite asset tree from vN-prod branches and release tags.
  *
  * @param {{ repoDir: string, outDir: string }} options - repoDir: the git repository
- *   (tags must be fetched); outDir: output folder, deleted and recreated.
- * @returns {BuildResult} The tags used and the number of app files written.
- * @throws {Error} If there are no release tags, a tag lacks a precached file,
- *   or outDir contains the repository.
- * @remarks Output: outDir/_headers, outDir/ednalite/{index.html,versions.json},
- * outDir/ednalite/vN/... for each major. Files come from git objects, so
- * uncommitted changes and the current branch never affect the build.
+ *   (tags and vN-prod branches must be fetched); outDir: output folder, deleted and recreated.
+ * @returns {BuildResult} The source of each major, the skipped majors and the number of app files written.
+ * @throws {Error} If there is no release tag and no vN-prod branch, a source
+ *   lacks a precached file, or outDir contains the repository.
+ * @remarks Per major: origin/vN-prod, else local vN-prod, else the newest
+ * vN.*.* tag (sources.mjs). Output: outDir/_headers,
+ * outDir/ednalite/{index.html,versions.json}, outDir/ednalite/vN/... for each
+ * major. Files come from git objects, so uncommitted changes and the checked-out
+ * branch never affect the build.
  * @example
- * buildSite({ repoDir: '.', outDir: 'dist' }).majors.map((m) => m.tag); // ['v1.1.0', 'v2.0.0']
+ * buildSite({ repoDir: '.', outDir: 'dist' }).majors.map((m) => m.label); // ['v1.1.0', 'v2-prod']
  */
 export function buildSite({ repoDir, outDir }) {
-  const majors = pickMajorTags(listTags(repoDir));
+  const { sources: majors, skipped } = pickSources({ tags: listTags(repoDir), branches: listBranchRefs(repoDir) });
   if (majors.length === 0) {
-    throw new Error('No release tags (vMAJOR.MINOR.PATCH) found. Run "git fetch --tags", or create one: git tag v1.1.0');
+    throw new Error('No release tags (vMAJOR.MINOR.PATCH) or vN-prod branches found. '
+      + 'Run "git fetch --tags origin" and fetch the vN-prod branches, or create one: git tag v1.1.0');
   }
   clearOutDir(outDir, repoDir);
   let fileCount = 0;
-  for (const release of majors) fileCount += buildMajor(repoDir, release, outDir);
+  for (const source of majors) fileCount += buildMajor(repoDir, source, outDir);
   writeFileDeep(join(outDir, 'ednalite', 'index.html'), renderIndexHtml(majors));
   writeFileDeep(join(outDir, 'ednalite', 'versions.json'), renderVersionsJson(majors));
   writeFileDeep(join(outDir, '_headers'), renderHeaders(majors));
-  return { majors, fileCount };
+  return { majors, skipped, fileCount };
 }

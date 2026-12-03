@@ -100,6 +100,37 @@ describe('checkCacheBump', () => {
     expect((await checkCacheBump({ distDir: dist, baseUrl: BASE, fetchImpl })).ok).toBe(true);
   });
 
+  it('tells a branch-built major to run npm run hotfix and push its vN-prod branch', async () => {
+    writeMajor(dist, 2, { 'sw.js': "const CACHE_NAME = 'ednalite-v36';", 'js/app.js': 'new' });
+    writeFileSync(join(dist, 'ednalite', 'versions.json'), JSON.stringify({
+      versions: [1, 2], branches: { 2: { branch: 'v2-prod', commit: 'abc1234', date: '2026-12-03' } },
+    }));
+    const fetchImpl = fakeFetch({
+      [`${BASE}/ednalite/v2/sw.js`]: { status: 200, body: "const CACHE_NAME = 'ednalite-v36';" },
+      [`${BASE}/ednalite/v2/js/app.js`]: { status: 200, body: 'old' },
+    });
+    const result = await checkCacheBump({ distDir: dist, baseUrl: BASE, fetchImpl });
+    expect(result.ok).toBe(false);
+    expect(result.problems.join(' ')).toMatch(/v2: js\/app\.js.*ednalite-v36.*npm run hotfix.*push v2-prod/s);
+    expect(result.problems.join(' ')).not.toMatch(/tag a new patch/);
+  });
+
+  it('fails when a major that is live is missing from the build', async () => {
+    const fetchImpl = fakeFetch({
+      [`${BASE}/ednalite/versions.json`]: { status: 200, body: JSON.stringify({ versions: [1, 2] }) },
+    });
+    const result = await checkCacheBump({ distDir: dist, baseUrl: BASE, fetchImpl });
+    expect(result.ok).toBe(false);
+    expect(result.problems.join(' ')).toMatch(/v2 is live.*not in this build.*v2-prod.*v2\.\*\.\*/s);
+  });
+
+  it('passes when the live versions.json lists only majors the build has', async () => {
+    const fetchImpl = fakeFetch({
+      [`${BASE}/ednalite/versions.json`]: { status: 200, body: JSON.stringify({ versions: [1] }) },
+    });
+    expect((await checkCacheBump({ distDir: dist, baseUrl: BASE, fetchImpl })).ok).toBe(true);
+  });
+
   it('fails with a clear reason when the live site answers with a redirect (Access login)', async () => {
     const fetchImpl = fakeFetch({ [`${BASE}/ednalite/v1/sw.js`]: { status: 302 } });
     const result = await checkCacheBump({ distDir: dist, baseUrl: BASE, fetchImpl });

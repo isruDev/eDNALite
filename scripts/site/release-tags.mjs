@@ -108,7 +108,8 @@ export function pickMajorTags(tags) {
 /**
  * Returns the major the version index opens by default.
  *
- * @param {ReleaseTag[]} majors - Output of pickMajorTags (non-empty).
+ * @param {{ major: number, prerelease: string|null }[]} majors - Output of
+ *   pickMajorTags or pickSources (non-empty). Branch sources count as final.
  * @returns {number} The highest major with a final release, or the highest
  *   major if every major is a prerelease.
  * @example
