@@ -4,7 +4,7 @@
   "description": "Offline-first PWA for logging environmental DNA sample metadata in the field.",
   "start_url": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "theme_color": "#1a5632",
   "background_color": "#ffffff",
   "icons": [

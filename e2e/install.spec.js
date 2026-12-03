@@ -24,6 +24,13 @@ test('the manifest makes the app installable as a standalone app', async ({ page
   expect(manifest.icons.map((icon) => icon.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
 });
 
+test('the installed app is not locked to portrait, so a landscape tablet is not letterboxed', async ({ page, request }) => {
+  await page.goto('/');
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href');
+  const manifest = await (await request.get(new URL(href, page.url()).href)).json();
+  expect(manifest.orientation).toBe('any');
+});
+
 test('index.html carries the iOS home screen tags', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute('content', 'yes');
