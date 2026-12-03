@@ -18,7 +18,7 @@ import { openDB } from 'idb';
 
 /** @typedef {{ title: string, fields: Array<{ name: string, type: 'text' | 'checkbox' }> }} ParsedProject */
 
-const DB_NAME = 'edna-logger';
+const DB_NAME = 'ednalite-m1';
 const DB_VERSION = 1;
 
 /**

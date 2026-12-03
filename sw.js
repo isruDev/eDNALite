@@ -1,4 +1,9 @@
-const CACHE_NAME = 'ednalite-v32';
+// v1 as served at isru.dev/ednalite/v1/. That origin also hosts v2, which uses
+// caches named ednalite-vN, so this build owns only the ednalite-m1- prefix.
+const CACHE_NAME = 'ednalite-m1-1';
+
+/** Prefix of this build's caches. activate deletes only older caches with it. */
+const OWN_CACHE_PREFIX = 'ednalite-m1-';
 
 const PRECACHE_ASSETS = [
   './',
@@ -54,8 +59,8 @@ self.addEventListener('install', (event) => {
 /**
  * Handles the service worker activate event.
  *
- * Deletes all caches whose name does not match CACHE_NAME to remove
- * stale assets from previous versions.
+ * Deletes this build's older caches (names starting with OWN_CACHE_PREFIX)
+ * to remove stale assets. Caches of other apps on the origin are kept.
  *
  * @param {ExtendableEvent} event - The activate lifecycle event.
  * @returns {void}
@@ -65,7 +70,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keyList) =>
       Promise.all(
         keyList
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key !== CACHE_NAME && key.startsWith(OWN_CACHE_PREFIX))
           .map((key) => caches.delete(key))
       )
     )

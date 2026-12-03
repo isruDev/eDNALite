@@ -1,6 +1,6 @@
 {
-  "name": "eDNALite",
-  "short_name": "eDNALite",
+  "name": "eDNALite 1",
+  "short_name": "eDNALite 1",
   "description": "Offline-first PWA for logging environmental DNA sample metadata in the field.",
   "start_url": "./",
   "display": "standalone",
