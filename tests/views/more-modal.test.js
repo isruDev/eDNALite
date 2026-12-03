@@ -18,8 +18,14 @@ vi.mock('../../js/ui.js', () => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../js/views/backup-dialogs.js', () => ({
+  backUpAllData: vi.fn(async () => {}),
+  restoreBackup: vi.fn(async () => {}),
+}));
+
 import { getAllProjects, createProject, createProjectFromSchema } from '../../js/db.js';
 import { pickFile, showToast } from '../../js/ui.js';
+import { backUpAllData, restoreBackup } from '../../js/views/backup-dialogs.js';
 import { templateToJSON } from '../../js/template-share.js';
 import { openMoreModal, closeMoreModal } from '../../js/views/more-modal.js';
 import { resetModalHistory } from '../../js/modal-history.js';
@@ -97,10 +103,16 @@ describe('openMoreModal', () => {
     expect(document.getElementById(labelId)).not.toBeNull();
   });
 
-  it('renders six menu items', () => {
+  it('renders eight menu items', () => {
     openMoreModal();
     const items = document.querySelectorAll('.more-modal-item');
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(8);
+  });
+
+  it('lists Back up all data and Restore backup after Import Template', () => {
+    openMoreModal();
+    const labels = Array.from(document.querySelectorAll('.more-modal-item')).map(el => el.textContent.trim());
+    expect(labels.slice(1, 4)).toEqual(['Import Template', 'Back up all data', 'Restore backup']);
   });
 
   it('menu item labels include Create Sample Project, Settings, Offline Access, and About', () => {
@@ -452,5 +464,33 @@ describe('Import Template menu item', () => {
 
     expect(createProjectFromSchema).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('Back up all data and Restore backup menu items', () => {
+  /**
+   * Taps a menu item by its exact label.
+   *
+   * @param {string} label - Menu item text.
+   * @returns {void}
+   */
+  function tapItem(label) {
+    [...document.querySelectorAll('.more-modal-item')].find((el) => el.textContent.trim() === label).click();
+  }
+
+  it.each([
+    ['Back up all data', backUpAllData],
+    ['Restore backup', restoreBackup],
+  ])('%s closes the menu first, then runs inside the same tap', (label, action) => {
+    /** @type {boolean|null} */
+    let menuOpenDuringAction = null;
+    action.mockImplementation(async () => {
+      menuOpenDuringAction = document.querySelector('.more-modal-backdrop') !== null;
+    });
+    openMoreModal();
+    tapItem(label);
+
+    expect(action).toHaveBeenCalledOnce();
+    expect(menuOpenDuringAction).toBe(false);
   });
 });

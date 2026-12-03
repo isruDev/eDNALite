@@ -6,6 +6,7 @@ import { TEMPLATES } from '../templates.js';
 import { parseTemplateFile, TemplateFileError } from '../template-share.js';
 import { pickFile, showToast } from '../ui.js';
 import { openModalEntry, closeModalEntry, goToRoute } from '../modal-history.js';
+import { backUpAllData, restoreBackup } from './backup-dialogs.js';
 
 /** Selector for the controls the Tab key can reach inside a dialog. */
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
@@ -162,13 +163,26 @@ async function importTemplate() {
 }
 
 /**
+ * One row of the More menu.
+ *
+ * @typedef {Object} MenuItem
+ * @property {string} label - Row text.
+ * @property {string} [route] - Hash route to open.
+ * @property {() => Promise<void>} [action] - Work to run.
+ * @property {boolean} [closeFirst] - Close the menu before the action starts,
+ *   for actions that open dialogs of their own.
+ */
+
+/**
  * Menu rows of the More modal: each has a hash route to open or an action to run.
  *
- * @type {Array<{ label: string, route?: string, action?: () => Promise<void> }>}
+ * @type {MenuItem[]}
  */
 const MENU_ITEMS = [
   { label: 'Create Sample Project',    action: createSampleProject },
   { label: 'Import Template',          action: importTemplate },
+  { label: 'Back up all data',         action: backUpAllData, closeFirst: true },
+  { label: 'Restore backup',           action: restoreBackup, closeFirst: true },
   { label: 'Settings',                 route: '#/settings' },
   { label: 'Offline Access (iOS)',     route: '#/offline/ios' },
   { label: 'Offline Access (Android)', route: '#/offline/android' },
@@ -203,11 +217,13 @@ export function closeMoreModal() {
 /**
  * Builds one menu row.
  *
- * @param {{ label: string, route?: string, action?: () => Promise<void> }} item - Entry of MENU_ITEMS.
+ * @param {MenuItem} item - Entry of MENU_ITEMS.
  * @returns {HTMLLIElement} List item holding the row's button.
  * @remarks The button is disabled while its work runs, so rapid taps run it
  * once. The modal stays open until an action settles, then always closes; a
- * failed action is reported with a toast.
+ * failed action is reported with a toast. A closeFirst action starts after
+ * the modal is closed, still inside the tap, so its own dialogs and file
+ * picker never sit on top of the menu.
  */
 function buildMenuItem(item) {
   const btn = document.createElement('button');
@@ -218,6 +234,7 @@ function buildMenuItem(item) {
     if (btn.disabled) return;
     btn.disabled = true;
     try {
+      if (item.closeFirst) closeMoreModal();
       if (item.action) await item.action();
       else navigateTo(item.route);
     } catch (err) {

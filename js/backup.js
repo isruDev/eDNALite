@@ -300,10 +300,12 @@ export function parseBackupFile(text) {
  * Writes "1 project" or "2 projects".
  *
  * @param {number} count - How many.
- * @param {string} noun - Singular noun.
+ * @param {string} noun - Singular noun that takes an "s" in the plural.
  * @returns {string} Count and noun, plural unless the count is 1.
+ * @example
+ * plural(2, 'sample'); // '2 samples'
  */
-function plural(count, noun) {
+export function plural(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 

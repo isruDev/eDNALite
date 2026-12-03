@@ -1,0 +1,274 @@
+// js/views/backup-dialogs.js
+// More > Back up all data and More > Restore backup: the dialogs around the
+// backup file (js/backup.js) and the restore transaction (js/db.js).
+import { getAllRecords, planRestore, restoreRecords } from '../db.js';
+import { buildBackup, parseBackupFile, restoreSummary, plural, BackupFileError } from '../backup.js';
+import { pickFile, showToast } from '../ui.js';
+import { shareOrDownloadFile, SHARE_OUTCOME } from '../file-share.js';
+import { goToRoute } from '../modal-history.js';
+import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
+import { showChoiceDialog } from './choice-dialog.js';
+
+/** The one line iOS users see before a restore. */
+export const IOS_RESTORE_NOTE = 'On iPhone and iPad, restore inside the installed app, not in Safari: they do not share storage.';
+
+/** Line under a restore summary: what a restore never does. */
+const RESTORE_RULE = 'Nothing on this phone is deleted. A record is replaced only when the backup copy is newer.';
+
+/** Route patterns of the home screen (js/app.js ROUTES). */
+const HOME_HASH = /^#?\/?$/;
+
+/**
+ * Tells whether the app runs on an iPhone, iPod, or iPad.
+ *
+ * @param {{ userAgent: string, platform?: string, maxTouchPoints?: number }} [nav] - The navigator to read. Defaults to the browser's.
+ * @returns {boolean} True on iOS and iPadOS. iPadOS reports a Mac user agent,
+ *   so a "MacIntel" platform with a touch screen counts as an iPad.
+ * @example
+ * if (isIOSDevice()) details.push(IOS_RESTORE_NOTE);
+ */
+export function isIOSDevice(nav = navigator) {
+  if (/iPhone|iPad|iPod/.test(nav.userAgent)) return true;
+  return nav.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1;
+}
+
+/**
+ * Writes the photo line of the backup dialog.
+ *
+ * @param {number} photos - Samples that name a photo file.
+ * @returns {string} Plain sentence that the photos are not in the file.
+ */
+function photosLeftOutLine(photos) {
+  return photos === 1
+    ? 'This file has no photos. 1 sample has a photo: copy that picture from this phone yourself.'
+    : `This file has no photos. ${photos} samples have a photo: copy those pictures from this phone yourself.`;
+}
+
+/**
+ * Result of one tap on Save backup file.
+ *
+ * @typedef {{ outcome: import('../file-share.js').SHARE_OUTCOME }|{ failed: true }} SaveAttempt
+ */
+
+/**
+ * Hands the backup file to the share sheet, or downloads it.
+ *
+ * @param {File} file - The backup file.
+ * @returns {Promise<SaveAttempt>} What happened to the file. Never rejects:
+ *   a failure is logged and returned as failed, so the dialog can ask again.
+ */
+async function attemptBackupSave(file) {
+  try {
+    return { outcome: await shareOrDownloadFile(file) };
+  } catch (err) {
+    console.error('Backup save error:', err);
+    return { failed: true };
+  }
+}
+
+/**
+ * Reports a backup that could not be made, with one Try again button.
+ *
+ * @returns {Promise<void>} Resolves when the dialog closes (after a retry, when that one ends).
+ */
+async function reportBackupNotMade() {
+  await showChoiceDialog({
+    title: 'Backup not made',
+    message: 'The app could not read its data. Tap Try again. If it fails again, close and reopen the app.',
+    dismissValue: 'close',
+    choices: [
+      { label: 'Try again', value: 'retry', primary: true, run: () => backUpAllData() },
+      { label: 'Close', value: 'close' },
+    ],
+  });
+}
+
+/**
+ * Backs up every project and sample to one file: a dialog says what goes in
+ * it (and that photos do not), then Save backup file hands the file to the
+ * share sheet, or downloads it.
+ *
+ * @returns {Promise<void>} Resolves when the file is handed over, or the user cancels.
+ * @remarks Never rejects: every failure ends in a dialog with one main
+ * recovery button. The share starts inside the tap on Save backup file, which
+ * gives the share sheet the fresh user activation iOS needs. A closed share
+ * screen or a failed save is NOT a backup: the dialog comes back as "Backup
+ * not saved yet". A share the phone refused is downloaded and reported with
+ * the Saved to Downloads dialog.
+ * @example
+ * menuButton.onclick = () => backUpAllData();
+ */
+export async function backUpAllData() {
+  let records;
+  try {
+    records = await getAllRecords();
+  } catch (err) {
+    console.error('Backup read error:', err);
+    await reportBackupNotMade();
+    return;
+  }
+  if (records.projects.length === 0) {
+    showToast('Nothing to back up yet: there are no projects on this phone.', 'warning');
+    return;
+  }
+
+  const backup = buildBackup(records, new Date());
+  const file = new File([backup.text], backup.fileName, { type: 'application/json' });
+  const details = backup.photosLeftOut > 0 ? [photosLeftOutLine(backup.photosLeftOut)] : [];
+  let title = 'Back up all data';
+  let message = `${plural(backup.projectCount, 'project')} and ${plural(backup.sampleCount, 'sample')} go into one file. `
+    + 'Save it somewhere off this phone, for example send it to your email.';
+
+  for (;;) {
+    /** @type {{ value: 'save'|'cancel', result?: SaveAttempt }} */
+    const { value, result } = await showChoiceDialog({
+      title,
+      fileName: file.name,
+      message,
+      details,
+      dismissValue: 'cancel',
+      choices: [
+        { label: 'Save backup file', value: 'save', primary: true, run: () => attemptBackupSave(file) },
+        { label: 'Cancel', value: 'cancel' },
+      ],
+    });
+    if (value === 'cancel' || !result) return;
+    if ('outcome' in result && result.outcome !== SHARE_OUTCOME.DISMISSED) {
+      if (result.outcome === SHARE_OUTCOME.SHARED) showToast(`Backup sent: ${file.name}`);
+      await reportHandover(result.outcome, file.name, { refusedMessage: IN_DOWNLOADS_MESSAGE });
+      return;
+    }
+    title = 'Backup not saved yet';
+    message = 'outcome' in result
+      ? 'The share screen closed before the file was sent. Tap Save backup file to try again.'
+      : 'The phone could not save the file. Check the free storage on this phone, then tap Save backup file.';
+  }
+}
+
+/**
+ * Shows the project list, so restored projects appear.
+ *
+ * @returns {Promise<void>}
+ * @remarks On the home screen the list is drawn again in place (setting the
+ * same hash fires no route change); on any other screen the app goes home.
+ */
+async function showProjectList() {
+  if (HOME_HASH.test(window.location.hash)) {
+    const { renderHome } = await import('./home.js');
+    await renderHome();
+    return;
+  }
+  goToRoute('#/');
+}
+
+/**
+ * Reports a picked file that cannot be restored, with Pick another file as
+ * the main button.
+ *
+ * @param {string} fileName - Name of the picked file.
+ * @param {string} message - What is wrong and what to do.
+ * @returns {Promise<void>} Resolves when the dialog closes (after a new pick, when that restore ends).
+ */
+async function reportUnusableFile(fileName, message) {
+  await showChoiceDialog({
+    title: 'Cannot restore this file',
+    fileName,
+    message,
+    dismissValue: 'close',
+    choices: [
+      { label: 'Pick another file', value: 'pick', primary: true, run: () => restoreBackup() },
+      { label: 'Close', value: 'close' },
+    ],
+  });
+}
+
+/**
+ * Asks before restoring checked records, then restores them in one transaction.
+ *
+ * @param {string} fileName - Name of the picked file.
+ * @param {import('../backup.js').BackupRecords} records - Records from parseBackupFile.
+ * @returns {Promise<void>} Resolves when the restore is done, cancelled, or reported as failed.
+ * @remarks Never rejects. A failed check or write changes nothing (one
+ * transaction) and ends in a dialog whose Try again runs this again.
+ */
+async function confirmAndRestore(fileName, records) {
+  try {
+    const counts = await planRestore(records);
+    const summary = restoreSummary({ projects: records.projects.length, samples: records.samples.length }, counts);
+    const iosLine = isIOSDevice() ? [IOS_RESTORE_NOTE] : [];
+    if (counts.added === 0 && counts.replaced === 0) {
+      await showChoiceDialog({
+        title: 'Nothing to restore',
+        fileName,
+        message: summary,
+        details: ['Everything in this backup is already on this phone.'],
+        dismissValue: 'done',
+        choices: [{ label: 'Done', value: 'done', primary: true }],
+      });
+      return;
+    }
+    const { value } = await showChoiceDialog({
+      title: 'Restore this backup?',
+      fileName,
+      message: summary,
+      details: [RESTORE_RULE, ...iosLine],
+      dismissValue: 'cancel',
+      choices: [
+        { label: 'Restore', value: 'restore', primary: true },
+        { label: 'Cancel', value: 'cancel' },
+      ],
+    });
+    if (value !== 'restore') return;
+    const done = await restoreRecords(records);
+    showToast(`Backup restored: ${done.added} new, ${done.replaced} replaced.`);
+    await showProjectList();
+  } catch (err) {
+    console.error('Restore error:', err);
+    await showChoiceDialog({
+      title: 'Restore failed',
+      fileName,
+      message: 'Nothing was changed. Check the free storage on this phone, then tap Try again.',
+      dismissValue: 'close',
+      choices: [
+        { label: 'Try again', value: 'retry', primary: true, run: () => confirmAndRestore(fileName, records) },
+        { label: 'Close', value: 'close' },
+      ],
+    });
+  }
+}
+
+/**
+ * Lets the user pick a backup file, checks all of it, shows what a restore
+ * will do, and restores it after a tap on Restore.
+ *
+ * @returns {Promise<void>} Resolves when the restore is done, cancelled, or
+ *   reported, or when the picker is cancelled.
+ * @remarks pickFile runs first, inside the tap, so the picker opens. The
+ * whole file is checked before anything is written; a damaged or foreign
+ * file changes nothing and ends in a dialog with Pick another file. Restore
+ * only adds: it never deletes, and a stored record is replaced only when the
+ * backup copy is newer.
+ * @example
+ * menuButton.onclick = () => restoreBackup();
+ */
+export async function restoreBackup() {
+  const file = await pickFile('.json,application/json');
+  if (!file) return;
+  let text;
+  try {
+    text = await file.text();
+  } catch (err) {
+    console.error('Backup read error:', err);
+    await reportUnusableFile(file.name, 'The phone could not read this file. Pick it again, or pick another copy.');
+    return;
+  }
+  let records;
+  try {
+    records = parseBackupFile(text);
+  } catch (err) {
+    if (!(err instanceof BackupFileError)) throw err;
+    await reportUnusableFile(file.name, err.message);
+    return;
+  }
+  await confirmAndRestore(file.name, records);
+}
