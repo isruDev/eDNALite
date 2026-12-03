@@ -4,6 +4,7 @@
 // browser Back, the header's home tap, a More menu entry).
 import { showChoiceDialog } from './choice-dialog.js';
 import { registerUnsavedInputCheck, hasUnsavedInput, markInputSaved } from '../unsaved-input.js';
+import { saveDraft, readDraft, clearDraft } from '../form-draft.js';
 
 /**
  * A form that must not be left silently.
@@ -16,6 +17,7 @@ import { registerUnsavedInputCheck, hasUnsavedInput, markInputSaved } from '../u
  * @property {() => void} discard - Drops the draft and the form's state.
  * @property {string} title - Question, e.g. 'Discard this sample?'.
  * @property {string} message - What is lost, e.g. 'Your entries will be lost.'.
+ * @property {() => void} [stop] - Called once when the guard is released.
  */
 
 /**
@@ -49,9 +51,129 @@ export function guardForm(guard) {
  */
 export function releaseForm(guard) {
   if (!current || (guard && current.guard !== guard)) return;
-  const { unregister } = current;
+  const { unregister, guard: released } = current;
   current = null;
+  released.stop?.();
   unregister();
+}
+
+/**
+ * A stored draft of a guarded form.
+ *
+ * @typedef {object} FormDraft
+ * @property {unknown} state - The form's entries when the draft was stored.
+ * @property {unknown} baseline - What the form showed when it first opened.
+ */
+
+/**
+ * What a view gets back from guardFormState.
+ *
+ * @typedef {object} GuardedForm
+ * @property {() => void} persist - Stores the draft now. For a change that no
+ *   input, change, or click event reports (a photo back from the camera).
+ * @property {() => void} saved - Call after a successful save, before
+ *   navigating: drops the draft and the guard.
+ */
+
+/**
+ * Guards a form whose entries can be read as plain data, and keeps a draft of
+ * them for the current route while the form is shown.
+ *
+ * @param {object} options - The form.
+ * @param {HTMLElement} options.root - Element holding the form's controls and
+ *   buttons. Its input, change, and click events update the draft.
+ * @param {() => unknown} options.read - Returns the form's entries as
+ *   JSON-serialisable data.
+ * @param {unknown} options.baseline - What read() returned when the form
+ *   first opened (from the draft when the form was restored).
+ * @param {string} options.title - Question asked on leave.
+ * @param {string} options.message - What is lost.
+ * @returns {GuardedForm} Handles for an unreported change and for a save.
+ * @remarks The draft is stored even while nothing has changed, so a page
+ * reload (Chrome recreates the installed app on a dark/light switch; the
+ * update flow reloads a form with no changes) reopens the same form. The form
+ * counts as unsaved only while read() differs from the baseline. The draft is
+ * also stored on pagehide and when the page is hidden.
+ * @example
+ * const guarded = guardFormState({ root: view, read, baseline: draft?.baseline ?? read(), title, message });
+ * // after the record is stored:
+ * guarded.saved();
+ */
+export function guardFormState({ root, read, baseline, title, message }) {
+  const hash = window.location.hash;
+  const baselineJson = JSON.stringify(baseline);
+
+  /** @type {FormGuard} */
+  const guard = {
+    title,
+    message,
+    check: () => JSON.stringify(read()) !== baselineJson,
+    saveDraft: () => saveDraft(hash, { state: read(), baseline }),
+    discard: () => clearDraft(hash),
+  };
+
+  /**
+   * Stores the draft while this form is the guarded one.
+   *
+   * @returns {void}
+   */
+  const persist = () => {
+    if (current?.guard === guard) guard.saveDraft();
+  };
+
+  /**
+   * Stores the draft after the event's own handlers have run.
+   *
+   * @returns {void}
+   */
+  const persistSoon = () => { setTimeout(persist, 0); };
+
+  /**
+   * Stores the draft when the page is hidden (app switch, camera, reload).
+   *
+   * @returns {void}
+   */
+  const persistIfHidden = () => {
+    if (document.visibilityState === 'hidden') persist();
+  };
+
+  const events = ['input', 'change', 'click'];
+  events.forEach((type) => root.addEventListener(type, persistSoon));
+  window.addEventListener('pagehide', persist);
+  document.addEventListener('visibilitychange', persistIfHidden);
+  guard.stop = () => {
+    events.forEach((type) => root.removeEventListener(type, persistSoon));
+    window.removeEventListener('pagehide', persist);
+    document.removeEventListener('visibilitychange', persistIfHidden);
+  };
+
+  guardForm(guard);
+  persist();
+  return {
+    persist,
+    saved: () => {
+      releaseForm(guard);
+      clearDraft(hash);
+      markInputSaved();
+    },
+  };
+}
+
+/**
+ * Reads the draft stored for the form at the current route.
+ *
+ * @returns {FormDraft|null} The draft, or null when there is none or it is
+ *   damaged (not an object with state and baseline).
+ * @remarks The draft comes from storage: the view must still check each value
+ * it restores.
+ * @example
+ * const draft = readFormDraft();
+ * if (draft) restore(draft.state);
+ */
+export function readFormDraft() {
+  const data = readDraft(window.location.hash);
+  if (!data || typeof data !== 'object' || !('state' in data) || !('baseline' in data)) return null;
+  return { state: data.state, baseline: data.baseline };
 }
 
 /**

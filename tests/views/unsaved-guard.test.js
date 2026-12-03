@@ -13,7 +13,8 @@ vi.mock('../../js/ui.js', () => ({
   pickFile: vi.fn(),
 }));
 
-import { guardForm, releaseForm, confirmLeave, allowRouteChange } from '../../js/views/unsaved-guard.js';
+import { guardForm, releaseForm, confirmLeave, allowRouteChange, guardFormState, readFormDraft } from '../../js/views/unsaved-guard.js';
+import { saveDraft } from '../../js/form-draft.js';
 import { hasUnsavedInput } from '../../js/unsaved-input.js';
 
 /**
@@ -162,5 +163,117 @@ describe('allowRouteChange (Android Back, browser Back, header tap)', () => {
     await answer('Discard');
     await leaving;
     expect(current.discard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('guardFormState (a form whose state is plain data)', () => {
+  /**
+   * Builds a form root with one text input and a state reader.
+   *
+   * @param {string} [value=''] - Starting value of the input.
+   * @returns {{ root: HTMLFormElement, input: HTMLInputElement, read: () => { name: string } }} The form parts.
+   */
+  function buildForm(value = '') {
+    document.body.innerHTML = '<form id="f"><input id="name"></form>';
+    const root = /** @type {HTMLFormElement} */ (document.getElementById('f'));
+    const input = /** @type {HTMLInputElement} */ (document.getElementById('name'));
+    input.value = value;
+    return { root, input, read: () => ({ name: input.value }) };
+  }
+
+  /**
+   * Guards a built form with the sample question.
+   *
+   * @param {ReturnType<typeof buildForm>} form - The form parts.
+   * @returns {ReturnType<typeof guardFormState>} The guarded form handle.
+   */
+  function guardBuilt(form) {
+    return guardFormState({
+      root: form.root,
+      read: form.read,
+      baseline: form.read(),
+      title: 'Discard this sample?',
+      message: 'Your entries will be lost.',
+    });
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('stores a draft at once, so a reload of an untouched form brings it back', () => {
+    guardBuilt(buildForm('Lake'));
+    expect(readFormDraft()).toEqual({ state: { name: 'Lake' }, baseline: { name: 'Lake' } });
+  });
+
+  it('counts the form as unsaved only while its state differs from the baseline', () => {
+    const form = buildForm('');
+    guardBuilt(form);
+    expect(hasUnsavedInput()).toBe(false);
+    form.input.value = 'Pond';
+    expect(hasUnsavedInput()).toBe(true);
+    form.input.value = '';
+    expect(hasUnsavedInput()).toBe(false);
+  });
+
+  it('typing updates the draft', async () => {
+    const form = buildForm('');
+    guardBuilt(form);
+    form.input.value = 'Pond';
+    form.input.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(readFormDraft()).toEqual({ state: { name: 'Pond' }, baseline: { name: '' } }));
+  });
+
+  it('a page hide (app reload or switch) updates the draft', () => {
+    const form = buildForm('');
+    guardBuilt(form);
+    form.input.value = 'Creek';
+    window.dispatchEvent(new Event('pagehide'));
+    expect(readFormDraft()).toEqual({ state: { name: 'Creek' }, baseline: { name: '' } });
+  });
+
+  it('persist() stores a change that no event reports (a new photo)', () => {
+    const form = buildForm('');
+    const guarded = guardBuilt(form);
+    form.input.value = 'Bay';
+    guarded.persist();
+    expect(readFormDraft()).toEqual({ state: { name: 'Bay' }, baseline: { name: '' } });
+  });
+
+  it('saved() drops the draft and the guard; later events store nothing', async () => {
+    const form = buildForm('');
+    const guarded = guardBuilt(form);
+    form.input.value = 'Pond';
+    guarded.saved();
+    expect(readFormDraft()).toBeNull();
+    expect(hasUnsavedInput()).toBe(false);
+    form.input.dispatchEvent(new Event('input', { bubbles: true }));
+    window.dispatchEvent(new Event('pagehide'));
+    await new Promise((r) => setTimeout(r, 5));
+    expect(readFormDraft()).toBeNull();
+  });
+
+  it('Discard drops the draft', async () => {
+    const form = buildForm('');
+    guardBuilt(form);
+    form.input.value = 'Pond';
+    const leaving = confirmLeave();
+    await answer('Discard');
+    await expect(leaving).resolves.toBe(true);
+    expect(readFormDraft()).toBeNull();
+  });
+
+  it('leaving an untouched form drops its draft without asking', async () => {
+    guardBuilt(buildForm('Lake'));
+    await expect(confirmLeave()).resolves.toBe(true);
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(readFormDraft()).toBeNull();
+  });
+
+  it('readFormDraft ignores a damaged draft', () => {
+    saveDraft(window.location.hash, 'not an object');
+    expect(readFormDraft()).toBeNull();
+    saveDraft(window.location.hash, { state: { name: 'x' } });
+    expect(readFormDraft()).toBeNull();
   });
 });
