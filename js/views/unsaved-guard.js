@@ -5,6 +5,7 @@
 import { showChoiceDialog } from './choice-dialog.js';
 import { registerUnsavedInputCheck, hasUnsavedInput, markInputSaved } from '../unsaved-input.js';
 import { saveDraft, readDraft, clearDraft } from '../form-draft.js';
+import { goToRoute } from '../modal-history.js';
 
 /**
  * A form that must not be left silently.
@@ -21,9 +22,11 @@ import { saveDraft, readDraft, clearDraft } from '../form-draft.js';
  */
 
 /**
- * The guarded form, the route it is shown at, and its unregister function.
+ * The guarded form, the route it is shown at, its unregister function, and
+ * whether the user chose to leave it (Discard on the form's own button; the
+ * guard then waits for the route change).
  *
- * @type {{ guard: FormGuard, hash: string, unregister: () => void }|null}
+ * @type {{ guard: FormGuard, hash: string, unregister: () => void, leaving: boolean }|null}
  */
 let current = null;
 
@@ -37,7 +40,7 @@ let current = null;
  */
 export function guardForm(guard) {
   releaseForm();
-  current = { guard, hash: window.location.hash, unregister: registerUnsavedInputCheck(guard.check) };
+  current = { guard, hash: window.location.hash, unregister: registerUnsavedInputCheck(guard.check), leaving: false };
 }
 
 /**
@@ -118,7 +121,7 @@ export function guardFormState({ root, read, baseline, title, message }) {
    * @returns {void}
    */
   const persist = () => {
-    if (current?.guard === guard) guard.saveDraft();
+    if (current?.guard === guard && !current.leaving) guard.saveDraft();
   };
 
   /**
@@ -216,15 +219,19 @@ async function askDiscard(guard) {
  * Called by a form's Back or Cancel button before it navigates away.
  *
  * @returns {Promise<boolean>} True when the form may be left: nothing is
- *   guarded, nothing is unsaved, or the user tapped Discard (the form is then
- *   dropped). False for Keep editing.
+ *   guarded, nothing is unsaved, or the user tapped Discard (the draft is then
+ *   dropped). False for Keep editing. On true the caller must navigate.
+ * @remarks The guard stays until the route changes (allowRouteChange then
+ * releases it without asking): released earlier, a waiting app update would
+ * reload the page at the form's route instead of the route the user chose.
  * @example
  * cancelBtn.onclick = async () => { if (await confirmLeave()) navigate('#/'); };
  */
 export async function confirmLeave() {
-  if (!current) return true;
+  if (!current || current.leaving) return true;
   if (hasUnsavedInput() && !(await askDiscard(current.guard))) return false;
-  discardCurrent();
+  current.leaving = true;
+  current.guard.discard();
   return true;
 }
 
@@ -241,11 +248,13 @@ export async function confirmLeave() {
  */
 export async function allowRouteChange() {
   if (!current || window.location.hash === current.hash) return true;
-  const { guard, hash } = current;
-  if (hasUnsavedInput()) {
+  const { guard, hash, leaving } = current;
+  if (!leaving && hasUnsavedInput()) {
     guard.saveDraft();
     if (!(await askDiscard(guard))) {
-      window.location.hash = hash;
+      // The dialog's close queues a step back over its own history entry;
+      // goToRoute opens the form route after that step, not before it.
+      goToRoute(hash);
       return false;
     }
   }

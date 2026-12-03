@@ -13,7 +13,22 @@ vi.mock('../../js/ui.js', () => ({
   pickFile: vi.fn(),
 }));
 
+vi.mock('../../js/modal-history.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    /**
+     * Records the route and opens it at once, as when no history work is queued.
+     *
+     * @param {string} hash - Target hash.
+     * @returns {void}
+     */
+    goToRoute: vi.fn((hash) => { window.location.hash = hash; }),
+  };
+});
+
 import { guardForm, releaseForm, confirmLeave, allowRouteChange, guardFormState, readFormDraft } from '../../js/views/unsaved-guard.js';
+import { goToRoute } from '../../js/modal-history.js';
 import { saveDraft } from '../../js/form-draft.js';
 import { hasUnsavedInput } from '../../js/unsaved-input.js';
 
@@ -105,6 +120,42 @@ describe('confirmLeave', () => {
   });
 });
 
+describe('Discard on the form button, then the route change', () => {
+  it('the form counts as unsaved until the route changes, so an update reload lands on the new route', async () => {
+    const guard = formGuard(true);
+    guardForm(guard);
+    const leaving = confirmLeave();
+    await answer('Discard');
+    await expect(leaving).resolves.toBe(true);
+    expect(guard.discard).toHaveBeenCalledTimes(1);
+    expect(hasUnsavedInput()).toBe(true);
+
+    window.location.hash = '#/project/p1';
+    await expect(allowRouteChange()).resolves.toBe(true);
+    expect(document.querySelectorAll('.modal-dialog')).toHaveLength(0);
+    expect(hasUnsavedInput()).toBe(false);
+  });
+
+  it('a page hide after Discard stores no draft', async () => {
+    localStorage.clear();
+    document.body.innerHTML = '<form id="f"><input id="name"></form>';
+    const input = /** @type {HTMLInputElement} */ (document.getElementById('name'));
+    guardFormState({
+      root: document.getElementById('f'),
+      read: () => ({ name: input.value }),
+      baseline: { name: '' },
+      title: 'Discard this sample?',
+      message: 'Your entries will be lost.',
+    });
+    input.value = 'Pond';
+    const leaving = confirmLeave();
+    await answer('Discard');
+    await leaving;
+    window.dispatchEvent(new Event('pagehide'));
+    expect(readFormDraft()).toBeNull();
+  });
+});
+
 describe('the shared unsaved-input registry', () => {
   it('counts a guarded form with unsaved input until the form is released', () => {
     const guard = formGuard(true);
@@ -131,6 +182,15 @@ describe('allowRouteChange (Android Back, browser Back, header tap)', () => {
     await expect(allowed).resolves.toBe(false);
     expect(guard.saveDraft).toHaveBeenCalled();
     expect(window.location.hash).toBe('#/project/p1/scan');
+  });
+
+  it('Keep editing returns through goToRoute, after the dialog removes its own history entry', async () => {
+    guardForm(formGuard(true));
+    window.location.hash = '#/project/p1';
+    const allowed = allowRouteChange();
+    await answer('Keep editing');
+    await allowed;
+    expect(goToRoute).toHaveBeenCalledWith('#/project/p1/scan');
   });
 
   it('Discard lets the new route render and drops the form', async () => {

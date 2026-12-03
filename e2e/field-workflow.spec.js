@@ -517,11 +517,12 @@ test.describe('Edit and delete', () => {
     await expect(detailValue(page, 'Site Name')).toHaveText('North Bank');
     await expect(page.locator('#edit-history')).toHaveCount(0);
 
-    // Back leaves the edit form without saving.
+    // Back asks first; Discard leaves the edit form without saving.
     await page.click('#edit-sample-btn');
     const editFields = page.locator('#edit-metadata-fields');
     await editFields.getByLabel('Site Name').fill('Discarded');
     await page.locator('[data-view="sample-edit"] .btn-back').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
     await expect(detailValue(page, 'Site Name')).toHaveText('North Bank');
 
     await page.click('#edit-sample-btn');

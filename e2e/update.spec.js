@@ -105,6 +105,7 @@ test('leaving a form with typed input lets the waiting update reload by itself',
   await expect(page.locator('#update-banner')).toBeVisible({ timeout: 15000 });
 
   await page.click('#form-back-btn');
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
 
   await expect(page.locator('#app-title')).toHaveText(NEW_TITLE, { timeout: 15000 });
   await expect(page.locator('#new-project-btn')).toBeVisible();
