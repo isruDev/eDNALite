@@ -209,6 +209,38 @@ export function seedBackupStatus(samples, storage = localStorage) {
 }
 
 /**
+ * Raises the stored count to the samples in the database that were saved
+ * after the last backup, when the stored count is lower.
+ *
+ * @param {Array<{ createdAt?: unknown }>} samples - Every sample in the database.
+ * @param {KeyValueStore} [storage=localStorage] - Where the status is stored.
+ * @returns {BackupStatus} The status after the catch-up (stored only when it changed).
+ * @remarks Chromium writes localStorage to disk some seconds after a change;
+ * IndexedDB is written when its transaction completes. When Android kills the
+ * browser inside that delay, a saved sample stays in the database but its
+ * count (recordNewSample) is lost. The database is the record of truth, so
+ * the count is caught up from it once per app session. With no backup yet,
+ * every sample counts. The count never goes down here: deleted samples stay
+ * counted until the next backup, as with recordNewSample.
+ * @example
+ * catchUpBackupStatus((await getAllRecords()).samples);
+ */
+export function catchUpBackupStatus(samples, storage = localStorage) {
+  const status = readBackupStatus(storage);
+  const since = status.lastBackupAt === null ? null : Date.parse(status.lastBackupAt);
+  const notBackedUp = since === null
+    ? samples
+    : samples.filter((s) => isTime(s.createdAt) && Date.parse(s.createdAt) > since);
+  if (notBackedUp.length <= status.samplesNotBackedUp) return status;
+  const times = notBackedUp.map((s) => s.createdAt).filter(isTime);
+  if (status.oldestNotBackedUpAt) times.push(status.oldestNotBackedUpAt);
+  const oldest = times.length > 0
+    ? times.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a))
+    : null;
+  return updateStatus((s) => ({ ...s, samplesNotBackedUp: notBackedUp.length, oldestNotBackedUpAt: oldest }), storage);
+}
+
+/**
  * Counts one new sample that is not in a backup yet.
  *
  * @param {Date} now - When it was saved.

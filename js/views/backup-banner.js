@@ -6,7 +6,7 @@
 import { getAllRecords, requestPersistentStorage } from '../db.js';
 import { createElement } from '../ui.js';
 import {
-  hasBackupStatus, readBackupStatus, seedBackupStatus, recordNewSample, recordDismissal,
+  hasBackupStatus, readBackupStatus, seedBackupStatus, catchUpBackupStatus, recordNewSample, recordDismissal,
   saveDismissals, warningLevels, settleDismissals, pickWarning,
 } from '../backup-status.js';
 import { isStoragePersisted, estimateFreeBytes } from '../storage-health.js';
@@ -33,6 +33,9 @@ let refreshSeq = 0;
 /** True once persistence was asked for again after a saved sample in this session. */
 let askedAfterSave = false;
 
+/** True once the backup status was checked against the database in this session. */
+let checkedAgainstDatabase = false;
+
 /**
  * Resets the module's session state.
  *
@@ -44,6 +47,7 @@ let askedAfterSave = false;
 export function resetBackupBannerState() {
   refreshSeq = 0;
   askedAfterSave = false;
+  checkedAgainstDatabase = false;
 }
 
 /**
@@ -57,17 +61,24 @@ function removeBanner(doc) {
 }
 
 /**
- * Stores the first backup status from the samples already on the phone.
+ * Checks the backup status against the samples in the database, once per
+ * app session: stores the first status on first use, and otherwise counts
+ * saved samples whose count was lost (catchUpBackupStatus).
  *
  * @param {import('../backup-status.js').KeyValueStore} storage - Where the status is stored.
  * @returns {Promise<void>} Never rejects: when the database cannot be read,
  *   nothing is stored and the next refresh tries again.
+ * @remarks Once per session is enough: a count is lost only when the app is
+ * killed before the browser writes localStorage to disk, and the next start
+ * is a new session.
  */
-async function seedOnce(storage) {
-  if (hasBackupStatus(storage)) return;
+async function checkAgainstDatabaseOnce(storage) {
+  if (checkedAgainstDatabase) return;
   try {
     const { samples } = await getAllRecords();
-    seedBackupStatus(samples, storage);
+    if (hasBackupStatus(storage)) catchUpBackupStatus(samples, storage);
+    else seedBackupStatus(samples, storage);
+    checkedAgainstDatabase = true;
   } catch (err) {
     console.warn('Backup banner: could not count stored samples:', err);
   }
@@ -126,7 +137,7 @@ export async function refreshBackupBanner(deps = {}) {
   const full = { nav: navigator, storage: localStorage, doc: document, ...deps };
   const seq = ++refreshSeq;
   try {
-    await seedOnce(full.storage);
+    await checkAgainstDatabaseOnce(full.storage);
     const [persisted, freeBytes] = await Promise.all([isStoragePersisted(full.nav), estimateFreeBytes(full.nav)]);
     if (seq !== refreshSeq) return;
     const now = new Date();

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   REMIND_AFTER_SAMPLES, REMIND_AFTER_DAYS, LOW_SPACE_BYTES, VERY_LOW_SPACE_BYTES, BACKUP_STATUS_KEY,
   readBackupStatus, hasBackupStatus, seedBackupStatus, recordBackup, recordNewSample, recordDismissal,
-  warningLevels, settleDismissals, pickWarning,
+  warningLevels, settleDismissals, pickWarning, catchUpBackupStatus,
 } from '../js/backup-status.js';
 
 const MB = 1024 * 1024;
@@ -77,6 +77,35 @@ describe('stored backup status', () => {
   it('a dismissal stores the level that was dismissed', () => {
     recordDismissal({ reason: 'reminder', level: 2 });
     expect(readBackupStatus().dismissed).toEqual({ reminder: 2 });
+  });
+
+  it('catch-up counts a saved sample whose count was lost (app killed before the browser wrote localStorage)', () => {
+    recordBackup(new Date('2026-12-01T00:00:00.000Z'));
+    recordNewSample(new Date('2026-12-02T10:00:00.000Z'));
+    const samples = [
+      { createdAt: '2026-11-30T10:00:00.000Z' },
+      { createdAt: '2026-12-02T10:00:00.000Z' },
+      { createdAt: '2026-12-02T11:00:00.000Z' },
+    ];
+    const caught = catchUpBackupStatus(samples);
+    expect(caught.samplesNotBackedUp).toBe(2);
+    expect(caught.oldestNotBackedUpAt).toBe('2026-12-02T10:00:00.000Z');
+    expect(readBackupStatus()).toEqual(caught);
+  });
+
+  it('catch-up with no backup yet counts every sample, and keeps an older oldest time', () => {
+    recordNewSample(new Date('2026-11-01T10:00:00.000Z'));
+    catchUpBackupStatus([{ createdAt: '2026-11-20T10:00:00.000Z' }, {}, { createdAt: '2026-11-21T10:00:00.000Z' }]);
+    expect(readBackupStatus()).toEqual(status({ samplesNotBackedUp: 3, oldestNotBackedUpAt: '2026-11-01T10:00:00.000Z' }));
+  });
+
+  it('catch-up never lowers the count (deleted samples stay counted) and keeps dismissals', () => {
+    recordNewSample(new Date('2026-12-02T10:00:00.000Z'));
+    recordNewSample(new Date('2026-12-02T11:00:00.000Z'));
+    recordDismissal({ reason: 'not-persistent', level: 1 });
+    const before = readBackupStatus();
+    expect(catchUpBackupStatus([{ createdAt: '2026-12-02T10:00:00.000Z' }])).toEqual(before);
+    expect(readBackupStatus()).toEqual(before);
   });
 
   it('never throws when storage is blocked', () => {

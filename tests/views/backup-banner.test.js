@@ -151,6 +151,17 @@ describe('refreshBackupBanner', () => {
     expect(getAllRecords).not.toHaveBeenCalled();
   });
 
+  it('at the start of a session, counts a saved sample whose count was lost when the app was killed', async () => {
+    recordBackup(new Date('2026-12-01T00:00:00.000Z'));
+    getAllRecords.mockResolvedValue({ projects: [{}], samples: [{ createdAt: '2026-12-02T10:00:00.000Z' }] });
+    await refreshBackupBanner({ nav: fakeNav({ persisted: false }) });
+    expect(readBackupStatus().samplesNotBackedUp).toBe(1);
+    expect(banner()).not.toBeNull();
+    getAllRecords.mockClear();
+    await refreshBackupBanner({ nav: fakeNav({ persisted: false }) });
+    expect(getAllRecords).not.toHaveBeenCalled();
+  });
+
   it('never rejects, even when the database cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     getAllRecords.mockRejectedValue(new Error('blocked'));
