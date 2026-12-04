@@ -20,6 +20,9 @@ test.describe('Template sharing (#9)', () => {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe('Shared_Lake_template.json');
     const templatePath = await download.path();
+    await page.getByRole('dialog', { name: 'Did the template file save?' })
+      .getByRole('button', { name: 'Yes, it saved' }).click();
+    await expect(page.locator('.modal-overlay')).toHaveCount(0);
 
     await page.click('#copy-summary-btn');
     await expect(page.locator('#toast-container')).toContainText('Summary copied');

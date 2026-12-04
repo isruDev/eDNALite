@@ -304,7 +304,7 @@ test.describe('Share sheet', () => {
       await expect(page.locator('.sample-card')).toHaveCount(2);
     });
 
-    test('Share Template downloads instead and says where the file went', async ({ page }) => {
+    test('Share Template downloads instead and asks if the file saved (#49)', async ({ page }) => {
       await stubShare(page, 'chrome-android');
       await openApp(page);
       await createProject(page, { title: 'Refused Lake' });
@@ -313,14 +313,21 @@ test.describe('Share sheet', () => {
       expect(file.filename).toBe('Refused_Lake_template.json');
       expect(JSON.parse(file.buffer.toString('utf8')).format).toBe('ednalite-template');
 
-      const dialog = page.getByRole('dialog', { name: 'Saved to Downloads' });
-      await expect(dialog.locator('.choice-dialog-name')).toHaveText('Refused_Lake_template.json');
-      await expect(dialog).toContainText('Downloads folder');
-      await expect(dialog.getByRole('button')).toHaveText(['Done']);
-      await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
+      const dialog = page.getByRole('dialog', { name: 'Did the template file save?' });
+      await expect(dialog.locator('.choice-dialog-name')).toHaveCount(0);
+      await expect(dialog).toContainText('Its name starts with Refused_Lake_template.');
+      await expect(dialog.getByRole('button')).toHaveText(['Try again', 'Yes, it saved', 'Not now']);
+      await expect(dialog.locator('.btn-primary')).toHaveText('Try again');
+      for (const button of await dialog.getByRole('button').all()) {
+        expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(48);
+      }
+      await expect(page.locator('#toast-container .toast')).toHaveCount(0);
 
-      await dialog.getByRole('button', { name: 'Done' }).click();
+      const again = await captureDownload(page, () => dialog.getByRole('button', { name: 'Try again' }).click());
+      expect(again.filename).toMatch(/^Refused_Lake_template.*\.json$/);
+      await dialog.getByRole('button', { name: 'Not now' }).click();
       await expect(page.locator('.modal-overlay')).toHaveCount(0);
+      await expect(page.locator('#toast-container .toast')).toHaveCount(0);
     });
 
     test('CSV export still opens the share sheet', async ({ page }) => {
@@ -370,6 +377,9 @@ test.describe('Template files and summary', () => {
 
     const file = await captureDownload(page, () => page.click('#share-template-btn'));
     expect(file.filename).toBe('Bog_Tissue_template.json');
+    await page.getByRole('dialog', { name: 'Did the template file save?' })
+      .getByRole('button', { name: 'Yes, it saved' }).click();
+    await expect(toast(page, 'Template file saved.')).toBeVisible();
     const template = JSON.parse(file.buffer.toString('utf8'));
     expect(template).toMatchObject({ format: 'ednalite-template', version: 1, title: 'Bog Tissue', templateId: 'organismal' });
     expect(template.fields.map((f) => f.label))

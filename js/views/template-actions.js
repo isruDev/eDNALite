@@ -4,32 +4,68 @@ import { showToast } from '../ui.js';
 import { shareOrDownload } from '../export.js';
 import { sanitizeFilename } from '../util.js';
 import { templateToJSON, metadataSummary } from '../template-share.js';
-import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
+import { SHARE_OUTCOME } from '../file-share.js';
+import { askIfDownloadSaved, nameWithoutExtension } from './file-handover.js';
+
+/**
+ * Hands the template file to the share sheet, or downloads it.
+ *
+ * @param {import('../field-model.js').ProjectSchema} schema - Project schema to share.
+ * @param {string} name - File name, '<project>_template.json'.
+ * @returns {Promise<import('../file-share.js').SHARE_OUTCOME|null>} What
+ *   happened to the file, or null when the hand-over failed.
+ * @remarks Never rejects: a failure is logged and reported with a toast.
+ */
+async function handOverTemplate(schema, name) {
+  try {
+    return await shareOrDownload(templateToJSON(schema), name, 'application/json');
+  } catch (err) {
+    showToast('Template share failed. Try again, or check storage space for the download.', 'error');
+    console.error('Template share error:', err);
+    return null;
+  }
+}
+
+/**
+ * Tells whether a hand-over ended in a download, which gives the page no sign
+ * whether the file was written.
+ *
+ * @param {import('../file-share.js').SHARE_OUTCOME|null} outcome - Result of handOverTemplate.
+ * @returns {boolean} True for DOWNLOADED and REFUSED_DOWNLOADED.
+ */
+function endedInDownload(outcome) {
+  return outcome === SHARE_OUTCOME.DOWNLOADED || outcome === SHARE_OUTCOME.REFUSED_DOWNLOADED;
+}
 
 /**
  * Sends the project's field list as a template file through the share sheet,
  * or downloads it when sharing files is not supported.
  *
  * @param {import('../field-model.js').ProjectSchema} schema - Project schema to share.
- * @returns {Promise<void>} Resolves when the share sheet closes, the download
- *   starts, or the "Saved to Downloads" dialog shows.
- * @remarks Errors are reported with a toast, never thrown. A download is
- * reported with a toast that names the file; a share the phone refused (the
- * file was downloaded instead) with a dialog that stays until tapped.
+ * @returns {Promise<void>} Resolves when the share sheet closes, the hand-over
+ *   fails, or the "Did the template file save?" question is answered.
+ * @remarks Errors are reported with a toast, never thrown. A download gives
+ * no sign that the file was written (a cancelled browser prompt looks the
+ * same), so the user is asked (askIfDownloadSaved) and only "Yes, it saved"
+ * says the file saved. Try again hands the file over again inside the tap.
  * @example
  * shareBtn.onclick = () => shareTemplate(projectSchema(project));
  */
 export async function shareTemplate(schema) {
   const name = `${sanitizeFilename(schema.title)}_template.json`;
-  let outcome;
-  try {
-    outcome = await shareOrDownload(templateToJSON(schema), name, 'application/json');
-  } catch (err) {
-    showToast('Template share failed. Try again, or check storage space for the download.', 'error');
-    console.error('Template share error:', err);
-    return;
+  let outcome = await handOverTemplate(schema, name);
+  while (endedInDownload(outcome)) {
+    const answer = await askIfDownloadSaved({
+      title: 'Did the template file save?',
+      namePrefix: nameWithoutExtension(name),
+      retry: () => handOverTemplate(schema, name),
+    });
+    if (answer.value === 'yes') {
+      showToast('Template file saved.');
+      return;
+    }
+    outcome = answer.value === 'retry' ? answer.result ?? null : null;
   }
-  reportHandover(outcome, name, { refusedMessage: IN_DOWNLOADS_MESSAGE });
 }
 
 /**

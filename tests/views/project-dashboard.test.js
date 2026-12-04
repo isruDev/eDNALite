@@ -334,27 +334,98 @@ describe('template sharing', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/template/i), 'error');
   });
 
-  it('Share Template names the file in a toast after a plain download', async () => {
-    shareOrDownload.mockResolvedValueOnce('downloaded');
-    await renderProjectDashboard('proj-1');
-    await document.getElementById('share-template-btn').onclick();
-    expect(showToast).toHaveBeenCalledWith('Saved to Downloads: Test_Project_template.json');
-  });
+  describe('Share Template that ends in a download (#49)', () => {
+    /**
+     * Lets pending promise callbacks and timers of the current turn run.
+     *
+     * @returns {Promise<void>}
+     */
+    const settle = () => new Promise((r) => setTimeout(r, 0));
 
-  it('Share Template refused and downloaded shows a dialog that stays until Done is tapped', async () => {
-    shareOrDownload.mockResolvedValueOnce('refused-downloaded');
-    await renderProjectDashboard('proj-1');
-    await document.getElementById('share-template-btn').onclick();
+    /**
+     * Returns the labels of the buttons in the open dialog, top to bottom.
+     *
+     * @returns {string[]} Button labels.
+     */
+    const buttonLabels = () => [...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent);
 
-    const dialog = document.querySelector('.modal-dialog');
-    expect(document.getElementById('choice-dialog-title').textContent).toBe('Saved to Downloads');
-    expect(dialog.querySelector('.choice-dialog-name').textContent).toBe('Test_Project_template.json');
-    expect(dialog.textContent).toContain('Downloads folder');
-    expect([...dialog.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Done']);
-    expect(showToast).not.toHaveBeenCalledWith(expect.stringMatching(/template/i), 'error');
+    /**
+     * Finds a button in the open dialog by its label.
+     *
+     * @param {string} text - Exact button text.
+     * @returns {HTMLButtonElement|undefined} The button, if the dialog shows it.
+     */
+    const button = (text) => [...document.querySelectorAll('.modal-dialog button')].find((b) => b.textContent === text);
 
-    dialog.querySelector('button').click();
-    expect(document.querySelector('.modal-overlay')).toBeNull();
+    /**
+     * Taps Share Template without waiting for its question to close.
+     *
+     * @returns {Promise<{ done: Promise<void> }>} The pending share, after the first question shows.
+     */
+    async function tapShareTemplate() {
+      await renderProjectDashboard('proj-1');
+      const done = document.getElementById('share-template-btn').onclick();
+      await settle();
+      return { done };
+    }
+
+    it.each(['downloaded', 'refused-downloaded'])('%s: asks if the file saved and names no exact file', async (outcome) => {
+      shareOrDownload.mockResolvedValueOnce(outcome);
+      await tapShareTemplate();
+
+      expect(document.getElementById('choice-dialog-title').textContent).toBe('Did the template file save?');
+      expect(buttonLabels()).toEqual(['Try again', 'Yes, it saved', 'Not now']);
+      expect(document.querySelector('.modal-dialog').textContent).toContain('Its name starts with Test_Project_template.');
+      expect(document.querySelector('.choice-dialog-name')).toBeNull();
+      expect(document.querySelector('.modal-dialog').textContent).not.toContain('Saved to Downloads');
+      expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('Yes, it saved says so without a file name', async () => {
+      shareOrDownload.mockResolvedValueOnce('downloaded');
+      const { done } = await tapShareTemplate();
+
+      button('Yes, it saved').click();
+      await done;
+
+      expect(document.querySelector('.modal-overlay')).toBeNull();
+      expect(showToast).toHaveBeenCalledWith('Template file saved.');
+    });
+
+    it('Not now closes and says nothing', async () => {
+      shareOrDownload.mockResolvedValueOnce('downloaded');
+      const { done } = await tapShareTemplate();
+
+      button('Not now').click();
+      await done;
+
+      expect(document.querySelector('.modal-overlay')).toBeNull();
+      expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('Try again hands the file over again and asks again', async () => {
+      shareOrDownload.mockResolvedValueOnce('downloaded').mockResolvedValueOnce('downloaded');
+      await tapShareTemplate();
+
+      button('Try again').click();
+      await settle();
+
+      expect(shareOrDownload).toHaveBeenCalledTimes(2);
+      expect(shareOrDownload.mock.calls[1][1]).toBe('Test_Project_template.json');
+      expect(document.getElementById('choice-dialog-title').textContent).toBe('Did the template file save?');
+    });
+
+    it('a Try again that fails is reported and ends the question', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      shareOrDownload.mockResolvedValueOnce('downloaded').mockRejectedValueOnce(new Error('boom'));
+      const { done } = await tapShareTemplate();
+
+      button('Try again').click();
+      await done;
+
+      expect(document.querySelector('.modal-overlay')).toBeNull();
+      expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/template/i), 'error');
+    });
   });
 
   it('Copy Summary puts the metadata summary on the clipboard', async () => {
