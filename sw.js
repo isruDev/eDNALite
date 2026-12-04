@@ -29,6 +29,8 @@ const PRECACHE_ASSETS = [
   './js/photo.js',
   './js/file-share.js',
   './js/platform.js',
+  './js/browser-detect.js',
+  './js/browser-guides.js',
   './js/util.js',
   './js/reserved-pipe.js',
   './js/pipe-guard.js',

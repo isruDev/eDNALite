@@ -4,185 +4,221 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.mock('../../js/ui.js', () => ({
   showView: vi.fn(),
   clearElement: vi.fn((el) => { el.innerHTML = ''; }),
-  createElement: vi.fn((tag, attrs, text) => {
-    const el = document.createElement(tag);
-    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
-      if (k === 'className') el.className = v;
-      else if (k === 'textContent') el.textContent = v;
-      else el.setAttribute(k, v);
-    });
-    if (typeof text === 'string') el.textContent = text;
-    return el;
-  }),
 }));
 
 vi.mock('../../js/app.js', () => ({
   navigate: vi.fn(),
 }));
 
-import { showView, clearElement } from '../../js/ui.js';
+import { showView } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
 import { renderOfflineGuide } from '../../js/views/offline-guide.js';
 
+/** A detection result that matches no guide: every page keeps its default order. */
+const DESKTOP = { platform: 'other', browser: 'chrome' };
+
+/**
+ * Builds the view shell index.html provides for one platform's guide.
+ *
+ * @param {'ios'|'android'} platform - Which guide view to build.
+ * @returns {void}
+ */
 function setupDOM(platform) {
-  const viewId = `offline-${platform}`;
-  const contentId = `offline-${platform}-content`;
   document.body.innerHTML = `
-    <div class="view" data-view="${viewId}">
+    <div class="view" data-view="offline-${platform}">
       <button class="btn-back">Back</button>
-      <div id="${contentId}"></div>
+      <div id="offline-${platform}-content"></div>
     </div>
   `;
 }
 
+/**
+ * Lists the rendered browser sections in page order.
+ *
+ * @param {'ios'|'android'} platform - Which guide to read.
+ * @returns {HTMLDetailsElement[]} The details element of every browser.
+ */
+function sections(platform) {
+  return [...document.querySelectorAll(`#offline-${platform}-content details.browser-guide`)];
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.defineProperty(navigator, 'serviceWorker', {
-    value: undefined,
-    configurable: true,
-    writable: true,
+  Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true, writable: true });
+});
+
+describe('renderOfflineGuide: view shell', () => {
+  it.each(['ios', 'android'])('%s: shows its view and the back button goes home', async (platform) => {
+    setupDOM(platform);
+    await renderOfflineGuide(platform, DESKTOP);
+    expect(showView).toHaveBeenCalledWith(`offline-${platform}`);
+    document.querySelector(`[data-view="offline-${platform}"] .btn-back`).click();
+    expect(navigate).toHaveBeenCalledWith('#/');
+  });
+
+  it('detects the browser itself when no detection is passed', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android');
+    expect(sections('android')).toHaveLength(5);
   });
 });
 
-describe('renderOfflineGuide -- iOS', () => {
-  beforeEach(() => setupDOM('ios'));
-
-  it('calls showView with "offline-ios"', async () => {
-    await renderOfflineGuide('ios');
-    expect(showView).toHaveBeenCalledWith('offline-ios');
+describe('renderOfflineGuide: browser order and open state', () => {
+  it('iOS: lists Safari, Chrome, Firefox, Brave, Edge; Safari open by default', async () => {
+    setupDOM('ios');
+    await renderOfflineGuide('ios', DESKTOP);
+    const list = sections('ios');
+    expect(list.map((d) => d.dataset.browser)).toEqual(['safari', 'chrome', 'firefox', 'brave', 'edge']);
+    expect(list.map((d) => d.open)).toEqual([true, false, false, false, false]);
   });
 
-  it('renders install steps for iOS (Safari instructions)', async () => {
-    await renderOfflineGuide('ios');
-    const content = document.getElementById('offline-ios-content');
-    expect(content.textContent).toContain('Safari');
+  it('Android: lists Chrome, Firefox, Brave, Edge, Samsung Internet; Chrome open by default', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android', DESKTOP);
+    const list = sections('android');
+    expect(list.map((d) => d.dataset.browser)).toEqual(['chrome', 'firefox', 'brave', 'edge', 'samsung']);
+    expect(list.map((d) => d.open)).toEqual([true, false, false, false, false]);
   });
 
-  it('renders the iOS 26 Safari install steps: "..." menu, Share, Add to Home Screen, web app on', async () => {
-    await renderOfflineGuide('ios');
-    const steps = [...document.querySelectorAll('#offline-ios-content .install-step-text')].map((s) => s.textContent);
-    expect(steps).toEqual([
-      'Open this page in Safari.',
-      'Tap the "..." button next to the address bar.',
-      'Tap "Share".',
-      'Scroll down and tap "Add to Home Screen".',
-      'Keep "Open as Web App" turned on, then tap "Add".',
-    ]);
+  it('puts the detected browser first, open, and tags it "Your browser"', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android', { platform: 'android', browser: 'firefox' });
+    const list = sections('android');
+    expect(list[0].dataset.browser).toBe('firefox');
+    expect(list[0].open).toBe(true);
+    expect(list[0].querySelector('summary').textContent).toContain('Your browser');
+    expect(list.slice(1).every((d) => !d.open)).toBe(true);
+    expect(document.querySelectorAll('.browser-tag-yours')).toHaveLength(1);
   });
 
-  it('tells users of older iOS where the Share button is, after the steps', async () => {
-    await renderOfflineGuide('ios');
-    const note = document.querySelector('#offline-ios-content .install-note');
-    expect(note.textContent).toBe(
-      'Older iPhone or iPad (iOS 18 or earlier), or no "..." button: tap the Share button (square with an arrow) in the Safari toolbar, then go on at step 4.',
+  it('puts Brave first on an iPhone running Brave', async () => {
+    setupDOM('ios');
+    await renderOfflineGuide('ios', { platform: 'ios', browser: 'brave' });
+    expect(sections('ios')[0].dataset.browser).toBe('brave');
+  });
+
+  it('tags no browser "Your browser" when the phone runs another platform', async () => {
+    setupDOM('ios');
+    await renderOfflineGuide('ios', { platform: 'android', browser: 'chrome' });
+    expect(sections('ios')[0].dataset.browser).toBe('safari');
+    expect(document.querySelector('.browser-tag-yours')).toBeNull();
+  });
+
+  it('puts an "Other browsers" heading between the first browser and the rest', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android', DESKTOP);
+    const heading = document.querySelector('.other-browsers-heading');
+    expect(heading.textContent).toBe('Other browsers');
+    const [first, second] = sections('android');
+    expect(first.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heading.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the "Best choice for installing" tag on Chrome only (Android)', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android', DESKTOP);
+    const tagged = sections('android').filter((d) => d.querySelector('.browser-tag-best'));
+    expect(tagged.map((d) => d.dataset.browser)).toEqual(['chrome']);
+    expect(tagged[0].querySelector('.browser-tag-best').textContent).toBe('Best choice for installing');
+  });
+});
+
+describe('renderOfflineGuide: one browser section', () => {
+  it('shows the browser name, install steps, notes, then the clear-data part', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android', { platform: 'android', browser: 'firefox' });
+    const firefox = sections('android')[0];
+    expect(firefox.querySelector('.browser-guide-name').textContent).toBe('Firefox');
+    const installSteps = [...firefox.querySelectorAll('.install-steps:not(.clear-steps) .install-step-text')].map((s) => s.textContent);
+    expect(installSteps[2]).toBe('Tap "More", then "Add app to Home screen".');
+    expect(firefox.querySelector('.install-note').textContent).toBe(
+      'Firefox adds a shortcut that opens the app in its own window; it still works offline once opened.',
     );
-    const list = document.querySelector('#offline-ios-content .install-steps');
-    expect(list.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const headings = [...firefox.querySelectorAll('.browser-guide-subheading')].map((h) => h.textContent);
+    expect(headings).toEqual(['Install to Home Screen', "Clear this site's data"]);
   });
 
-  it('renders troubleshooting section for iOS', async () => {
-    await renderOfflineGuide('ios');
-    const content = document.getElementById('offline-ios-content').textContent;
-    expect(content.toLowerCase()).toContain('troubleshoot');
+  it('warns to back up or export before the clear steps, and says what clearing deletes', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android', DESKTOP);
+    for (const section of sections('android')) {
+      const warning = section.querySelector('.troubleshoot-warning');
+      const effect = section.querySelector('.clear-effect');
+      const steps = section.querySelector('.clear-steps');
+      expect(warning.textContent).toMatch(/back up/i);
+      expect(warning.textContent).toMatch(/export/i);
+      expect(effect.textContent).toMatch(/delet/i);
+      expect(warning.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
-  it('back button navigates to home', async () => {
-    await renderOfflineGuide('ios');
-    document.querySelector('[data-view="offline-ios"] .btn-back').click();
-    expect(navigate).toHaveBeenCalledWith('#/');
+  it('shows the Brave iOS lead (use Safari) before its steps', async () => {
+    setupDOM('ios');
+    await renderOfflineGuide('ios', { platform: 'ios', browser: 'brave' });
+    const brave = sections('ios')[0];
+    const lead = brave.querySelector('.install-lead');
+    expect(lead.textContent).toMatch(/Safari/);
+    expect(lead.compareDocumentPosition(brave.querySelector('.install-steps')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('puts this site\'s name into the steps that pick it from a list', async () => {
+    setupDOM('ios');
+    await renderOfflineGuide('ios', DESKTOP);
+    const safari = sections('ios')[0];
+    const clearText = safari.querySelector('.clear-steps').textContent;
+    expect(clearText).toContain(`"${location.hostname}"`);
+    expect(clearText).not.toContain('{site}');
+  });
+
+  it('numbers the steps for sight only; screen readers count the list items', async () => {
+    setupDOM('ios');
+    await renderOfflineGuide('ios', DESKTOP);
+    const numbers = [...sections('ios')[0].querySelectorAll('.install-steps:not(.clear-steps) .install-step-number')];
+    expect(numbers.map((n) => n.textContent)).toEqual(['1', '2', '3', '4', '5']);
+    expect(numbers.every((n) => n.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 });
 
-describe('renderOfflineGuide -- Android', () => {
-  beforeEach(() => setupDOM('android'));
-
-  it('calls showView with "offline-android"', async () => {
-    await renderOfflineGuide('android');
-    expect(showView).toHaveBeenCalledWith('offline-android');
+describe('renderOfflineGuide: iOS storage note', () => {
+  it('iOS: says the Home Screen app keeps its own data, before the browser list', async () => {
+    setupDOM('ios');
+    await renderOfflineGuide('ios', DESKTOP);
+    const note = document.querySelector('#offline-ios-content .storage-note');
+    expect(note.textContent).toBe(
+      'On iPhone and iPad, the Home Screen app keeps its own data, separate from the browser tab. Use the same one every time, and back up before you switch.',
+    );
+    expect(note.compareDocumentPosition(sections('ios')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('renders install steps for Android (Chrome instructions)', async () => {
-    await renderOfflineGuide('android');
-    const content = document.getElementById('offline-android-content');
-    expect(content.textContent).toContain('Chrome');
-  });
-
-  it('renders the Chrome install steps seen on Android 16 (menu, Add to Home screen, Install)', async () => {
-    await renderOfflineGuide('android');
-    const steps = [...document.querySelectorAll('#offline-android-content .install-step-text')].map((s) => s.textContent);
-    expect(steps).toEqual([
-      'Open this page in Chrome.',
-      'Tap the three-dot menu in the top-right corner.',
-      'Tap "Add to Home screen" or "Install app".',
-      'Tap "Install" or "Add" to confirm.',
-    ]);
-  });
-
-  it('has no older-version note on Android', async () => {
-    await renderOfflineGuide('android');
-    expect(document.querySelector('#offline-android-content .install-note')).toBeNull();
-  });
-
-  it('renders troubleshooting section for Android', async () => {
-    await renderOfflineGuide('android');
-    const content = document.getElementById('offline-android-content').textContent;
-    expect(content.toLowerCase()).toContain('troubleshoot');
-  });
-
-  it('back button navigates to home', async () => {
-    await renderOfflineGuide('android');
-    document.querySelector('[data-view="offline-android"] .btn-back').click();
-    expect(navigate).toHaveBeenCalledWith('#/');
+  it('Android: has no iOS storage note', async () => {
+    setupDOM('android');
+    await renderOfflineGuide('android', DESKTOP);
+    expect(document.querySelector('#offline-android-content .storage-note')).toBeNull();
   });
 });
 
 describe('offline status indicator', () => {
   it('shows "Ready for offline use" when navigator.serviceWorker.controller is set', async () => {
     setupDOM('ios');
-    Object.defineProperty(navigator, 'serviceWorker', {
-      value: { controller: {} },
-      configurable: true,
-      writable: true,
-    });
-    await renderOfflineGuide('ios');
+    Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true, writable: true });
+    await renderOfflineGuide('ios', DESKTOP);
     const status = document.querySelector('#offline-ios-content .offline-status');
-    expect(status).not.toBeNull();
     expect(status.textContent).toContain('Ready');
     expect(status.classList.contains('ready')).toBe(true);
   });
 
   it('shows "Not ready for offline use" when navigator.serviceWorker is absent', async () => {
     setupDOM('android');
-    await renderOfflineGuide('android');
+    await renderOfflineGuide('android', DESKTOP);
     const status = document.querySelector('#offline-android-content .offline-status');
-    expect(status).not.toBeNull();
     expect(status.textContent).toContain('Not ready');
     expect(status.classList.contains('not-ready')).toBe(true);
   });
 
   it('shows "Not ready" when serviceWorker exists but controller is null', async () => {
     setupDOM('ios');
-    Object.defineProperty(navigator, 'serviceWorker', {
-      value: { controller: null },
-      configurable: true,
-      writable: true,
-    });
-    await renderOfflineGuide('ios');
-    const status = document.querySelector('#offline-ios-content .offline-status');
-    expect(status.classList.contains('not-ready')).toBe(true);
-  });
-});
-
-describe('clearing site data warning', () => {
-  it.each(['ios', 'android'])('%s: warns, before the steps, that clearing site data deletes stored samples', async (platform) => {
-    setupDOM(platform);
-    await renderOfflineGuide(platform);
-
-    const section = document.querySelector('.troubleshoot-section');
-    const warning = section.querySelector('.troubleshoot-warning');
-    expect(warning.textContent).toMatch(/export/i);
-    expect(warning.textContent).toMatch(/delete/i);
-    expect(warning.compareDocumentPosition(section.querySelector('.troubleshoot-steps'))
-      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    Object.defineProperty(navigator, 'serviceWorker', { value: { controller: null }, configurable: true, writable: true });
+    await renderOfflineGuide('ios', DESKTOP);
+    expect(document.querySelector('#offline-ios-content .offline-status').classList.contains('not-ready')).toBe(true);
   });
 });
