@@ -21,6 +21,9 @@ Today: `/v1/` comes from tag `v1.1.0` (branch `release/v1`), `/v2/` from branch 
 - Worker `ednalite`: static files only, route `isru.dev/ednalite*` (zone isru.dev), config `wrangler.jsonc`.
 - The isru.dev apex is not eDNALite's. Do not add routes, DNS records or Access apps for it here.
 - Keep the DNS record `A isru.dev 192.0.2.1` (proxied). The route needs a proxied record.
+- Uptime: the private repo `isruDev/site-monitor` checks every address above, both repos and the
+  Zenodo DOIs each Monday and opens a `site-down` issue on failure. When a new major goes live
+  (for example `/v3/`), add its lines to `urls.txt` there.
 
 Source rule per major N (`scripts/site/sources.mjs`):
 1. `origin/vN-prod`, else a local `vN-prod`: the branch tip. Shown with its short SHA and commit date.
