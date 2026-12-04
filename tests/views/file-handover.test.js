@@ -236,6 +236,29 @@ describe('askIfDownloadSaved (#42, #44)', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await expect(answer).resolves.toEqual({ value: 'skip' });
   });
+
+  it('a note adds one line under the name line', async () => {
+    askIfDownloadSaved({ title: 'T', namePrefix: 'Lake', retry: vi.fn(), note: 'This phone cannot share .db files.' });
+    await settle();
+    const lines = [...document.querySelectorAll('.modal-dialog p')].map((p) => p.textContent);
+    expect(lines.slice(-2)).toEqual([
+      'A saved file is in the Downloads folder on this phone. Its name starts with Lake.',
+      'This phone cannot share .db files.',
+    ]);
+  });
+
+  it('an other choice is a button above Not now that runs inside the tap', async () => {
+    const run = vi.fn(() => 'csv attempt');
+    const retry = vi.fn();
+    const answer = askIfDownloadSaved({ title: 'T', namePrefix: 'p', retry, other: { label: 'Share as CSV instead', run } });
+    await settle();
+    expect(buttonLabels()).toEqual(['Try again', 'Yes, it saved', 'Share as CSV instead', 'Not now']);
+    expect(document.querySelector('.modal-dialog .btn-primary').textContent).toBe('Try again');
+    dialogButton('Share as CSV instead').click();
+    expect(run).toHaveBeenCalledOnce();
+    expect(retry).not.toHaveBeenCalled();
+    await expect(answer).resolves.toEqual({ value: 'other', result: 'csv attempt' });
+  });
 });
 
 describe('askToSavePhoto', () => {

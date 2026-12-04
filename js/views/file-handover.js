@@ -83,8 +83,21 @@ export async function reportHandover(outcome, fileName, { refusedMessage, action
 /**
  * Answer to the "did the file save?" question.
  *
- * @template R
- * @typedef {{ value: 'yes'|'skip' }|{ value: 'retry', result?: R }} DownloadAnswer
+ * @template R, O
+ * @typedef {{ value: 'yes'|'skip' }|{ value: 'retry', result?: R }|{ value: 'other', result?: O }} DownloadAnswer
+ */
+
+/**
+ * @template R, O
+ * @typedef {object} DownloadQuestion
+ * @property {string} title - The question, for example 'Did the photo save?'.
+ * @property {string} namePrefix - Part of the file name the browser keeps
+ *   when it renames a download ('Lake_S-1' for 'Lake_S-1 (1).jpg').
+ * @property {() => Promise<R>|R} retry - Saves the file again. Runs inside
+ *   the tap on Try again, which keeps the user activation a download needs.
+ * @property {string} [note] - One extra line under the Downloads line.
+ * @property {{ label: string, run: () => Promise<O>|O }} [other] - One extra
+ *   button above Not now; run() starts inside its tap.
  */
 
 /**
@@ -92,16 +105,14 @@ export async function reportHandover(outcome, fileName, { refusedMessage, action
  * page no sign of it: Chrome's "Download file again?" Cancel looks the same
  * as a saved file.
  *
- * @template R
- * @param {{ title: string, namePrefix: string, retry: () => Promise<R>|R }} options -
- *   title is the question ('Did the photo save?'); namePrefix is the part of
- *   the file name the browser keeps when it renames a download ('Lake_S-1'
- *   for 'Lake_S-1 (1).jpg'); retry saves the file again and runs inside the
- *   tap on Try again, which keeps the user activation a download needs.
- * @returns {Promise<DownloadAnswer<R>>} 'yes' after "Yes, it saved"; 'retry'
- *   with retry()'s result after Try again; 'skip' after Not now, Escape, the
+ * @template R, O
+ * @param {DownloadQuestion<R, O>} options - Question text, file name start,
+ *   the retry, and the optional note and extra button.
+ * @returns {Promise<DownloadAnswer<R, O>>} 'yes' after "Yes, it saved";
+ *   'retry' with retry()'s result after Try again; 'other' with other.run()'s
+ *   result after the extra button; 'skip' after Not now, Escape, the
  *   backdrop, or Back.
- * @throws {unknown} Rejects with the error of a retry() that throws.
+ * @throws {unknown} Rejects with the error of a retry() or other.run() that throws.
  * @remarks Try again is the main button, so a habit tap never counts a
  * cancelled download as saved. The dialog names no exact file: the browser
  * may have renamed the download, so only the name's start is certain.
@@ -109,17 +120,22 @@ export async function reportHandover(outcome, fileName, { refusedMessage, action
  * const answer = await askIfDownloadSaved({ title: 'Did the photo save?', namePrefix: 'Lake_S-1', retry: () => save(file) });
  * if (answer.value === 'yes') markSaved();
  */
-export function askIfDownloadSaved({ title, namePrefix, retry }) {
+export function askIfDownloadSaved({ title, namePrefix, retry, note, other }) {
+  const details = [`A saved file is in the Downloads folder on this phone. Its name starts with ${namePrefix}.`];
+  if (note) details.push(note);
+  /** @type {Array<import('./choice-dialog.js').Choice<'retry'|'yes'|'other'|'skip', R|O>>} */
+  const choices = [
+    { label: 'Try again', value: 'retry', primary: true, run: retry },
+    { label: 'Yes, it saved', value: 'yes' },
+  ];
+  if (other) choices.push({ label: other.label, value: 'other', run: other.run });
+  choices.push({ label: 'Not now', value: 'skip' });
   return showChoiceDialog({
     title,
     message: 'If you tapped Cancel, it did not save. Tap Try again.',
-    details: [`A saved file is in the Downloads folder on this phone. Its name starts with ${namePrefix}.`],
+    details,
     dismissValue: 'skip',
-    choices: [
-      { label: 'Try again', value: 'retry', primary: true, run: retry },
-      { label: 'Yes, it saved', value: 'yes' },
-      { label: 'Not now', value: 'skip' },
-    ],
+    choices,
   });
 }
 
@@ -128,8 +144,10 @@ export function askIfDownloadSaved({ title, namePrefix, retry }) {
  *
  * @param {string} name - File name, for example 'Lake_S-1.jpg'.
  * @returns {string} The name before the last dot ('Lake_S-1'), or the whole name when it has none.
+ * @example
+ * nameWithoutExtension('Lake_2026-03-17_100000.csv'); // 'Lake_2026-03-17_100000'
  */
-function nameWithoutExtension(name) {
+export function nameWithoutExtension(name) {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) : name;
 }
