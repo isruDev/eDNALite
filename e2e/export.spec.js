@@ -4,7 +4,7 @@ import { PRESETS } from '../js/templates.js';
 import {
   test, expect, PHONE_VIEWPORT, PRESET_REQUIRED,
   openApp, createProject, openEntryForm, fillFields, saveSample, openSampleDetail,
-  stubShare, sharedFiles, captureDownload, exportAs, parseCsv, readSqliteTable,
+  stubShare, setShareMode, sharedFiles, captureDownload, exportAs, parseCsv, readSqliteTable,
   readStore, toast, openFromMore, recordClipboard, copiedText,
 } from './helpers.js';
 
@@ -205,14 +205,39 @@ test.describe('Share sheet', () => {
     await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
   });
 
-  test('closing the share sheet without sharing is not an error', async ({ page }) => {
+  test('closing the share sheet says the file is not saved yet; Try again shares it', async ({ page }) => {
     await stubShare(page, 'abort');
     await buildExportProject(page);
     await page.click('#export-btn');
     await page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'CSV file not saved yet' });
+    await expect(dialog).toContainText('The share screen closed before the file was sent. Tap Try again.');
+    await expect(dialog.getByRole('button')).toHaveText(['Try again', 'Not now']);
+    await expect(dialog.locator('.btn-primary')).toHaveText('Try again');
+    for (const label of ['Try again', 'Not now']) {
+      expect((await dialog.getByRole('button', { name: label }).boundingBox()).height).toBeGreaterThanOrEqual(48);
+    }
+    await expect(page.locator('#toast-container .toast')).toHaveCount(0);
+
+    await setShareMode(page, 'share');
+    await dialog.getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    await expect.poll(async () => (await sharedFiles(page)).map((f) => f.name)).toEqual([`${EXPORT_NAME}.csv`]);
     await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
     await expect(page.locator('.sample-card')).toHaveCount(2);
+  });
+
+  test('Not now after a closed share sheet closes without saying it saved', async ({ page }) => {
+    await stubShare(page, 'abort');
+    await buildExportProject(page);
+    await page.click('#export-btn');
+    await page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'SQLite file not saved yet' });
+    await dialog.getByRole('button', { name: 'Not now' }).click();
+    await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    await expect(page.locator('#toast-container .toast')).toHaveCount(0);
   });
 
   test.describe('share sheet failure', () => {
@@ -233,7 +258,7 @@ test.describe('Share sheet', () => {
   });
 
   test.describe('the phone refuses to share the file (Chrome Android)', () => {
-    test('SQLite downloads instead, and the dialog shares the CSV', async ({ page }) => {
+    test('SQLite downloads instead, asks if it saved, and offers to share the CSV', async ({ page }) => {
       await stubShare(page, 'chrome-android');
       await buildExportProject(page);
       await page.click('#export-btn');
@@ -243,16 +268,18 @@ test.describe('Share sheet', () => {
       expect(db.filename).toBe(`${EXPORT_NAME}.db`);
       expect((await readSqliteTable(db.buffer)).rows).toHaveLength(2);
 
-      const dialog = page.getByRole('dialog', { name: 'Saved to Downloads' });
+      const dialog = page.getByRole('dialog', { name: 'Did the SQLite file save?' });
       await expect(dialog).toBeVisible();
-      await expect(dialog.locator('.choice-dialog-name')).toHaveText(`${EXPORT_NAME}.db`);
+      await expect(dialog.locator('.choice-dialog-name')).toHaveCount(0);
+      await expect(dialog).toContainText(`Its name starts with ${EXPORT_NAME}.`);
       await expect(dialog).toContainText("This phone can't share .db files. The CSV has the same data and can be shared.");
-      const csvButton = dialog.getByRole('button', { name: 'Share as CSV instead' });
-      const doneButton = dialog.getByRole('button', { name: 'Done' });
-      for (const button of [csvButton, doneButton]) {
+      await expect(dialog.getByRole('button')).toHaveText(['Try again', 'Yes, it saved', 'Share as CSV instead', 'Not now']);
+      await expect(dialog.locator('.btn-primary')).toHaveText('Try again');
+      for (const button of await dialog.getByRole('button').all()) {
         expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(48);
       }
-      await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
+      await expect(page.locator('#toast-container .toast')).toHaveCount(0);
+      const csvButton = dialog.getByRole('button', { name: 'Share as CSV instead' });
 
       await csvButton.click();
       await expect(page.locator('.modal-overlay')).toHaveCount(0);
@@ -263,16 +290,17 @@ test.describe('Share sheet', () => {
       await expect(page.locator('#toast-container .toast.error')).toHaveCount(0);
     });
 
-    test('Done closes the SQLite dialog without sharing anything', async ({ page }) => {
+    test('Not now closes the SQLite question without sharing or saying it saved', async ({ page }) => {
       await stubShare(page, 'chrome-android');
       await buildExportProject(page);
       await page.click('#export-btn');
       await captureDownload(page, () => page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click());
 
-      await page.getByRole('dialog', { name: 'Saved to Downloads' }).getByRole('button', { name: 'Done' }).click();
+      await page.getByRole('dialog', { name: 'Did the SQLite file save?' }).getByRole('button', { name: 'Not now' }).click();
 
       await expect(page.locator('.modal-overlay')).toHaveCount(0);
       expect(await sharedFiles(page)).toEqual([]);
+      await expect(page.locator('#toast-container .toast')).toHaveCount(0);
       await expect(page.locator('.sample-card')).toHaveCount(2);
     });
 
@@ -305,11 +333,27 @@ test.describe('Share sheet', () => {
     });
   });
 
-  test('a plain CSV download names the file in a toast', async ({ page }) => {
+  test('a plain download asks if the file saved; only Yes says it saved (#49)', async ({ page }) => {
     await stubShare(page, 'download');
     await buildExportProject(page);
-    await exportAs(page, 'CSV');
-    await expect(toast(page, `Saved to Downloads: ${EXPORT_NAME}.csv`)).toBeVisible();
+    await page.click('#export-btn');
+    await captureDownload(page, () => page.locator('.modal-dialog button', { hasText: 'Export CSV' }).click());
+
+    // Firefox and Brave give the page no sign when the user cancels their download prompt.
+    const dialog = page.getByRole('dialog', { name: 'Did the CSV file save?' });
+    await expect(dialog).toContainText('If you tapped Cancel, it did not save. Tap Try again.');
+    await expect(dialog.getByRole('button')).toHaveText(['Try again', 'Yes, it saved', 'Not now']);
+    await expect(dialog.locator('.btn-primary')).toHaveText('Try again');
+    await expect(dialog).not.toContainText(`${EXPORT_NAME}.csv`);
+    await expect(page.locator('#toast-container .toast')).toHaveCount(0);
+
+    const again = await captureDownload(page, () => dialog.getByRole('button', { name: 'Try again' }).click());
+    expect(again.filename).toMatch(/^Export_Lake_\d{4}-\d{2}-\d{2}_\d{6}\.csv$/);
+    expect(parseCsv(again.buffer).rows).toHaveLength(2);
+    await dialog.getByRole('button', { name: 'Yes, it saved' }).click();
+    await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    await expect(toast(page, 'CSV file saved.')).toBeVisible();
+    await expect(toast(page, 'Saved to Downloads')).toHaveCount(0);
   });
 });
 

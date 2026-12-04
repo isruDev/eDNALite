@@ -94,7 +94,7 @@ The app records every change to a saved sample: the time of the change, the old 
 
 ### Step 4: Export and back up
 
-Tap **Export Data** on the project dashboard, then **Export CSV** or **Export SQLite**. The file is named `<project>_<date>_<time>.csv` or `<project>_<date>_<time>.db` (for example `Lake_2026-06-15_103000.csv`), so every export has a new name. It opens in the share sheet or goes to the downloads folder (see [Permissions and files](#permissions-and-files)). Example exports for both templates are in [examples/](examples/).
+Tap **Export Data** on the project dashboard, then **Export CSV** or **Export SQLite**. The file is named `<project>_<date>_<time>.csv` or `<project>_<date>_<time>.db` (for example `Lake_2026-06-15_103000.csv`), so every export has a new name. It opens in the share sheet or goes to the downloads folder (see [Permissions and files](#permissions-and-files)). After a download the app asks **Did the CSV file save?** (or SQLite): tap **Yes, it saved** only when the file is in the Downloads folder, otherwise **Try again**. If the share sheet is closed, the app says the file is not saved yet and offers **Try again**. Example exports for both templates are in [examples/](examples/).
 
 Both formats have one row per sample and the same columns. Column names are MIxS v7.0.1 terms, plus the Darwin Core terms `geodeticDatum`, `recordedBy`, `preparations`, and `dynamicProperties`. [docs/data-dictionary.md](docs/data-dictionary.md) explains every column in plain words, with its standard, term link, and format. Every export starts with these columns:
 

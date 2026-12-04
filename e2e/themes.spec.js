@@ -178,12 +178,13 @@ async function inspectKeyScreens(page) {
   await inspect('export dialog');
   await page.locator('.modal-dialog button', { hasText: 'Cancel' }).click();
 
-  // 'chrome-android' refuses the .db share, so the export ends in the "Saved to Downloads" dialog.
+  // 'chrome-android' refuses the .db share, so the export downloads and asks if the file saved.
   await page.click('#export-btn');
   await page.locator('.modal-dialog button', { hasText: 'Export SQLite' }).click();
-  await expect(page.locator('.file-dialog')).toBeVisible();
-  await inspect('saved to Downloads dialog');
-  await page.locator('.file-dialog button', { hasText: 'Done' }).click();
+  const question = page.getByRole('dialog', { name: 'Did the SQLite file save?' });
+  await expect(question).toBeVisible();
+  await inspect('did the export save dialog');
+  await question.getByRole('button', { name: 'Not now' }).click();
 
   await openSampleDetail(page, 'TH-001');
   await page.click('#edit-sample-btn');

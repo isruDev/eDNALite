@@ -4,12 +4,44 @@ import { getProject, getSamplesByProject } from '../db.js';
 import { projectSchema } from '../field-model.js';
 import { showToast } from '../ui.js';
 import { generateCSV, generateSQLite, shareOrDownload } from '../export.js';
+import { SHARE_OUTCOME } from '../file-share.js';
 import { sanitizeFilename, pad2 } from '../util.js';
 import { trapModal } from './more-modal.js';
-import { reportHandover, IN_DOWNLOADS_MESSAGE } from './file-handover.js';
+import { showChoiceDialog } from './choice-dialog.js';
+import { askIfDownloadSaved, nameWithoutExtension } from './file-handover.js';
 
 /** Shown when the phone refused to share the .db file and downloaded it instead. */
 const SQLITE_REFUSED_MESSAGE = "This phone can't share .db files. The CSV has the same data and can be shared.";
+
+/** Shown when the share screen closed before the file was sent. */
+const NOT_SENT_MESSAGE = 'The share screen closed before the file was sent. Tap Try again.';
+
+/**
+ * One export file format.
+ *
+ * @typedef {object} ExportFormat
+ * @property {'CSV'|'SQLite'} label - Format name in buttons, questions, and toasts.
+ * @property {string} extension - File extension without the dot.
+ * @property {string} mimeType - MIME type of the file.
+ * @property {() => string|Uint8Array|Promise<string|Uint8Array>} build - Produces the file content.
+ */
+
+/**
+ * One export file that was handed over.
+ *
+ * @typedef {object} HandedExport
+ * @property {ExportFormat} format - Format of the file.
+ * @property {string} name - Name the file was handed over under.
+ * @property {import('../file-share.js').SHARE_OUTCOME} outcome - What happened to the file.
+ */
+
+/**
+ * Builds one export file and hands it over, or null when that failed.
+ *
+ * @callback HandOver
+ * @param {ExportFormat} format - Format to export.
+ * @returns {Promise<HandedExport|null>}
+ */
 
 /**
  * Formats the current local date and time for export filenames.
@@ -50,21 +82,94 @@ function dialogButton(text, className) {
 }
 
 /**
+ * Describes the two export formats of one project.
+ *
+ * @param {import('../db.js').Project} project - The project record.
+ * @param {import('../db.js').Sample[]} samples - Samples of the project.
+ * @returns {{ csv: ExportFormat, sqlite: ExportFormat }} The CSV and SQLite formats.
+ */
+function exportFormats(project, samples) {
+  return {
+    csv: { label: 'CSV', extension: 'csv', mimeType: 'text/csv', build: () => generateCSV(project, samples) },
+    sqlite: {
+      label: 'SQLite', extension: 'db', mimeType: 'application/x-sqlite3', build: () => generateSQLite(project, samples),
+    },
+  };
+}
+
+/**
+ * Asks the one follow-up question for an export file that was handed over.
+ *
+ * @param {HandedExport} handed - The file and what happened to it.
+ * @param {HandOver} handOver - Exports a format again; runs inside the tap.
+ * @param {ExportFormat} csv - The CSV format, offered when the phone refused a .db share.
+ * @returns {Promise<HandedExport|null>} The next export to follow (after Try
+ *   again or Share as CSV instead), or null when there is nothing more to ask.
+ * @remarks A finished share counts at once and needs no question. A closed
+ * share screen is "not saved yet" with Try again as the main button. A
+ * download gives no sign that the file was written, so the user is asked
+ * (askIfDownloadSaved) and only "Yes, it saved" says the file is saved. The
+ * app keeps no "exported" state, so nothing else is recorded.
+ */
+async function followUpExport({ format, name, outcome }, handOver, csv) {
+  switch (outcome) {
+    case SHARE_OUTCOME.SHARED:
+      return null;
+    case SHARE_OUTCOME.DISMISSED: {
+      /** @type {{ value: 'retry'|'skip', result?: HandedExport|null }} */
+      const { value, result } = await showChoiceDialog({
+        title: `${format.label} file not saved yet`,
+        message: NOT_SENT_MESSAGE,
+        dismissValue: 'skip',
+        choices: [
+          { label: 'Try again', value: 'retry', primary: true, run: () => handOver(format) },
+          { label: 'Not now', value: 'skip' },
+        ],
+      });
+      return value === 'retry' ? result ?? null : null;
+    }
+    case SHARE_OUTCOME.DOWNLOADED:
+    case SHARE_OUTCOME.REFUSED_DOWNLOADED: {
+      const offerCsv = outcome === SHARE_OUTCOME.REFUSED_DOWNLOADED && format !== csv;
+      const answer = await askIfDownloadSaved({
+        title: `Did the ${format.label} file save?`,
+        namePrefix: nameWithoutExtension(name),
+        retry: () => handOver(format),
+        ...(offerCsv
+          ? { note: SQLITE_REFUSED_MESSAGE, other: { label: 'Share as CSV instead', run: () => handOver(csv) } }
+          : {}),
+      });
+      if (answer.value === 'yes') {
+        showToast(`${format.label} file saved.`);
+        return null;
+      }
+      return answer.value === 'skip' ? null : answer.result ?? null;
+    }
+    case SHARE_OUTCOME.REFUSED:
+    default:
+      return null;
+  }
+}
+
+/**
  * Shows a modal dialog that exports a project's samples as a CSV or SQLite file.
  *
  * The dialog shows the sample count, the two export buttons, and Cancel. A
  * file goes to the share sheet when the browser can share files, otherwise it
- * is downloaded. The dialog closes after an export, whether it worked or not;
- * a failed export is reported with a toast, a download with a toast that names
- * the file, and a refused share (downloaded instead) with a dialog that stays
- * until tapped. For a refused .db file that dialog offers the CSV.
+ * is downloaded. The dialog closes after an export, whether it worked or not.
+ * A failed export is reported with a toast. A finished share needs nothing
+ * more. A closed share screen shows "not saved yet" with Try again. A
+ * download asks "Did the file save?" with Try again as the main button; for a
+ * refused .db share that question also offers the CSV.
  *
  * @param {string} projectId - UUID of the project to export.
  * @returns {Promise<void>} Resolves when the dialog is showing, or when it is
  *   not shown (project not found, or a dialog is already open).
  * @remarks Dismissed by Cancel, Escape, a tap on the backdrop, or a route
  * change. The buttons are disabled while an export runs: a second share
- * request during an open share sheet is rejected by the browser.
+ * request during an open share sheet is rejected by the browser. A browser
+ * gives no sign whether a download was saved or cancelled, so the app never
+ * says an export saved unless the share sheet took it or the user said so.
  * @example
  * document.getElementById('export-btn').onclick = () => showExportDialog('proj-abc-123');
  */
@@ -85,6 +190,7 @@ export async function showExportDialog(projectId) {
   }
 
   const baseName = sanitizeFilename(projectSchema(project).title);
+  const formats = exportFormats(project, samples);
 
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
@@ -129,72 +235,37 @@ export async function showExportDialog(projectId) {
   const release = trapModal(overlay, dialog, closeDialog);
 
   /**
-   * Builds one export file and hands it over. A failure is reported with a toast.
+   * Builds one export file, names it after the project and the moment of the
+   * tap, and hands it over. A failure is reported with a toast.
    *
-   * @param {string} formatName - Format named in the error toast ('CSV' or 'SQLite').
-   * @param {string} extension - File extension without the dot.
-   * @param {string} mimeType - MIME type of the file.
-   * @param {() => string|Uint8Array|Promise<string|Uint8Array>} build - Produces the file content.
-   * @returns {Promise<{ name: string, outcome: import('../file-share.js').SHARE_OUTCOME }|null>}
-   *   The file name and what happened to the file, or null when the export failed.
+   * @type {HandOver}
    */
-  async function handOver(formatName, extension, mimeType, build) {
-    const name = `${baseName}_${exportStamp()}.${extension}`;
+  async function handOver(format) {
+    const name = `${baseName}_${exportStamp()}.${format.extension}`;
     try {
-      return { name, outcome: await shareOrDownload(await build(), name, mimeType) };
+      return { format, name, outcome: await shareOrDownload(await format.build(), name, format.mimeType) };
     } catch (err) {
-      showToast(`${formatName} export failed. Tap Export Data to try again.`, 'error');
-      console.error(`${formatName} export error:`, err);
+      showToast(`${format.label} export failed. Tap Export Data to try again.`, 'error');
+      console.error(`${format.label} export error:`, err);
       return null;
     }
   }
 
   /**
-   * Tells the user where an exported file went. A refused .db share offers
-   * the CSV, which phones can share.
+   * Exports one format, closes the dialog, and then follows the file until
+   * it is saved, the user stops, or an export fails.
    *
-   * @param {{ name: string, outcome: import('../file-share.js').SHARE_OUTCOME }} handed - Result of handOver.
-   * @returns {Promise<void>} Resolves when any dialog it shows has closed.
+   * @param {ExportFormat} format - Format to export.
+   * @returns {Promise<void>} Resolves when no more question is open.
    */
-  async function reportExport({ name, outcome }) {
-    const isSqlite = name.endsWith('.db');
-    await reportHandover(outcome, name, isSqlite
-      ? { refusedMessage: SQLITE_REFUSED_MESSAGE, action: { label: 'Share as CSV instead', run: shareCsvInstead } }
-      : { refusedMessage: IN_DOWNLOADS_MESSAGE });
-  }
-
-  /**
-   * Hands over the CSV export, then reports where it went.
-   *
-   * @returns {Promise<void>}
-   * @remarks Called inside the tap on "Share as CSV instead", so the share
-   * sheet still has the user activation it needs.
-   */
-  async function shareCsvInstead() {
-    const handed = await handOver('CSV', 'csv', 'text/csv', () => generateCSV(project, samples));
-    if (handed) await reportExport(handed);
-  }
-
-  /**
-   * Builds one export file, hands it over, closes the dialog, and then tells
-   * the user where the file went.
-   *
-   * @param {string} formatName - Format named in the error toast ('CSV' or 'SQLite').
-   * @param {string} extension - File extension without the dot.
-   * @param {string} mimeType - MIME type of the file.
-   * @param {() => string|Uint8Array|Promise<string|Uint8Array>} build - Produces the file content.
-   * @returns {Promise<void>}
-   */
-  async function runExport(formatName, extension, mimeType, build) {
+  async function runExport(format) {
     exportButtons.forEach((btn) => { btn.disabled = true; });
-    const handed = await handOver(formatName, extension, mimeType, build);
+    let handed = await handOver(format);
     closeDialog();
-    if (handed) await reportExport(handed);
+    while (handed) handed = await followUpExport(handed, handOver, formats.csv);
   }
 
   cancelBtn.addEventListener('click', closeDialog);
-  csvBtn.addEventListener('click', () =>
-    runExport('CSV', 'csv', 'text/csv', () => generateCSV(project, samples)));
-  sqliteBtn.addEventListener('click', () =>
-    runExport('SQLite', 'db', 'application/x-sqlite3', () => generateSQLite(project, samples)));
+  csvBtn.addEventListener('click', () => runExport(formats.csv));
+  sqliteBtn.addEventListener('click', () => runExport(formats.sqlite));
 }

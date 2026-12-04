@@ -508,7 +508,8 @@ export async function captureDownload(page, trigger) {
 }
 
 /**
- * Opens the export dialog and exports in one format through the download fallback.
+ * Opens the export dialog and exports in one format through the download
+ * fallback, then answers "Yes, it saved" to the app's question.
  *
  * @param {import('@playwright/test').Page} page - Page showing a dashboard, prepared with stubShare(page, 'download').
  * @param {'CSV'|'SQLite'} format - Format button to press.
@@ -520,6 +521,8 @@ export async function exportAs(page, format) {
   await page.click('#export-btn');
   const file = await captureDownload(page, () =>
     page.locator('.modal-dialog button', { hasText: `Export ${format}` }).click());
+  const question = page.getByRole('dialog', { name: `Did the ${format} file save?` });
+  await question.getByRole('button', { name: 'Yes, it saved' }).click();
   await expect(page.locator('.modal-overlay')).toHaveCount(0);
   return file;
 }

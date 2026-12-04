@@ -176,54 +176,149 @@ describe('showExportDialog', () => {
   });
 });
 
-describe('export when the phone cannot share the file', () => {
-  /**
-   * Taps an export button and waits for the export to finish.
-   *
-   * @param {string} label - Export button label.
-   * @returns {Promise<void>}
-   */
-  async function exportWith(label) {
-    await showExportDialog('proj-1');
-    dialogButton(label).click();
-    await settle();
-  }
+/**
+ * Returns the heading of the open choice dialog.
+ *
+ * @returns {string|undefined} The title text, or undefined when no choice dialog shows.
+ */
+const dialogTitle = () => document.getElementById('choice-dialog-title')?.textContent;
 
-  it('a plain CSV download names the file in a toast', async () => {
+/**
+ * Returns the labels of the buttons in the open dialog, top to bottom.
+ *
+ * @returns {string[]} Button labels.
+ */
+const buttonLabels = () => [...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent);
+
+/**
+ * Taps an export button and waits for the export to finish.
+ *
+ * @param {string} label - Export button label.
+ * @returns {Promise<void>}
+ */
+async function exportWith(label) {
+  await showExportDialog('proj-1');
+  dialogButton(label).click();
+  await settle();
+}
+
+/** Buttons of the "Did the file save?" question, top to bottom. */
+const QUESTION_BUTTONS = ['Try again', 'Yes, it saved', 'Not now'];
+
+describe('export that ends in a download (#49)', () => {
+  beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 2, 17, 10, 0));
+  });
+
+  it('a plain CSV download asks if the file saved and says nothing is saved yet', async () => {
     shareOrDownload.mockResolvedValue('downloaded');
 
     await exportWith('Export CSV');
 
-    expect(showToast).toHaveBeenCalledWith('Saved to Downloads: River_Study_1_2026-03-17_100000.csv');
-    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(document.getElementById('export-dialog-title')).toBeNull();
+    expect(dialogTitle()).toBe('Did the CSV file save?');
+    expect(buttonLabels()).toEqual(QUESTION_BUTTONS);
+    expect(document.querySelector('.modal-dialog').textContent)
+      .toContain('Its name starts with River_Study_1_2026-03-17_100000.');
+    expect(document.querySelector('.choice-dialog-name')).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('a refused SQLite share that was downloaded shows a dialog that stays until tapped', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 2, 17, 10, 0));
+  it('Yes, it saved says so without a file name', async () => {
+    shareOrDownload.mockResolvedValue('downloaded');
+    await exportWith('Export CSV');
+
+    dialogButton('Yes, it saved').click();
+    await settle();
+
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(showToast).toHaveBeenCalledWith('CSV file saved.');
+    expect(showToast).toHaveBeenCalledTimes(1);
+  });
+
+  it('Not now closes and says nothing', async () => {
+    shareOrDownload.mockResolvedValue('downloaded');
+    await exportWith('Export SQLite');
+
+    dialogButton('Not now').click();
+    await settle();
+
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('Escape is not a yes', async () => {
+    shareOrDownload.mockResolvedValue('downloaded');
+    await exportWith('Export CSV');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('Try again exports the same format again under a new name, then asks again', async () => {
+    shareOrDownload.mockResolvedValue('downloaded');
+    await exportWith('Export SQLite');
+    expect(dialogTitle()).toBe('Did the SQLite file save?');
+
+    vi.setSystemTime(new Date(2026, 2, 17, 10, 0, 5));
+    dialogButton('Try again').click();
+    await settle();
+
+    expect(generateSQLite).toHaveBeenCalledTimes(2);
+    expect(shareOrDownload.mock.calls.map((call) => call[1]))
+      .toEqual(['River_Study_1_2026-03-17_100000.db', 'River_Study_1_2026-03-17_100005.db']);
+    expect(dialogTitle()).toBe('Did the SQLite file save?');
+    expect(document.querySelector('.modal-dialog').textContent)
+      .toContain('Its name starts with River_Study_1_2026-03-17_100005.');
+
+    dialogButton('Yes, it saved').click();
+    await settle();
+    expect(showToast).toHaveBeenCalledWith('SQLite file saved.');
+  });
+
+  it('a Try again that the share sheet takes ends the question', async () => {
+    shareOrDownload.mockResolvedValueOnce('downloaded').mockResolvedValueOnce('shared');
+    await exportWith('Export CSV');
+
+    dialogButton('Try again').click();
+    await settle();
+
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('a Try again that fails is reported and ends the question', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    shareOrDownload.mockResolvedValueOnce('downloaded').mockRejectedValueOnce(new Error('download failed'));
+    await exportWith('Export CSV');
+
+    dialogButton('Try again').click();
+    await settle();
+
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('CSV export failed'), 'error');
+  });
+
+  it('a refused SQLite share that was downloaded asks, and offers the CSV', async () => {
     shareOrDownload.mockResolvedValue('refused-downloaded');
 
     await exportWith('Export SQLite');
 
     expect(document.querySelectorAll('.modal-overlay')).toHaveLength(1);
-    expect(document.getElementById('export-dialog-title')).toBeNull();
-    expect(document.getElementById('choice-dialog-title').textContent).toBe('Saved to Downloads');
-    expect(document.querySelector('.choice-dialog-name').textContent).toBe('River_Study_1_2026-03-17_100000.db');
+    expect(dialogTitle()).toBe('Did the SQLite file save?');
+    expect(document.querySelector('.choice-dialog-name')).toBeNull();
     expect(document.querySelector('.modal-dialog').textContent)
       .toContain("This phone can't share .db files. The CSV has the same data and can be shared.");
-    expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent))
-      .toEqual(['Share as CSV instead', 'Done']);
+    expect(buttonLabels()).toEqual(['Try again', 'Yes, it saved', 'Share as CSV instead', 'Not now']);
+    expect(document.querySelector('.modal-dialog').textContent).not.toContain('Saved to Downloads');
     expect(showToast).not.toHaveBeenCalled();
-
-    dialogButton('Done').click();
-    expect(document.querySelector('.modal-overlay')).toBeNull();
   });
 
   it('Share as CSV instead hands over the CSV built the same way as Export CSV', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 2, 17, 10, 0));
     shareOrDownload.mockResolvedValueOnce('refused-downloaded').mockResolvedValueOnce('shared');
     await exportWith('Export SQLite');
 
@@ -236,13 +331,24 @@ describe('export when the phone cannot share the file', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('a refused CSV share that was downloaded gets the same dialog, without the CSV button', async () => {
+  it('a CSV from Share as CSV instead that downloads asks about the CSV', async () => {
+    shareOrDownload.mockResolvedValueOnce('refused-downloaded').mockResolvedValueOnce('downloaded');
+    await exportWith('Export SQLite');
+
+    dialogButton('Share as CSV instead').click();
+    await settle();
+
+    expect(dialogTitle()).toBe('Did the CSV file save?');
+    expect(buttonLabels()).toEqual(QUESTION_BUTTONS);
+  });
+
+  it('a refused CSV share that was downloaded asks, without the CSV button', async () => {
     shareOrDownload.mockResolvedValue('refused-downloaded');
 
     await exportWith('Export CSV');
 
-    expect(document.getElementById('choice-dialog-title').textContent).toBe('Saved to Downloads');
-    expect([...document.querySelectorAll('.modal-dialog button')].map((b) => b.textContent)).toEqual(['Done']);
+    expect(dialogTitle()).toBe('Did the CSV file save?');
+    expect(buttonLabels()).toEqual(QUESTION_BUTTONS);
   });
 
   it('a failed CSV share from the dialog is reported', async () => {
@@ -254,6 +360,75 @@ describe('export when the phone cannot share the file', () => {
     await settle();
 
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('CSV export failed'), 'error');
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+});
+
+describe('export through the share sheet (#49)', () => {
+  it('a finished share closes the dialog and asks nothing', async () => {
+    shareOrDownload.mockResolvedValue('shared');
+
+    await exportWith('Export CSV');
+
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('a closed share sheet says the file is not saved yet, with Try again as the main button', async () => {
+    shareOrDownload.mockResolvedValue('dismissed');
+
+    await exportWith('Export CSV');
+
+    expect(dialogTitle()).toBe('CSV file not saved yet');
+    expect(document.querySelector('.modal-dialog').textContent)
+      .toContain('The share screen closed before the file was sent. Tap Try again.');
+    expect(buttonLabels()).toEqual(['Try again', 'Not now']);
+    expect(document.querySelector('.modal-dialog .btn-primary').textContent).toBe('Try again');
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('Try again shares the same format again; a finished share ends it', async () => {
+    shareOrDownload.mockResolvedValueOnce('dismissed').mockResolvedValueOnce('shared');
+    await exportWith('Export SQLite');
+
+    dialogButton('Try again').click();
+    await settle();
+
+    expect(generateSQLite).toHaveBeenCalledTimes(2);
+    expect(shareOrDownload).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+  });
+
+  it('Try again that is closed again shows the not-saved dialog again', async () => {
+    shareOrDownload.mockResolvedValue('dismissed');
+    await exportWith('Export CSV');
+
+    dialogButton('Try again').click();
+    await settle();
+
+    expect(dialogTitle()).toBe('CSV file not saved yet');
+  });
+
+  it('Try again that ends in a download asks if the file saved', async () => {
+    shareOrDownload.mockResolvedValueOnce('dismissed').mockResolvedValueOnce('refused-downloaded');
+    await exportWith('Export SQLite');
+
+    dialogButton('Try again').click();
+    await settle();
+
+    expect(dialogTitle()).toBe('Did the SQLite file save?');
+  });
+
+  it('Not now closes and says nothing', async () => {
+    shareOrDownload.mockResolvedValue('dismissed');
+    await exportWith('Export CSV');
+
+    dialogButton('Not now').click();
+    await settle();
+
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(shareOrDownload).toHaveBeenCalledTimes(1);
+    expect(showToast).not.toHaveBeenCalled();
   });
 });
 
