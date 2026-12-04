@@ -127,6 +127,26 @@ describe('checking for a new version', () => {
     expect(registration.update).toHaveBeenCalledTimes(2);
   });
 
+  it('checks again when the device comes back online, so a failed update download is retried', () => {
+    const { registration } = start();
+    window.dispatchEvent(new Event('online'));
+    expect(registration.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks the controlling worker to fetch missing offline files at startup and when back online', () => {
+    const controller = fakeWorker();
+    start({ controller });
+    expect(controller.postMessage).toHaveBeenCalledWith(updates.TOP_UP_MESSAGE);
+    expect(updates.TOP_UP_MESSAGE).toEqual({ type: 'PRECACHE_TOP_UP' });
+
+    window.dispatchEvent(new Event('online'));
+    expect(controller.postMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks nothing when no worker controls the page yet (first visit)', () => {
+    expect(() => start({ controller: null })).not.toThrow();
+  });
+
   it('does not check twice on a normal page show, which startup already covers', () => {
     const { registration } = start();
     window.dispatchEvent(new Event('pageshow'));

@@ -25,11 +25,90 @@ class FakeRequest {
 }
 
 /**
+ * Returns the key a fake cache stores a request under: its URL as given.
+ *
+ * @param {string|{ url: string }} request - URL string or request object.
+ * @returns {string} The URL.
+ */
+function cacheKey(request) {
+  return typeof request === 'string' ? request : request.url;
+}
+
+/**
+ * In-memory Cache keyed by request URL as given (no URL resolution).
+ */
+class FakeCache {
+  /**
+   * Creates a cache that already holds the given URLs.
+   *
+   * @param {string[]} [urls=[]] - URLs stored at the start, each with a small 200 response.
+   */
+  constructor(urls = []) {
+    /** @type {Map<string, Response>} */
+    this.entries = new Map(urls.map((url) => [url, new Response(url)]));
+  }
+
+  /**
+   * Looks up a stored response.
+   *
+   * @param {string|{ url: string }} request - URL or request.
+   * @returns {Promise<Response|undefined>} The stored response, or undefined.
+   */
+  async match(request) {
+    return this.entries.get(cacheKey(request));
+  }
+
+  /**
+   * Stores a response.
+   *
+   * @param {string|{ url: string }} request - URL or request.
+   * @param {Response} response - Response to store.
+   * @returns {Promise<void>}
+   */
+  async put(request, response) {
+    this.entries.set(cacheKey(request), response);
+  }
+
+  /**
+   * Lists the stored URLs.
+   *
+   * @returns {string[]} URLs in insertion order.
+   */
+  urls() {
+    return [...this.entries.keys()];
+  }
+}
+
+/**
+ * Builds an in-memory CacheStorage whose caches remember what is put in them.
+ *
+ * @param {Record<string, string[]>} [initial={}] - Cache name to the URLs it holds at the start.
+ * @returns {{ store: Map<string, FakeCache>, open: import('vitest').Mock, keys: import('vitest').Mock,
+ *   delete: import('vitest').Mock }} The fake; store holds the caches by name.
+ * @example
+ * const caches = fakeCacheStorage({ 'ednalite-v1': ['./index.html'] });
+ * loadServiceWorker({ caches });
+ */
+export function fakeCacheStorage(initial = {}) {
+  const store = new Map(Object.entries(initial).map(([name, urls]) => [name, new FakeCache(urls)]));
+  return {
+    store,
+    open: vi.fn(async (name) => {
+      if (!store.has(name)) store.set(name, new FakeCache());
+      return store.get(name);
+    }),
+    keys: vi.fn(async () => [...store.keys()]),
+    delete: vi.fn(async (name) => store.delete(name)),
+  };
+}
+
+/**
  * Evaluates sw.js and returns its event handlers together with the fakes it ran against.
  *
  * @param {Object} [fakes={}] - Replacements for the worker's globals.
- * @param {{ match?: Function, put?: Function, addAll?: Function }} [fakes.cache] - Cache returned by caches.open().
+ * @param {{ match?: Function, put?: Function }} [fakes.cache] - Cache returned by caches.open().
  * @param {string[]} [fakes.cacheNames] - Names returned by caches.keys().
+ * @param {object} [fakes.caches] - Whole CacheStorage (see fakeCacheStorage); replaces cache and cacheNames.
  * @param {Function} [fakes.fetch] - Network fetch.
  * @returns {{ handlers: Record<string, (event: object) => void>, self: object, caches: object }}
  *   Handlers keyed by event name, the fake worker scope, and the fake CacheStorage.
@@ -37,7 +116,7 @@ class FakeRequest {
  * const { handlers } = loadServiceWorker({ cache: { match: vi.fn(), put: vi.fn() } });
  * handlers.fetch(fetchEvent('https://example.org/js/app.js'));
  */
-export function loadServiceWorker({ cache = {}, cacheNames = [], fetch = vi.fn() } = {}) {
+export function loadServiceWorker({ cache = {}, cacheNames = [], caches: cacheStorage, fetch = vi.fn() } = {}) {
   /** @type {Record<string, (event: object) => void>} */
   const handlers = {};
   const self = {
@@ -46,13 +125,32 @@ export function loadServiceWorker({ cache = {}, cacheNames = [], fetch = vi.fn()
     skipWaiting: vi.fn().mockResolvedValue(undefined),
     clients: { claim: vi.fn().mockResolvedValue(undefined) },
   };
-  const caches = {
+  const caches = cacheStorage ?? {
     open: vi.fn().mockResolvedValue(cache),
     keys: vi.fn().mockResolvedValue(cacheNames),
     delete: vi.fn().mockResolvedValue(true),
   };
   new Function('self', 'caches', 'fetch', 'Response', 'Request', SW_SOURCE)(self, caches, fetch, Response, FakeRequest);
   return { handlers, self, caches };
+}
+
+/**
+ * Reads the precache list from sw.js.
+ *
+ * @returns {string[]} PRECACHE_ASSETS, in order.
+ */
+export function precacheAssets() {
+  const list = SW_SOURCE.match(/const PRECACHE_ASSETS = \[([\s\S]*?)\];/)[1];
+  return [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+}
+
+/**
+ * Reads CACHE_NAME from sw.js.
+ *
+ * @returns {string} The current cache name, for example 'ednalite-v37'.
+ */
+export function currentCacheName() {
+  return SW_SOURCE.match(/const CACHE_NAME = '([^']+)'/)[1];
 }
 
 /**
