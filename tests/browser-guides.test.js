@@ -76,12 +76,20 @@ describe('BROWSER_GUIDES', () => {
       'Open this page in Safari.',
       'Tap the "..." button next to the address bar.',
       'Tap "Share".',
-      'Scroll down and tap "Add to Home Screen".',
+      'Tap "View More", then tap "Add to Home Screen".',
       'Keep "Open as Web App" turned on, then tap "Add".',
     ]);
     expect(safari.installNotes).toContain(
       'Older iPhone or iPad (iOS 18 or earlier), or no "..." button: tap the Share button (square with an arrow) in the Safari toolbar, then go on at step 4.',
     );
+  });
+
+  it('tells Share-sheet browsers on iOS to tap "View More" when the half-height sheet hides the button', () => {
+    for (const id of ['chrome', 'firefox', 'edge']) {
+      const guide = BROWSER_GUIDES.ios.find((g) => g.id === id);
+      expect(guide.install).toContain('Tap "Add to Home Screen". If you do not see it, tap "View More" first.');
+      expect(guide.install.join(' ')).not.toMatch(/Scroll down/);
+    }
   });
 
   it('names this site in the steps that pick one site from a list', () => {

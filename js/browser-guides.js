@@ -5,11 +5,11 @@
 // Sources: notes/browser-matrix-research.md and the Android emulator audits.
 // Labels CONFIRMED on a device: Firefox Android and Brave Android (install and
 // clear), Chrome Android "Install and create shortcut" (same Chromium menu as
-// Brave, and Google's help page).
+// Brave, and Google's help page). Safari iOS 26.5 install and clear (simulator):
+// the Share sheet opens at half height, so "Add to Home Screen" is under
+// "View More".
 // Labels UNCONFIRMED (no device check, no readable vendor page), so their
 // steps describe the button as well as name it:
-// - Safari iOS: "..." > "Share" > "Add to Home Screen" > "Open as Web App";
-//   Settings > "Apps" > "Safari" > "Advanced" > "Website Data".
 // - Chrome, Firefox, Edge iOS: the Share button and "Add to Home Screen";
 //   every clear-data path in Settings.
 // - Brave iOS: no Home Screen install (community reports); "Clear Private Data".
@@ -49,7 +49,7 @@ function iosShareInstall(name, menu) {
   return [
     `Open this page in ${name}.`,
     `Tap the Share button (a square with an arrow). If you do not see it, tap ${menu}, then "Share".`,
-    'Scroll down and tap "Add to Home Screen".',
+    'Tap "Add to Home Screen". If you do not see it, tap "View More" first.',
     'If you see "Open as Web App", keep it turned on. Tap "Add".',
   ];
 }
@@ -89,7 +89,7 @@ export const BROWSER_GUIDES = Object.freeze({
         'Open this page in Safari.',
         'Tap the "..." button next to the address bar.',
         'Tap "Share".',
-        'Scroll down and tap "Add to Home Screen".',
+        'Tap "View More", then tap "Add to Home Screen".',
         'Keep "Open as Web App" turned on, then tap "Add".',
       ],
       installNotes: [
@@ -123,7 +123,7 @@ export const BROWSER_GUIDES = Object.freeze({
       install: [
         'Open this page in Firefox.',
         'Tap the Share button (a square with an arrow). If you do not see it, tap the menu button (three lines), then "Share".',
-        'Tap "Add to Home Screen".',
+        'Tap "Add to Home Screen". If you do not see it, tap "View More" first.',
         'Tap "Add" in the top-right corner.',
       ],
       installNotes: ['If "Add to Home Screen" is missing, open this page in Safari and add the app from there.'],
