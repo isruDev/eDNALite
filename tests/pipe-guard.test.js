@@ -10,6 +10,7 @@ import {
   PIPE_NOTICE_MIN_MS, PIPE_NOTICE_GAP_PX,
 } from '../js/pipe-guard.js';
 import { keepInView, visibleArea } from '../js/keep-in-view.js';
+import { renderMetadataInputs, readMetadataInputs } from '../js/views/metadata-inputs.js';
 
 /** Native value setters, captured before any guard is installed. */
 const NATIVE_SET = {
@@ -112,6 +113,22 @@ describe('typing and pasting', () => {
     const area = addField('<textarea id="t"></textarea>');
     userInput(area, 'a|b', 2);
     expect(area.value).toBe('a/b');
+  });
+
+  it('covers the "Type the value" box of a pick list set to Other, and the value read for saving', () => {
+    document.body.innerHTML = '<div id="meta"></div>';
+    const meta = document.getElementById('meta');
+    renderMetadataInputs(meta, [
+      { key: 'filter', label: 'Filter', type: 'choice', status: 'required', options: ['A'] },
+    ]);
+    const select = /** @type {HTMLSelectElement} */ (meta.querySelector('select[data-field="filter"]'));
+    select.value = 'Other';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    const box = /** @type {HTMLInputElement} */ (meta.querySelector('[data-other-for="filter"]'));
+    userInput(box, 'Nylon|mesh', 6);
+    expect(box.value).toBe('Nylon/mesh');
+    expect(notice()?.textContent).toBe(PIPE_NOTICE_TEXT);
+    expect(readMetadataInputs(meta).filter).toBe('Nylon/mesh');
   });
 
   it('covers search, email, url, and tel inputs', () => {

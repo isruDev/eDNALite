@@ -27,11 +27,11 @@ Rules that apply to every column:
 | `env_broad_scale` | The biome the sample came from. | MIxS MIXS:0000012 | https://genomicsstandardsconsortium.github.io/mixs/0000012/ | ENVO term `label [ENVO:id]`, from a pick list | `freshwater lake biome [ENVO:01000252]` |
 | `env_local_scale` | The feature next to the sample that most affects it, for example the lake or stream. | MIxS MIXS:0000013 | https://genomicsstandardsconsortium.github.io/mixs/0000013/ | ENVO term `label [ENVO:id]`, from a pick list | `lake [ENVO:00000020]` |
 | `env_medium` | The material around the sample. Aquatic: the ENVO term for the Environmental Medium choice. Organismal: the tissue or material sampled, as chosen in the app. | MIxS MIXS:0000014 | https://genomicsstandardsconsortium.github.io/mixs/0000014/ | Aquatic: ENVO term `label [ENVO:id]`. Organismal: text (not an ontology term). | `fresh water [ENVO:00002011]`, `Blood` |
-| `preparations` | The kind of sample, worked out by the app: water eDNA, sediment eDNA, other eDNA, or tissue. Every export. | Darwin Core dwc:preparations | http://rs.tdwg.org/dwc/terms/preparations | `aquatic_eDNA` (Freshwater, Marine water, Estuarine), `sed_eDNA` (Sediment), `other_eDNA` (Soil, Biofilm), `tissue` (Organismal projects); empty when unknown | `aquatic_eDNA` |
+| `preparations` | The kind of sample, worked out by the app: water eDNA, sediment eDNA, other eDNA, or tissue. Every export. | Darwin Core dwc:preparations | http://rs.tdwg.org/dwc/terms/preparations | `aquatic_eDNA` (Freshwater, Marine water, Estuarine), `sed_eDNA` (Sediment), `other_eDNA` (Soil, Biofilm, or a medium typed after Other), `tissue` (Organismal projects); empty when no medium was recorded | `aquatic_eDNA` |
 | `dynamicProperties` | Whether the row is a real sample or a negative control, worked out from Sample Type. Every export. | Darwin Core dwc:dynamicProperties | http://rs.tdwg.org/dwc/terms/dynamicProperties | JSON: `{"sample_type": "sample"}`, `{"sample_type": "field negative control"}` (Field Negative Control), `{"sample_type": "filter negative control"}` (Equipment (Filter) Blank, also the old choice Equipment Blank). Organismal: always sample. | `{"sample_type": "sample"}` |
 | `samp_collect_device` | The device or method used to take the sample. | MIxS MIXS:0000002 | https://genomicsstandardsconsortium.github.io/mixs/0000002/ | text, from a pick list | `Peristaltic pump` |
 | `samp_vol_we_dna_ext` | How much water went through the filter. | MIxS MIXS:0000111 | https://genomicsstandardsconsortium.github.io/mixs/0000111/ | number + `milliliter` | `1000 milliliter` |
-| `size_frac` | The pore size of the filter. The filter material is in `misc_param`. | MIxS MIXS:0000017 | https://genomicsstandardsconsortium.github.io/mixs/0000017/ | number + `micrometer`; empty for filter choice Other | `0.22 micrometer` |
+| `size_frac` | The pore size of the filter. The filter material is in `misc_param`. | MIxS MIXS:0000017 | https://genomicsstandardsconsortium.github.io/mixs/0000017/ | number + `micrometer`; empty when the filter was typed after Other | `0.22 micrometer` |
 | `samp_store_sol` | The liquid or drying agent the sample was kept in. | MIxS MIXS:0001317 | https://genomicsstandardsconsortium.github.io/mixs/0001317/ | text, from a pick list; `none` when kept dry with nothing added | `95% Ethanol` |
 | `samp_store_temp` | The temperature the sample was kept at. | MIxS MIXS:0000110 | https://genomicsstandardsconsortium.github.io/mixs/0000110/ | number + `degree Celsius`; `ambient temperature` for Room temp (no cooling) | `-20 degree Celsius` |
 | `samp_stor_device` | The container the sample was kept in. | MIxS MIXS:0001228 | https://genomicsstandardsconsortium.github.io/mixs/0001228/ | text, from a pick list | `Cryovial / tube` |
@@ -59,7 +59,7 @@ Names written before the `;` of a `misc_param` entry. Custom fields, QA/QC check
 | :--- | :--- | :--- |
 | `GPS accuracy` | Horizontal accuracy the phone reported for the GPS fix (no MIxS term). | number + `m` |
 | `Site photo` | File name of the site or specimen photo saved on the phone. | file name |
-| `Filter material` | The filter material (the pore size is in `size_frac`). | `Sterivex (PES)`, `Cellulose Nitrate`, `MCE`, `Glass Fiber`, or `Other` |
+| `Filter material` | The filter material (the pore size is in `size_frac`). | `Sterivex (PES)`, `Cellulose Nitrate`, `MCE`, `Glass Fiber`, or the text typed after Other |
 | `Secchi depth` | Secchi disk depth (no MIxS term). | number + `m` |
 | `Visual species observed` | Animals or plants seen at the site when sampling. | text |
 | `Field notes` | Anything else recorded at the site. | text |
@@ -69,6 +69,27 @@ Names written before the `;` of a `misc_param` entry. Custom fields, QA/QC check
 | `Preservation` | An old single Preservation choice that is not in the table below. | text |
 | QA/QC checkbox names, for example `QA/QC: Sterile Gloves Worn?` | The QA/QC check was done. | `true` |
 | custom field names | A field the project added. | as typed, unit included |
+
+## Text typed after Other
+
+Every pick list in the app ends with Other. Choosing Other opens a "Type the value" box; the typed text is stored, never the word Other. The typed text is not checked against any MIxS or Darwin Core vocabulary, so a cell holding it may not be compliant. Each preset pick list writes typed text as below (`|` and `｜` are written as `/`, as everywhere). Custom pick lists go to `misc_param` under the field name, as their listed choices do.
+
+| Field | Columns | Typed text |
+| :--- | :--- | :--- |
+| `Sample Type` | dynamicProperties | `{"sample_type": "<typed text>"}` |
+| `Broad Environment (Biome)` | env_broad_scale | as typed (no ENVO id) |
+| `Local Environment` | env_local_scale | as typed (no ENVO id) |
+| `Environmental Medium` | env_medium, preparations | `env_medium` as typed (no ENVO id); `preparations` is `other_eDNA` |
+| `Collection Method` | samp_collect_device | as typed |
+| `Filter Material & Pore Size` | misc_param (Filter material) | `Filter material;<typed text>`; `size_frac` stays empty |
+| `Storage Solution` | samp_store_sol | as typed |
+| `Storage Temperature` | samp_store_temp | as typed (no conversion to `degree Celsius`) |
+| `Storage Container` | samp_stor_device | as typed |
+| `Organism Group` | misc_param (Organism group) | `Organism group;<typed text>` |
+| `Tissue / Sample Material` | env_medium | as typed |
+| `Life Stage / Phenology` | host_life_stage | as typed |
+| `Sex` | host_sex | as typed; never `plant_sex` (only Monoecious and Dioecious go there) |
+| `Health / Condition State` | host_disease_stat | as typed |
 
 ## Old Preservation choices
 

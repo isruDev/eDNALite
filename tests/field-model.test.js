@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   projectSchema, createCustomField, missingRequired, BUILTIN_FIELDS,
-  resolveChoiceAlias, formatProblems, fieldNameProblem,
+  resolveChoiceAlias, formatProblems, fieldNameProblem, OTHER_CHOICE, listedChoices,
 } from '../js/field-model.js';
 
 describe('projectSchema', () => {
@@ -134,6 +134,31 @@ describe('choice aliases', () => {
   it('does not list a renamed choice twice', () => {
     const fields = [{ key: 't', label: 'T', type: 'choice', status: 'optional', options: ['Equipment Blank', 'Equipment (Filter) Blank'] }];
     expect(projectSchema({ fields }).fields[0].options).toEqual(['Equipment (Filter) Blank']);
+  });
+});
+
+describe('Other choice', () => {
+  it('is the word Other', () => {
+    expect(OTHER_CHOICE).toBe('Other');
+  });
+
+  it('lists the choices without Other, in order, once each', () => {
+    expect(listedChoices(['a', 'Other', 'b', 'a'])).toEqual(['a', 'b']);
+  });
+
+  it('drops Other in any case and with spaces around it', () => {
+    expect(listedChoices(['a', ' other ', 'OTHER'])).toEqual(['a']);
+  });
+
+  it('gives an empty list for a field with no choices', () => {
+    expect(listedChoices(undefined)).toEqual([]);
+  });
+
+  it('counts a required pick list with Other and no typed text as missing', () => {
+    const fields = [{ key: 'f', label: 'Filter', type: 'choice', status: 'required', options: ['A', 'Other'] }];
+    expect(missingRequired(fields, { f: '' })).toEqual(['Filter']);
+    expect(missingRequired(fields, { f: '  ' })).toEqual(['Filter']);
+    expect(missingRequired(fields, { f: 'Nylon mesh' })).toEqual([]);
   });
 });
 

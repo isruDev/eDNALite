@@ -94,6 +94,28 @@ function withCurrentOptions(field) {
   return { ...field, options: [...new Set(field.options.map(resolveChoiceAlias))] };
 }
 
+/**
+ * The last choice of every pick list. Choosing it opens a text box; the
+ * typed text, never this word, is the stored value.
+ */
+export const OTHER_CHOICE = 'Other';
+
+/**
+ * Lists the choices a pick list shows above Other.
+ *
+ * @param {ReadonlyArray<string>|undefined} options - The field's stored options.
+ * @returns {string[]} The options in order, each once, without any "Other"
+ *   (any case, spaces around it ignored). Empty when there are no options.
+ * @remarks Some fields (Filter, imported templates) list Other in their
+ * options. The pick list adds Other itself, always last, so it is dropped here.
+ * @example
+ * listedChoices(['0.8 µm MCE', 'Other']); // ['0.8 µm MCE']
+ */
+export function listedChoices(options) {
+  const other = OTHER_CHOICE.toLowerCase();
+  return [...new Set((options ?? []).filter((o) => o.trim().toLowerCase() !== other))];
+}
+
 /** Message shown when a location is not written as "Country: Region". */
 const GEO_LOC_NAME_MESSAGE = 'Write it as "Country: Region", for example "Canada: Ontario, Lake Opinicon".';
 

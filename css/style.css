@@ -574,6 +574,25 @@ a {
   transition: border-color 0.12s;
 }
 
+/* "Type the value" box under a pick list set to Other. Colors come from the
+   theme tokens, so light, dark, and forced themes all apply. */
+.other-value {
+  margin-top: var(--spacing-sm);
+  padding-left: var(--spacing-sm);
+  border-left: 3px solid var(--color-primary-light);
+}
+
+.other-value[hidden] {
+  display: none;
+}
+
+.form-field .other-value .other-label {
+  font-size: calc(0.9rem * var(--ui-scale));
+  font-weight: 600;
+  margin-bottom: var(--spacing-xs);
+  color: var(--color-text-secondary);
+}
+
 .form-field textarea {
   height: auto;
   padding: 10px 12px;

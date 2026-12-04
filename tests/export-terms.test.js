@@ -196,6 +196,16 @@ describe('fieldExport', () => {
       .toEqual([['Turbidity (NTU) / Secchi (m)', '2.1']]);
   });
 
+  it('writes text typed after Other in the column the listed choices use', () => {
+    expect(exportValue('filter', 'Nylon mesh 20 µm')).toEqual({ cells: {}, misc: [['Filter material', 'Nylon mesh 20 µm']] });
+    expect(exportValue('sex', 'Gynodioecious')).toEqual({ cells: { host_sex: 'Gynodioecious' }, misc: [] });
+    expect(exportValue('samp_store_temp', '-30 °C (chest freezer)').cells).toEqual({ samp_store_temp: '-30 °C (chest freezer)' });
+    expect(exportValue('samp_store_sol', 'DESS').cells).toEqual({ samp_store_sol: 'DESS' });
+    expect(exportValue('env_medium', 'Snowpack').cells).toEqual({ env_medium: 'Snowpack' });
+    expect(exportValue('sample_type', 'Trip blank')).toEqual({ cells: {}, misc: [] });
+    expect(exportValue('organism_group', 'Protista').misc).toEqual([['Organism group', 'Protista']]);
+  });
+
   it('uses only misc_param when the term map is off (v1 projects)', () => {
     expect(fieldExport({ key: 'ph', label: 'ph' }, false).map('7')).toEqual({ cells: {}, misc: [['ph', '7']] });
   });
@@ -218,6 +228,11 @@ describe('derivePreparations', () => {
     ['Sediment', 'sed_eDNA'], ['Soil', 'other_eDNA'], ['Biofilm', 'other_eDNA'],
   ])('maps Environmental Medium %s to %s', (medium, preparation) => {
     expect(derivePreparations('aquatic', { env_medium: medium })).toBe(preparation);
+  });
+
+  it('is other_eDNA for an Environmental Medium typed after Other', () => {
+    expect(derivePreparations('aquatic', { env_medium: 'Snowpack' })).toBe('other_eDNA');
+    expect(derivePreparations('aquatic', { env_medium: '   ' })).toBe('');
   });
 
   it('is tissue for every organismal sample', () => {

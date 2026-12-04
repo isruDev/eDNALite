@@ -293,21 +293,30 @@ const PREPARATIONS = Object.freeze({
 });
 
 /**
+ * preparations value for an Environmental Medium typed after Other: the
+ * catch-all Allen uses for media that are neither water nor sediment.
+ */
+const TYPED_MEDIUM_PREPARATION = 'other_eDNA';
+
+/**
  * Derives the Darwin Core preparations value of a sample.
  *
  * @param {string|null} templateId - Project preset ('aquatic', 'organismal',
  *   'custom') or null for v1 projects.
  * @param {Record<string, string>} metadata - Stored values by field key.
  * @returns {string} 'tissue' for organismal projects; otherwise the value for
- *   the stored Environmental Medium choice; '' when neither applies.
+ *   the stored Environmental Medium choice, 'other_eDNA' for a medium typed
+ *   after Other; '' when there is no medium or the project is v1.
  * @example
  * derivePreparations('aquatic', { env_medium: 'Sediment' }); // 'sed_eDNA'
+ * derivePreparations('aquatic', { env_medium: 'Snowpack' }); // 'other_eDNA'
  */
 export function derivePreparations(templateId, metadata) {
   if (templateId === null) return '';
   if (templateId === 'organismal') return 'tissue';
   const medium = String(metadata.env_medium ?? '');
-  return Object.prototype.hasOwnProperty.call(PREPARATIONS, medium) ? PREPARATIONS[medium] : '';
+  if (Object.prototype.hasOwnProperty.call(PREPARATIONS, medium)) return PREPARATIONS[medium];
+  return medium.trim() === '' ? '' : TYPED_MEDIUM_PREPARATION;
 }
 
 /**

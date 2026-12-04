@@ -25,10 +25,10 @@ describe('renderMetadataInputs', () => {
     expect(keys).toEqual(['samplers', 'volume_filtered_ml', 'sample_type', 'notes', 'qaqc_gloves_used']);
   });
 
-  it('uses a select with a blank first option for choice fields', () => {
+  it('uses a select with a blank first option and Other last for choice fields', () => {
     renderMetadataInputs(container, FIELDS);
     const select = container.querySelector('select[data-field="sample_type"]');
-    expect([...select.options].map((o) => o.value)).toEqual(['', 'Field Sample', 'Equipment Blank']);
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'Field Sample', 'Equipment Blank', 'Other']);
   });
 
   it('opens the decimal keypad for number fields', () => {
@@ -50,9 +50,11 @@ describe('renderMetadataInputs', () => {
     expect(container.querySelector('[data-field="qaqc_gloves_used"]').checked).toBe(true);
   });
 
-  it('keeps a stored value that is no longer in the choice list', () => {
+  it('keeps a stored value that is no longer in the choice list, as Other with the text typed in', () => {
     renderMetadataInputs(container, FIELDS, { sample_type: 'Legacy Value' });
-    expect(container.querySelector('[data-field="sample_type"]').value).toBe('Legacy Value');
+    expect(container.querySelector('[data-field="sample_type"]').value).toBe('Other');
+    expect(container.querySelector('[data-other-for="sample_type"]').value).toBe('Legacy Value');
+    expect(readMetadataInputs(container).sample_type).toBe('Legacy Value');
   });
 
   it('labels each control so tapping the label focuses it', () => {
@@ -80,7 +82,7 @@ describe('renderMetadataInputs: standard terms', () => {
     renderMetadataInputs(container, TERM_FIELDS);
     const select = container.querySelector('[data-field="env_local_scale"]');
     expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([
-      ['', 'Select...'], ['lake [ENVO:00000020]', 'lake'], ['river [ENVO:00000022]', 'river'],
+      ['', 'Select...'], ['lake [ENVO:00000020]', 'lake'], ['river [ENVO:00000022]', 'river'], ['Other', 'Other'],
     ]);
   });
 
@@ -88,7 +90,7 @@ describe('renderMetadataInputs: standard terms', () => {
     renderMetadataInputs(container, TERM_FIELDS, { sample_type: 'Equipment Blank' });
     const select = container.querySelector('[data-field="sample_type"]');
     expect(select.value).toBe('Equipment (Filter) Blank');
-    expect(select.options).toHaveLength(3);
+    expect(select.options).toHaveLength(4);
   });
 
   it('shows the expected location form as a placeholder', () => {
@@ -111,6 +113,129 @@ describe('renderMetadataInputs: standard terms', () => {
     input.dispatchEvent(new Event('change'));
     expect(container.querySelector('.field-error')).toBeNull();
     expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+});
+
+describe('Other on pick lists', () => {
+  const OTHER_FIELDS = [
+    { key: 'site', label: 'Site', type: 'text', status: 'optional' },
+    {
+      key: 'filter', label: 'Filter Material & Pore Size', type: 'choice', status: 'required',
+      options: ['0.22 µm Sterivex (PES)', 'Other', '0.8 µm MCE'],
+    },
+    { key: 'custom_ab12cd34', label: 'Bottle Colour', type: 'choice', status: 'optional', options: ['Amber', 'Clear'] },
+  ];
+
+  /**
+   * Returns the select and the Other text box of a field.
+   *
+   * @param {string} key - Field key.
+   * @returns {{ select: HTMLSelectElement, box: HTMLInputElement, row: HTMLElement }} Controls of the field.
+   */
+  function controls(key) {
+    const select = /** @type {HTMLSelectElement} */ (container.querySelector(`select[data-field="${key}"]`));
+    const box = /** @type {HTMLInputElement} */ (container.querySelector(`[data-other-for="${key}"]`));
+    return { select, box, row: /** @type {HTMLElement} */ (box.closest('.other-value')) };
+  }
+
+  /**
+   * Picks a choice the way a user does: sets the value and fires change.
+   *
+   * @param {HTMLSelectElement} select - The pick list.
+   * @param {string} value - Option value.
+   * @returns {void}
+   */
+  function pick(select, value) {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  it('lists Other once, as the last choice, even when the field already has it', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    expect([...controls('filter').select.options].map((o) => o.value))
+      .toEqual(['', '0.22 µm Sterivex (PES)', '0.8 µm MCE', 'Other']);
+  });
+
+  it('gives custom pick lists Other too', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    expect([...controls('custom_ab12cd34').select.options].map((o) => o.value)).toEqual(['', 'Amber', 'Clear', 'Other']);
+  });
+
+  it('hides the text box until Other is chosen; the box is labelled in plain words', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    const { box, row } = controls('filter');
+    expect(row.hidden).toBe(true);
+    expect(box.disabled).toBe(true);
+    expect(container.querySelector(`label[for="${box.id}"]`).textContent).toBe('Type the value');
+  });
+
+  it('shows the text box right under the field when Other is chosen, and the typed text is the value', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    const { select, box, row } = controls('filter');
+    pick(select, 'Other');
+    expect(row.hidden).toBe(false);
+    expect(box.disabled).toBe(false);
+    expect(select.nextElementSibling).toBe(row);
+    box.value = 'Nylon mesh 20 µm';
+    expect(readMetadataInputs(container).filter).toBe('Nylon mesh 20 µm');
+  });
+
+  it('reads the listed choice again and hides the box when the user picks a listed choice', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    const { select, box, row } = controls('filter');
+    pick(select, 'Other');
+    box.value = 'Nylon';
+    pick(select, '0.8 µm MCE');
+    expect(row.hidden).toBe(true);
+    expect(readMetadataInputs(container).filter).toBe('0.8 µm MCE');
+  });
+
+  it('reads the box only for its own field (the box has no data-field)', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    expect(Object.keys(readMetadataInputs(container))).toEqual(['site', 'filter', 'custom_ab12cd34']);
+  });
+
+  it('opens a stored value that is not listed as Other with the box filled in', () => {
+    renderMetadataInputs(container, OTHER_FIELDS, { filter: 'Nylon mesh', custom_ab12cd34: 'Amber' });
+    const { select, box, row } = controls('filter');
+    expect(select.value).toBe('Other');
+    expect(row.hidden).toBe(false);
+    expect(box.value).toBe('Nylon mesh');
+    expect(controls('custom_ab12cd34').select.value).toBe('Amber');
+  });
+
+  it('keeps an old stored "Other" as typed text, so a save does not erase it', () => {
+    renderMetadataInputs(container, OTHER_FIELDS, { filter: 'Other' });
+    expect(controls('filter').box.value).toBe('Other');
+    expect(readMetadataInputs(container).filter).toBe('Other');
+  });
+
+  it('counts a required field with Other and an empty box as missing', () => {
+    document.body.insertAdjacentHTML('beforeend', '<input id="dt" value="2026-06-12T09:14"><div id="toast-container"></div>');
+    renderMetadataInputs(container, OTHER_FIELDS);
+    pick(controls('filter').select, 'Other');
+    const dt = /** @type {HTMLInputElement} */ (document.getElementById('dt'));
+    expect(readSampleForm(container, OTHER_FIELDS, dt)).toBeNull();
+    expect(controls('filter').select.closest('.form-field').classList.contains('field-missing')).toBe(true);
+    controls('filter').box.value = 'Nylon';
+    expect(readSampleForm(container, OTHER_FIELDS, dt).metadata.filter).toBe('Nylon');
+  });
+
+  it('puts the visible box in the Enter key order, and leaves a hidden box out', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    const site = container.querySelector('[data-field="site"]');
+    expect(site.getAttribute('enterkeyhint')).toBe('done');
+    const { select, box } = controls('filter');
+    pick(select, 'Other');
+    expect(site.getAttribute('enterkeyhint')).toBe('next');
+    expect(box.getAttribute('enterkeyhint')).toBe('done');
+  });
+
+  it('moves focus into the box when Other is chosen', () => {
+    renderMetadataInputs(container, OTHER_FIELDS);
+    const { select, box } = controls('filter');
+    pick(select, 'Other');
+    expect(document.activeElement).toBe(box);
   });
 });
 

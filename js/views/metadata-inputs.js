@@ -1,7 +1,9 @@
 // js/views/metadata-inputs.js
 // Form behaviour shared by the views: metadata controls, validation before a
 // save, the latch that stops a double save, and the keyboard Enter key.
-import { missingRequired, formatProblems, resolveChoiceAlias } from '../field-model.js';
+import {
+  missingRequired, formatProblems, resolveChoiceAlias, listedChoices, OTHER_CHOICE,
+} from '../field-model.js';
 import { optionText } from '../vocabularies.js';
 import { showToast } from '../ui.js';
 
@@ -113,6 +115,72 @@ function buildLabel(field, id, className) {
 }
 
 /**
+ * Returns the pick-list choice that shows a stored value.
+ *
+ * @param {string[]} listed - Choices listed above Other (see listedChoices).
+ * @param {string} value - Stored value ('' when none).
+ * @returns {string} '' for no value; the listed choice for a listed value or
+ *   for a value stored under a renamed choice (CHOICE_ALIASES); otherwise
+ *   OTHER_CHOICE, because the value was typed after Other (or is an old value
+ *   no longer listed, including the word "Other" itself).
+ * @example
+ * selectedChoice(['Field Sample'], 'Trip blank'); // 'Other'
+ */
+function selectedChoice(listed, value) {
+  if (value === '' || listed.includes(value)) return value;
+  const renamed = resolveChoiceAlias(value);
+  return listed.includes(renamed) ? renamed : OTHER_CHOICE;
+}
+
+/**
+ * Builds the "Type the value" box shown under a pick list set to Other.
+ *
+ * @param {HTMLElement} container - The metadata container (for the Enter key hints).
+ * @param {HTMLSelectElement} select - The field's pick list, tagged with data-field.
+ * @param {string} typed - Text to show in the box: the stored value when the
+ *   pick list opens on Other, otherwise ''.
+ * @returns {HTMLDivElement} The row: label, then text box. The box has
+ *   data-other-for = the field key and no data-field, so readMetadataInputs
+ *   reads it through its pick list.
+ * @remarks The row is hidden and the box disabled while another choice is
+ * picked, so the Enter key skips it. Picking Other shows the row and moves
+ * focus into the box. Text typed in the box is kept when the user picks
+ * another choice and then Other again.
+ */
+function buildOtherRow(container, select, typed) {
+  const row = document.createElement('div');
+  row.className = 'other-value';
+  const box = document.createElement('input');
+  box.type = 'text';
+  box.id = `${select.id}-other`;
+  box.dataset.otherFor = select.dataset.field;
+  box.setAttribute('autocomplete', 'off');
+  box.value = typed;
+  const label = document.createElement('label');
+  label.className = 'other-label';
+  label.setAttribute('for', box.id);
+  label.textContent = 'Type the value';
+  row.append(label, box);
+
+  /**
+   * Shows the row only while Other is picked.
+   *
+   * @param {boolean} focus - True to move focus into the box when it shows.
+   * @returns {void}
+   */
+  const sync = (focus) => {
+    const other = select.value === OTHER_CHOICE;
+    row.hidden = !other;
+    box.disabled = !other;
+    setEnterKeyHints(container);
+    if (other && focus) box.focus();
+  };
+  select.addEventListener('change', () => sync(true));
+  sync(false);
+  return row;
+}
+
+/**
  * Builds the input control for one field.
  *
  * @param {import('../field-model.js').FieldDef} field - Field definition.
@@ -128,17 +196,14 @@ function buildControl(field, id, value) {
     control.checked = value === 'true';
   } else if (field.type === 'choice') {
     control = document.createElement('select');
-    const choices = ['', ...(field.options ?? [])];
-    const renamed = resolveChoiceAlias(value);
-    const selected = !choices.includes(value) && choices.includes(renamed) ? renamed : value;
-    if (selected && !choices.includes(selected)) choices.push(selected);
-    choices.forEach((choice) => {
+    const listed = listedChoices(field.options);
+    ['', ...listed, OTHER_CHOICE].forEach((choice) => {
       const opt = document.createElement('option');
       opt.value = choice;
       opt.textContent = choice === '' ? 'Select...' : optionText(choice);
       control.appendChild(opt);
     });
-    control.value = selected;
+    control.value = selectedChoice(listed, value);
   } else {
     control = document.createElement('input');
     control.type = 'text';
@@ -164,9 +229,10 @@ function buildControl(field, id, value) {
  * @param {Record<string, string>} [values={}] - Stored values keyed by field key.
  * @param {string} [idPrefix='field'] - Prefix for element ids (`${idPrefix}-${key}`).
  * @returns {void}
- * @remarks Choice fields keep a stored value that is no longer one of the
- * options, so editing an old sample never silently changes its data; a value
- * stored under a renamed choice (CHOICE_ALIASES) selects the new name.
+ * @remarks Every pick list ends with Other; picking it shows a "Type the
+ * value" box under the field. A stored value that is not listed opens as Other
+ * with the box filled in, so editing an old sample never silently changes its
+ * data; a value stored under a renamed choice (CHOICE_ALIASES) selects the new name.
  * Ontology choices show their label without the id. A field with a format
  * says how to fix a bad value when the user leaves it. Typed fields get
  * enterkeyhint "next", the last one "done" (see enterMovesToNextField).
@@ -200,6 +266,11 @@ export function renderMetadataInputs(container, fields, values = {}, idPrefix = 
     } else if (field.type === 'number' && !NON_NEGATIVE_KEYS.has(field.key)) {
       wrapper.appendChild(buildLabel(field, id));
       wrapper.appendChild(withMinusButton(control, field.label));
+    } else if (field.type === 'choice') {
+      const select = /** @type {HTMLSelectElement} */ (control);
+      wrapper.appendChild(buildLabel(field, id));
+      wrapper.appendChild(select);
+      wrapper.appendChild(buildOtherRow(container, select, select.value === OTHER_CHOICE ? values[field.key] ?? '' : ''));
     } else {
       wrapper.appendChild(buildLabel(field, id));
       wrapper.appendChild(control);
@@ -207,14 +278,26 @@ export function renderMetadataInputs(container, fields, values = {}, idPrefix = 
     container.appendChild(wrapper);
   });
 
+  setEnterKeyHints(container);
+}
+
+/** Selector for the inputs that bring up the on-screen keyboard. */
+const TYPED_INPUT = 'input[type="text"]:not([disabled])';
+
+/**
+ * Sets enterkeyhint on the typed inputs of a container: "next" on each, "done" on the last.
+ *
+ * @param {HTMLElement} container - Element holding the inputs.
+ * @returns {void}
+ * @remarks Disabled inputs (a hidden "Type the value" box) are skipped. Runs
+ * again whenever such a box shows or hides.
+ */
+function setEnterKeyHints(container) {
   const typed = container.querySelectorAll(TYPED_INPUT);
   typed.forEach((input, i) => {
     input.setAttribute('enterkeyhint', i === typed.length - 1 ? 'done' : 'next');
   });
 }
-
-/** Selector for the inputs that bring up the on-screen keyboard. */
-const TYPED_INPUT = 'input[type="text"]:not([disabled])';
 
 /** A whole number or decimal written with a decimal comma, e.g. "12,5". */
 const DECIMAL_COMMA = /^-?\d+,\d+$/;
@@ -251,7 +334,9 @@ export function enterMovesToNextField(form) {
  * @remarks A number field typed as "12,5" is read as "12.5": the decimal
  * keypad shows a comma on phones set to a comma-decimal region, and exports
  * need one number format. A number field holding only a minus sign (left by
- * the "+/-" button) is read as empty. Any other text is returned as typed.
+ * the "+/-" button) is read as empty. A pick list set to Other is read as the
+ * text of its "Type the value" box ('' when empty), never as the word Other.
+ * Any other text is returned as typed.
  * @example
  * const metadata = readMetadataInputs(document.getElementById('metadata-fields'));
  */
@@ -261,6 +346,9 @@ export function readMetadataInputs(container) {
   container.querySelectorAll('[data-field]').forEach((el) => {
     if (el.type === 'checkbox') {
       values[el.dataset.field] = String(el.checked);
+    } else if (el.tagName === 'SELECT' && el.value === OTHER_CHOICE) {
+      const box = el.closest('.form-field')?.querySelector('[data-other-for]');
+      values[el.dataset.field] = box instanceof HTMLInputElement ? box.value : '';
     } else if (el.getAttribute('inputmode') === 'decimal' && DECIMAL_COMMA.test(el.value.trim())) {
       values[el.dataset.field] = el.value.trim().replace(',', '.');
     } else if (el.getAttribute('inputmode') === 'decimal' && el.value.trim() === '-') {
