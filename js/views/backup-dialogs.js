@@ -9,9 +9,9 @@ import { goToRoute } from '../modal-history.js';
 import { showChoiceDialog } from './choice-dialog.js';
 import { askIfDownloadSaved } from './file-handover.js';
 import { recordBackup } from '../backup-status.js';
-import { isIOSDevice } from '../platform.js';
+import { isIOSDevice, isInstalledApp } from '../platform.js';
 
-/** The one line iOS users see before a restore. */
+/** The one line iOS users see before a restore in Safari (not in the installed app). */
 export const IOS_RESTORE_NOTE = 'On iPhone and iPad, restore inside the installed app, not in Safari: they do not share storage.';
 
 /** Line under a restore summary: what a restore never does. */
@@ -280,7 +280,7 @@ async function confirmAndRestore(fileName, records) {
   try {
     const counts = await planRestore(records);
     const summary = restoreSummary({ projects: records.projects.length, samples: records.samples.length }, counts);
-    const iosLine = isIOSDevice() ? [IOS_RESTORE_NOTE] : [];
+    const iosLine = isIOSDevice() && !isInstalledApp() ? [IOS_RESTORE_NOTE] : [];
     if (counts.added === 0 && counts.replaced === 0) {
       await showChoiceDialog({
         title: 'Nothing to restore',

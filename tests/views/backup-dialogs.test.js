@@ -34,6 +34,7 @@ import { resetModalHistory } from '../../js/modal-history.js';
 import {
   backUpAllData, restoreBackup, isIOSDevice, IOS_RESTORE_NOTE,
 } from '../../js/views/backup-dialogs.js';
+import { isInstalledApp } from '../../js/platform.js';
 
 const T = '2026-06-01T10:00:00.000Z';
 const PROJECT = { id: 'p1', title: 'Lake', templateId: 'custom', fields: [], createdAt: T, updatedAt: T };
@@ -69,6 +70,16 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleW
  */
 function setUserAgent(ua) {
   Object.defineProperty(window.navigator, 'userAgent', { value: ua, configurable: true });
+}
+
+/**
+ * Sets whether the page runs as an iOS Home Screen app (navigator.standalone).
+ *
+ * @param {boolean} standalone - True for the installed app, false for a Safari tab.
+ * @returns {void}
+ */
+function setStandalone(standalone) {
+  Object.defineProperty(window.navigator, 'standalone', { value: standalone, configurable: true });
 }
 
 /**
@@ -145,6 +156,7 @@ beforeEach(async () => {
   await flush();
   vi.clearAllMocks();
   setUserAgent(DESKTOP_UA);
+  setStandalone(false);
   getAllRecords.mockResolvedValue(RECORDS);
   shareOrDownloadFile.mockResolvedValue(SHARE_OUTCOME.SHARED);
   planRestore.mockResolvedValue({ added: 3, replaced: 0, unchanged: 0 });
@@ -471,6 +483,15 @@ describe('restoreBackup', () => {
     expect(IOS_RESTORE_NOTE).toMatch(/Safari/);
   });
 
+  it('on iOS inside the installed app, shows no line telling the user to go there', async () => {
+    setUserAgent(IPHONE_UA);
+    setStandalone(true);
+    pickFile.mockResolvedValue(pickedFile(VALID));
+    restoreBackup();
+    await flush();
+    expect(dialog().textContent).not.toContain(IOS_RESTORE_NOTE);
+  });
+
   it('a damaged file shows what is wrong, changes nothing, and offers Pick another file', async () => {
     pickFile.mockResolvedValue(pickedFile(VALID.slice(0, 50), 'broken.json'));
     restoreBackup();
@@ -554,5 +575,16 @@ describe('isIOSDevice', () => {
     ['Android', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7)', platform: 'Linux armv8l', maxTouchPoints: 5 }, false],
   ])('%s', (_name, nav, expected) => {
     expect(isIOSDevice(nav)).toBe(expected);
+  });
+});
+
+describe('isInstalledApp', () => {
+  it.each([
+    ['iOS Home Screen app', { navigator: { standalone: true }, matchMedia: () => ({ matches: false }) }, true],
+    ['installed app on Android', { navigator: {}, matchMedia: () => ({ matches: true }) }, true],
+    ['Safari tab', { navigator: { standalone: false }, matchMedia: () => ({ matches: false }) }, false],
+    ['browser without matchMedia', { navigator: {} }, false],
+  ])('%s', (_name, win, expected) => {
+    expect(isInstalledApp(win)).toBe(expected);
   });
 });
