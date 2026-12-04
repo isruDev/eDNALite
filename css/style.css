@@ -579,7 +579,6 @@ a {
 .other-value {
   margin-top: var(--spacing-sm);
   padding-left: var(--spacing-sm);
-  border-left: 3px solid var(--color-primary-light);
 }
 
 .other-value[hidden] {
