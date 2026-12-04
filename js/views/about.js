@@ -45,7 +45,7 @@ export async function renderAbout() {
   linkRow.className = 'about-link-row';
 
   const link = document.createElement('a');
-  link.href = 'https://github.com/isruDev/eDNABook';
+  link.href = 'https://github.com/isruDev/eDNALite';
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.textContent = 'View on GitHub';

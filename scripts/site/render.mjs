@@ -116,7 +116,7 @@ ${rows}
     </ul>
     <p class="note">Each version installs as its own app and keeps its own data on this device.
       Older versions stay here unchanged.
-      <a href="https://github.com/isruDev/eDNABook">Source code</a></p>
+      <a href="https://github.com/isruDev/eDNALite">Source code</a></p>
   </main>
 </body>
 </html>

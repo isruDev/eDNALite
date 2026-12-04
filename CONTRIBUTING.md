@@ -1,14 +1,14 @@
 # Contributing to eDNALite
 
-Bug reports and pull requests are welcome. For a change larger than a small fix, open an issue in the [issue tracker](https://github.com/isruDev/eDNABook/issues) before you start, so the scope is agreed.
+Bug reports and pull requests are welcome. For a change larger than a small fix, open an issue in the [issue tracker](https://github.com/isruDev/eDNALite/issues) before you start, so the scope is agreed.
 
 ## Setup
 
 eDNALite is static files: JavaScript modules, HTML, and CSS. There is no build step. Node.js (18 or newer) is needed only for the tests.
 
 ```bash
-git clone https://github.com/isruDev/eDNABook.git
-cd eDNABook
+git clone https://github.com/isruDev/eDNALite.git
+cd eDNALite
 npm install
 npx playwright install chromium
 

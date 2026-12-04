@@ -29,7 +29,7 @@ async function shot(page, name) {
 }
 
 test('walkthrough', async ({ page }) => {
-  // './' keeps the base URL's path, so a deployed app under /eDNABook/ works.
+  // './' keeps the base URL's path, so a deployed app under /eDNALite/ works.
   await page.goto('./');
   await page.waitForSelector('#new-project-btn');
 

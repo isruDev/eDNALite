@@ -11,7 +11,8 @@ For people and AI tools. Read all of it before you push `v2-prod` (or any
 
 | Site | Serves | Deploys when | How |
 |---|---|---|---|
-| isrudev.github.io/eDNABook/ | branch `main`, as is | a push to `main` | GitHub Pages (no workflow) |
+| isrudev.github.io/eDNALite/ | branch `main`, as is | a push to `main` | GitHub Pages (no workflow) |
+| isrudev.github.io/eDNABook/ | redirect to /eDNALite/ only | a push to repo `isruDev/eDNABook` | GitHub Pages (no workflow) |
 | isru.dev/ednalite/vN/ | tip of branch `vN-prod` if it exists, else newest release tag `vN.*.*` | a push to any `vN-prod`, a pushed release tag, or a manual run | Worker `ednalite` via `.github/workflows/isru-deploy.yml` |
 | isru.dev/ednalite/ | generated version list | every isru.dev deploy | same |
 

@@ -59,6 +59,10 @@ describe('renderIndexHtml', () => {
     expect(html).toContain('prefers-color-scheme: dark');
     expect(html).toContain('<meta name="color-scheme" content="light dark">');
   });
+
+  it('links the eDNALite source repository', () => {
+    expect(html).toContain('href="https://github.com/isruDev/eDNALite"');
+  });
 });
 
 describe('renderHeaders', () => {

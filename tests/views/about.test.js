@@ -61,7 +61,7 @@ describe('renderAbout', () => {
     await renderAbout();
     const link = document.querySelector('#about-content a');
     expect(link).not.toBeNull();
-    expect(link.getAttribute('href')).toContain('github.com');
+    expect(link.getAttribute('href')).toBe('https://github.com/isruDev/eDNALite');
   });
 
   it('back button navigates to home', async () => {

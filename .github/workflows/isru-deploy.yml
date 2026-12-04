@@ -8,7 +8,7 @@
 # - by hand: Actions > "isru.dev deploy" > Run workflow (needs this file on
 #   the default branch too; GitHub only lists dispatchable workflows from there).
 # Every run rebuilds ALL majors: vN-prod branch if it exists, else newest vN.*.* tag.
-# Full explanation: docs/deploy.md. GitHub Pages (isrudev.github.io/eDNABook/) is separate.
+# Full explanation: docs/deploy.md. GitHub Pages (isrudev.github.io/eDNALite/) is separate.
 name: isru.dev deploy
 
 on:

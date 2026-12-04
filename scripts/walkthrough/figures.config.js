@@ -4,7 +4,7 @@
 import { defineConfig } from '@playwright/test';
 import walkthrough from './playwright.config.js';
 
-const BASE_URL = process.env.BASE_URL ?? 'https://isrudev.github.io/eDNABook/';
+const BASE_URL = process.env.BASE_URL ?? 'https://isrudev.github.io/eDNALite/';
 const isLocal = new URL(BASE_URL).hostname === 'localhost';
 
 export default defineConfig({

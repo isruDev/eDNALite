@@ -6,7 +6,7 @@ eDNALite is a phone app for logging environmental DNA (eDNA) sample metadata in 
 
 eDNALite is a Progressive Web App: a website that you add to the home screen like an app. After the first load it works without a connection. All data stays on the device.
 
-Live app: https://isrudev.github.io/eDNABook/
+Live app: https://isrudev.github.io/eDNALite/
 
 | If you want to | Read |
 | :--- | :--- |
@@ -22,7 +22,7 @@ Each template field is tagged with a term from two data standards: Darwin Core (
 
 ## Install
 
-There is nothing to download from an app store. Open the [live app](https://isrudev.github.io/eDNABook/) in the phone's browser while online, then add it to the home screen:
+There is nothing to download from an app store. Open the [live app](https://isrudev.github.io/eDNALite/) in the phone's browser while online, then add it to the home screen:
 
 | | iPhone or iPad | Android |
 | :--- | :--- | :--- |
@@ -166,8 +166,8 @@ Requirements: Node.js 18 or newer (for the tests only) and Python 3 (or any othe
 ### Run locally
 
 ```bash
-git clone https://github.com/isruDev/eDNABook.git
-cd eDNABook
+git clone https://github.com/isruDev/eDNALite.git
+cd eDNALite
 
 # Serve the folder. On macOS and Linux the command can be python3.
 python -m http.server 8080
@@ -310,7 +310,7 @@ Pull requests are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) first. For 
 
 ## Support
 
-Report bugs, request features, and ask questions in the [GitHub issue tracker](https://github.com/isruDev/eDNABook/issues).
+Report bugs, request features, and ask questions in the [GitHub issue tracker](https://github.com/isruDev/eDNALite/issues).
 
 ## License
 

@@ -5,13 +5,13 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "homepage": "https://isrudev.github.io/eDNABook/",
+  "homepage": "https://isrudev.github.io/eDNALite/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/isruDev/eDNABook.git"
+    "url": "https://github.com/isruDev/eDNALite.git"
   },
   "bugs": {
-    "url": "https://github.com/isruDev/eDNABook/issues"
+    "url": "https://github.com/isruDev/eDNALite/issues"
   },
   "keywords": [
     "edna",

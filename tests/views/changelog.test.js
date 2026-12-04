@@ -43,6 +43,15 @@ afterEach(() => {
 });
 
 describe('renderChangelog', () => {
+  it('asks the GitHub API for the newest 50 commits of isruDev/eDNALite', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(API_COMMITS)));
+
+    await renderChangelog();
+
+    expect(fetch.mock.calls[0][0])
+      .toBe('https://api.github.com/repos/isruDev/eDNALite/commits?per_page=50');
+  });
+
   it('lists each commit with its short hash and the first line of its message', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(API_COMMITS)));
 

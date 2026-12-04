@@ -9,8 +9,8 @@ title: "eDNALite"
 type: software
 version: "1.0.0"
 date-released: "2026-04-08"
-url: "https://isrudev.github.io/eDNABook/"
-repository-code: "https://github.com/isruDev/eDNABook"
+url: "https://isrudev.github.io/eDNALite/"
+repository-code: "https://github.com/isruDev/eDNALite"
 license: MIT
 keywords:
   - eDNA
@@ -43,5 +43,5 @@ identifiers:
     value: "10.5281/zenodo.19477478"
     description: "Version DOI for the first archived release (v1.0-stable)"
   - type: url
-    value: "https://github.com/isruDev/eDNABook"
+    value: "https://github.com/isruDev/eDNALite"
     description: "Source code repository"

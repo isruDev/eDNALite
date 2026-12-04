@@ -9,7 +9,7 @@ import { navigate } from '../app.js';
  *
  * @type {string}
  */
-const COMMITS_URL = 'https://api.github.com/repos/isruDev/eDNABook/commits?per_page=50';
+const COMMITS_URL = 'https://api.github.com/repos/isruDev/eDNALite/commits?per_page=50';
 
 /**
  * localStorage key for the commit list of the last successful request.
