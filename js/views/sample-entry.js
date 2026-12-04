@@ -7,7 +7,7 @@ import { projectSchema } from '../field-model.js';
 import {
   renderMetadataInputs, readSampleForm, submitOnce, enterMovesToNextField, readSampleEntries, sampleEntriesFromDraft,
 } from './metadata-inputs.js';
-import { guardFormState, readFormDraft, confirmLeave } from './unsaved-guard.js';
+import { guardFormState, readFormDraft, dropFormDraft, confirmLeave } from './unsaved-guard.js';
 import { showView, showToast, confirmDialog, vibrate } from '../ui.js';
 import { navigate } from '../app.js';
 import { startScanner, stopScanner } from '../scanner.js';
@@ -79,6 +79,29 @@ function entryStateFromDraft(state) {
   if (typeof useLiveGps !== 'boolean') return null;
   if (photoName !== null && typeof photoName !== 'string') return null;
   return { ...entries, sampleId, existingId, useLiveGps, photoName };
+}
+
+/**
+ * Reads the entries of the scan route's draft, and drops a draft whose new
+ * sample is already stored.
+ *
+ * @param {string} projectId - UUID of the project the scan route belongs to.
+ * @param {import('./unsaved-guard.js').FormDraft} draft - Draft from readFormDraft.
+ * @returns {Promise<EntryFormState|null>} The entries to reopen the form with,
+ *   or null when the draft is damaged or was dropped.
+ * @remarks A draft of a new sample (existingId null) is written only after the
+ * duplicate check found no stored sample with its ID. When that ID is stored
+ * now, the save went through but the draft's removal was lost: Chromium writes
+ * localStorage to disk some seconds after a change, and Android can kill the
+ * browser in between. Such a draft would turn every later Scan Sample into
+ * "already exists... Update?", so it is dropped and the camera starts.
+ */
+async function liveEntryDraft(projectId, draft) {
+  const state = entryStateFromDraft(draft.state);
+  if (!state || state.existingId !== null) return state;
+  if (!(await getSampleBySampleId(projectId, state.sampleId))) return state;
+  dropFormDraft();
+  return null;
 }
 
 /**
@@ -364,7 +387,7 @@ export async function renderSampleEntry(projectId) {
 
   // A draft left by a reload or by Keep editing reopens the form, not the camera.
   const draft = readFormDraft();
-  const restored = draft ? entryStateFromDraft(draft.state) : null;
+  const restored = draft ? await liveEntryDraft(projectId, draft) : null;
   if (restored) {
     sampleIdAccepted = true;
     scannerUnwanted = true;

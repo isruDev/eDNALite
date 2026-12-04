@@ -183,6 +183,19 @@ export function readFormDraft() {
 }
 
 /**
+ * Removes the draft stored for the form at the current route.
+ *
+ * @returns {void}
+ * @remarks For a draft the view found out of date before it showed the form
+ * (for example the record it was for is already stored).
+ * @example
+ * if (await isAlreadyStored(draft.state)) dropFormDraft();
+ */
+export function dropFormDraft() {
+  clearDraft(window.location.hash);
+}
+
+/**
  * Drops the guarded form: its draft, its state, and the guard.
  *
  * @returns {void}

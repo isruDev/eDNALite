@@ -1221,6 +1221,53 @@ describe('unsaved sample entries', () => {
     expect(hasUnsavedInput()).toBe(false);
   });
 
+  it('a draft left by a saved new sample (its clear was lost) is dropped: Scan Sample opens the camera, no "already exists"', async () => {
+    await renderEntryForm('proj-1', SITE, 'S-100');
+    typeSite('River A');
+    // The app was killed after the save: the sample is stored, the draft stayed.
+    reloadPage();
+    getSampleBySampleId.mockImplementation(async (projectId, sampleId) => (
+      sampleId === 'S-100' ? { id: 'saved-s1', sampleId: 'S-100', metadata: { Site: 'River A' } } : null
+    ));
+
+    await renderSampleEntry('proj-1');
+
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(startScanner).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('scanner-container').style.display).toBe('');
+    expect(document.getElementById('sample-form').style.display).toBe('none');
+    expect(readFormDraft()).toBeNull();
+  });
+
+  it('a new scan after a dropped leftover draft still asks "already exists" for an ID that is in the database', async () => {
+    await renderEntryForm('proj-1', SITE, 'S-100');
+    reloadPage();
+    getSampleBySampleId.mockResolvedValue({ id: 'saved-s1', sampleId: 'S-100', metadata: {} });
+    confirmDialog.mockResolvedValue(false);
+
+    await renderSampleEntry('proj-1');
+    expect(confirmDialog).not.toHaveBeenCalled();
+    await startScanner.mock.calls[0][1]('S-100');
+    document.getElementById('skip-photo-btn').click();
+
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledWith(
+      'Sample "S-100" already exists in this project. Update the existing record?',
+    ));
+  });
+
+  it('a draft of a new sample whose ID is not stored yet still reopens the form', async () => {
+    await renderEntryForm('proj-1', SITE, 'S-100');
+    typeSite('River A');
+    reloadPage();
+
+    await renderSampleEntry('proj-1');
+
+    expect(getSampleBySampleId).toHaveBeenCalledWith('proj-1', 'S-100');
+    expect(startScanner).not.toHaveBeenCalled();
+    expect(document.getElementById('display-sample-id').textContent).toBe('S-100');
+  });
+
   it('a damaged draft is ignored and the camera starts', async () => {
     saveDraft(window.location.hash, { state: { sampleId: 5 }, baseline: {} });
     await renderSampleEntry('proj-1');
