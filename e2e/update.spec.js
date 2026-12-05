@@ -114,7 +114,7 @@ test('typed input is kept: "Update ready" banner, then "Reload now" loads the ne
   await expect(page.locator('#app-title')).toHaveText(NEW_TITLE, { timeout: 15000 });
 });
 
-test('"Reload now" on a sample form asks "Discard this sample?"; the draft still comes back', async ({ page, release }) => {
+test('"Reload now" on a sample form asks "Discard this sample?"; Discard drops the entries', async ({ page, release }) => {
   await createProject(page, { title: 'Update survey', preset: 'aquatic' });
   await openEntryForm(page, 'UPD-001');
   const notes = page.locator('#metadata-fields [data-field="field_notes"]');
@@ -132,7 +132,10 @@ test('"Reload now" on a sample form asks "Discard this sample?"; the draft still
 
   await dialog.getByRole('button', { name: 'Discard' }).click();
   await expect(page.locator('#app-title')).toHaveText(NEW_TITLE, { timeout: 15000 });
-  await expect(page.locator('#metadata-fields [data-field="field_notes"]')).toHaveValue('Turbid water');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('edna-form-drafts') ?? '')).not.toContain('Turbid water');
+  await expect.poll(() => page.evaluate(
+    () => /** @type {HTMLInputElement|null} */ (document.querySelector('#metadata-fields [data-field="field_notes"]'))?.value ?? null,
+  )).not.toBe('Turbid water');
 });
 
 test('leaving a form with typed input lets the waiting update reload by itself', async ({ page, release }) => {

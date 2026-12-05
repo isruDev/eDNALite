@@ -265,16 +265,19 @@ export async function confirmLeave() {
  *   user tapped Discard now. False for Keep editing (the form, its entries
  *   and the banner stay).
  * @remarks Asks the same question as Back and Cancel, with Keep editing as the
- * big primary button. The draft is stored before asking and is not dropped on
- * Discard: the reload reopens the form from it, so a mis-tap with gloves on
- * loses nothing.
+ * big primary button. The draft is stored before asking, so entries survive
+ * if the page dies while the question is open. Discard drops the draft and
+ * releases the guard (so pagehide stores no new draft): the reload does not
+ * bring the form back, as the question says.
  * @example
  * button.onclick = async () => { if (await confirmReload()) window.location.reload(); };
  */
 export async function confirmReload() {
   if (current?.leaving || !hasUnsavedInput()) return true;
   if (current) current.guard.saveDraft();
-  return askDiscard(current ? current.guard : RELOAD_QUESTION);
+  const discard = await askDiscard(current ? current.guard : RELOAD_QUESTION);
+  if (discard) discardCurrent();
+  return discard;
 }
 
 /**

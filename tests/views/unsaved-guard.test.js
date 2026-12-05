@@ -194,14 +194,51 @@ describe('confirmReload ("Reload now" on the "Update ready" banner)', () => {
     expect(hasUnsavedInput()).toBe(true);
   });
 
-  it('Discard allows the reload and keeps the draft as a safety net', async () => {
+  it('Discard allows the reload, drops the draft and releases the guard', async () => {
     const guard = formGuard(true);
     guardForm(guard);
     const result = confirmReload();
     await answer('Discard');
     await expect(result).resolves.toBe(true);
-    expect(guard.saveDraft).toHaveBeenCalled();
-    expect(guard.discard).not.toHaveBeenCalled();
+    expect(guard.discard).toHaveBeenCalledTimes(1);
+    expect(hasUnsavedInput()).toBe(false);
+  });
+
+  it('after Discard, the reload finds no draft, so the form does not come back', async () => {
+    localStorage.clear();
+    document.body.innerHTML = '<form id="f"><input id="name"></form>';
+    const input = /** @type {HTMLInputElement} */ (document.getElementById('name'));
+    guardFormState({
+      root: document.getElementById('f'),
+      read: () => ({ name: input.value }),
+      baseline: { name: '' },
+      title: 'Discard this sample?',
+      message: 'Your entries will be lost.',
+    });
+    input.value = 'held form';
+    const result = confirmReload();
+    await answer('Discard');
+    await expect(result).resolves.toBe(true);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(readFormDraft()).toBeNull();
+  });
+
+  it('Keep editing after the question keeps the draft stored', async () => {
+    localStorage.clear();
+    document.body.innerHTML = '<form id="f"><input id="name"></form>';
+    const input = /** @type {HTMLInputElement} */ (document.getElementById('name'));
+    guardFormState({
+      root: document.getElementById('f'),
+      read: () => ({ name: input.value }),
+      baseline: { name: '' },
+      title: 'Discard this sample?',
+      message: 'Your entries will be lost.',
+    });
+    input.value = 'held form';
+    const result = confirmReload();
+    await answer('Keep editing');
+    await expect(result).resolves.toBe(false);
+    expect(readFormDraft()?.state).toEqual({ name: 'held form' });
   });
 
   it('asks the same question for typed input outside a guarded form', async () => {
