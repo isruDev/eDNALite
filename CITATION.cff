@@ -7,30 +7,35 @@ cff-version: 1.2.0
 message: "If you use eDNALite in your research, please cite it using the metadata below."
 title: "eDNALite"
 type: software
-version: "1.0.0"
-date-released: "2026-04-08"
-url: "https://isrudev.github.io/eDNALite/"
+version: "2.0.0"
+date-released: "2026-12-07"
+url: "https://isru.dev/ednalite/v2/"
 repository-code: "https://github.com/isruDev/eDNALite"
 license: MIT
 keywords:
   - eDNA
-  - molecular ecology
-  - field app
+  - environmental DNA
   - metadata
-  - field book
+  - FAIR data
+  - MIxS
+  - Darwin Core
+  - progressive web app
+  - offline mobile logging
 abstract: >-
-  eDNALite is an offline-first Progressive Web App for field technicians
-  collecting environmental DNA samples. Users scan QR codes to capture sample
-  identifiers, record GPS coordinates automatically, and enter custom
-  metadata using project templates aligned with Darwin Core and MIxS-eDNA
-  terminology. Exports are Darwin Core-compliant CSV or SQLite files that
-  are ready to load directly into GBIF, NCBI, or downstream bioinformatics
-  pipelines with zero manual column renaming.
+  eDNALite is a free, open-source, offline Progressive Web App for logging
+  environmental DNA (eDNA) sample metadata in the field. Two pre-configured
+  templates (Aquatic eDNA and Organismal/Tissue) follow MIxS v7.0.1, Darwin
+  Core, and the FAIR eDNA (FAIRe) checklist, and users can add custom
+  metadata fields. The app scans QR codes on sample containers, records
+  device GPS with a 15 m accuracy warning, and blocks saving until QA/QC
+  checkboxes are ticked. Exports are CSV and relational SQLite files with
+  MIxS column headers, targeted Darwin Core columns, a misc_param column,
+  and an edit_log column.
 authors:
   - family-names: "Tian"
     given-names: "Haolun"
     orcid: "https://orcid.org/0000-0002-6151-1563"
-    affiliation: "Queen's University"
+    affiliation: "Hangzhou Normal University; Queen's University"
   - family-names: "Schmidt"
     given-names: "Luke"
 # Concept DOI — always resolves to the latest version on Zenodo

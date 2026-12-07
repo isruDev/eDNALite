@@ -23,6 +23,18 @@ vi.mock('../../js/app.js', () => ({
 import { showView, clearElement } from '../../js/ui.js';
 import { navigate } from '../../js/app.js';
 import { renderAbout } from '../../js/views/about.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * Reads a file from the repository root as UTF-8 text.
+ *
+ * @param {string} name - Path relative to the repository root.
+ * @returns {string} The file contents.
+ */
+function readRepoFile(name) {
+  return readFileSync(join(__dirname, '..', '..', name), 'utf8');
+}
 
 beforeEach(() => {
   document.body.innerHTML = `
@@ -49,6 +61,21 @@ describe('renderAbout', () => {
     await renderAbout();
     const content = document.getElementById('about-content').textContent;
     expect(content).toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it('shows the package.json version, and that version is 2.0.0', async () => {
+    const pkg = JSON.parse(readRepoFile('package.json'));
+    await renderAbout();
+    const content = document.getElementById('about-content').textContent;
+    expect(pkg.version).toBe('2.0.0');
+    expect(content).toContain(`Version ${pkg.version}`);
+  });
+
+  it('CITATION.cff and .zenodo.json carry the package.json version', async () => {
+    const read = readRepoFile;
+    const { version } = JSON.parse(read('package.json'));
+    expect(read('CITATION.cff')).toMatch(new RegExp(`^version: "${version}"$`, 'm'));
+    expect(JSON.parse(read('.zenodo.json')).version).toBe(version);
   });
 
   it('renders the description text', async () => {

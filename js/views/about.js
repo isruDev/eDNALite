@@ -9,7 +9,7 @@ import { navigate } from '../app.js';
  *
  * @type {string}
  */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '2.0.0';
 
 /**
  * Renders the About view: app name, version, description, and a link to the

@@ -1,6 +1,6 @@
 {
   "name": "ednalite",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Offline-first Progressive Web App for logging environmental DNA sample metadata with Darwin Core and FAIR-compliant exports.",
   "private": true,
   "type": "module",
